@@ -1,0 +1,520 @@
+@import url("https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=DM+Mono:wght@400;500&display=swap");
+
+/* Agents & Humans tokens, scoped to the splash so they never leak into Hub's Primer theme.
+   Values match agentsandhumans.ai's global.css (light and dark). */
+.ap-splash {
+  --ap-bg: #f5f5f2;
+  --ap-bg-2: #ffffff;
+  --ap-ink: #0e0e10;
+  --ap-ink-2: #2e2e33;
+  --ap-ink-3: #55555a;
+  --ap-line: rgba(13, 13, 15, 0.09);
+  --ap-human: #5b4ecb;
+  --ap-agent: #0f8f6f;
+  --ap-chip-human: #eeeaf6;
+  --ap-chip-agent: #e3f3ee;
+  --ap-grain: 0.045;
+  --ap-r-card: 6px;
+  --ap-title: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --ap-mono: "DM Mono", ui-monospace, monospace;
+  --ap-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  padding: clamp(1.25rem, 4vw, 3.5rem);
+  background: var(--ap-bg);
+  color: var(--ap-ink);
+  font-family: var(--ap-title);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+[data-color-mode="dark"] .ap-splash {
+  --ap-bg: #0b0c0e;
+  --ap-bg-2: #101216;
+  --ap-ink: #e9f0ea;
+  --ap-ink-2: #93a099;
+  --ap-ink-3: #5d6a64;
+  --ap-line: rgba(160, 255, 200, 0.14);
+  --ap-human: #a99cff;
+  --ap-agent: #6ff2b4;
+  --ap-chip-human: rgba(169, 156, 255, 0.12);
+  --ap-chip-agent: rgba(120, 255, 190, 0.1);
+  --ap-grain: 0.09;
+}
+
+/* Film grain, as on agentsandhumans.ai. */
+.ap-splash__grain {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: var(--ap-grain);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.ap-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ap-splash__bar {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--ap-line);
+}
+
+.ap-splash__lockup {
+  font-weight: 800;
+  font-stretch: 112%;
+  letter-spacing: -0.02em;
+}
+
+.ap-splash__eyebrow {
+  margin: 0;
+  font-family: var(--ap-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ap-ink-3);
+}
+
+/* Hero */
+.ap-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(2rem, 5vw, 5rem);
+  padding-block: clamp(2.5rem, 8vw, 6rem);
+}
+
+.ap-hero__copy {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.ap-hero__title {
+  margin: 0;
+  font-size: clamp(3rem, 8vw, 6.5rem);
+  font-weight: 850;
+  font-stretch: 112%;
+  letter-spacing: -0.045em;
+  line-height: 0.92;
+  text-wrap: balance;
+}
+
+.ap-hero__human {
+  color: var(--ap-human);
+}
+
+.ap-hero__lede {
+  margin: 0;
+  max-width: 38ch;
+  font-size: 1.125rem;
+  color: var(--ap-ink-2);
+}
+
+.ap-legend {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--ap-mono);
+  font-size: 0.8125rem;
+  color: var(--ap-ink-2);
+}
+
+.ap-swatch {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.5rem;
+  vertical-align: -0.05em;
+}
+
+.ap-swatch--human {
+  background: var(--ap-human);
+}
+
+.ap-swatch--agent {
+  background: var(--ap-agent);
+}
+
+.ap-hero__art {
+  justify-self: center;
+  width: min(100%, 34rem);
+}
+
+/* The hero ribbon: Ensemble's mark, recoloured into A&H's human and agent hues. */
+.ap-ribbon {
+  position: relative;
+}
+
+.ap-ribbon__figure {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.ap-ribbon__glass {
+  stroke: var(--ap-line);
+  stroke-width: 0.4;
+}
+
+.ap-ribbon__glass-light {
+  stop-color: var(--ap-bg-2);
+}
+
+.ap-ribbon__glass-shade {
+  stop-color: color-mix(in srgb, var(--ap-human) 10%, var(--ap-bg));
+}
+
+.ap-ribbon__orbit {
+  fill: none;
+  stroke: var(--ap-line);
+  stroke-width: 0.3;
+  stroke-dasharray: 0.6 2.4;
+  transform-origin: 60px 60px;
+  animation: ap-orbit 120s linear infinite;
+}
+
+.ap-ribbon__hatch {
+  stroke-width: 0.7;
+  stroke-linecap: round;
+}
+
+.ap-ribbon__line--front {
+  stroke: var(--ap-agent);
+}
+
+.ap-ribbon__line--back {
+  stroke: var(--ap-human);
+}
+
+.ap-ribbon__edge {
+  fill: none;
+  stroke: color-mix(in srgb, var(--ap-human) 70%, var(--ap-ink));
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ap-ribbon__toggle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--ap-line);
+  border-radius: 999px;
+  background: var(--ap-bg-2);
+  color: var(--ap-ink-3);
+  font: 500 0.6875rem/1.4 var(--ap-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.ap-ribbon__toggle:hover {
+  color: var(--ap-ink);
+}
+
+.ap-splash :focus-visible {
+  outline: 2px solid var(--ap-human);
+  outline-offset: 3px;
+}
+
+/* Sections */
+.ap-section {
+  display: grid;
+  gap: 1rem;
+  padding-block: clamp(2rem, 6vw, 4.5rem);
+  border-top: 1px solid var(--ap-line);
+}
+
+.ap-section__title {
+  margin: 0 0 1rem;
+  max-width: 22ch;
+  font-size: clamp(1.75rem, 3.4vw, 2.5rem);
+  font-weight: 830;
+  font-stretch: 110%;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+
+.ap-values {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(1rem, 3vw, 2.5rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ap-value h3 {
+  margin: 0.5rem 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.ap-value p {
+  margin: 0;
+  color: var(--ap-ink-2);
+}
+
+.ap-value__index {
+  font-family: var(--ap-mono);
+  font-size: 0.75rem;
+  color: var(--ap-agent);
+}
+
+.ap-lifecycle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+  font-family: var(--ap-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ap-ink-3);
+}
+
+.ap-lifecycle li + li::before {
+  content: "→";
+  margin-inline: 0.6rem;
+  color: var(--ap-line);
+}
+
+.ap-patterns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ap-pattern {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  padding: 1.5rem;
+  margin: 0 -1px -1px 0;
+  /* Opaque hairline, so overlapping borders between cards don't darken. */
+  border: 1px solid color-mix(in srgb, var(--ap-ink) 10%, var(--ap-bg));
+  background: var(--ap-bg-2);
+  transition: background 0.3s var(--ap-ease);
+}
+
+/* A hairline in the lead's colour: one face of the band, or both. */
+.ap-pattern::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.5s var(--ap-ease);
+}
+
+.ap-pattern--human::before {
+  background: var(--ap-human);
+}
+
+.ap-pattern--agent::before {
+  background: var(--ap-agent);
+}
+
+.ap-pattern--both::before {
+  background: linear-gradient(90deg, var(--ap-human) 50%, var(--ap-agent) 50%);
+}
+
+.ap-pattern:hover::before {
+  transform: scaleX(1);
+}
+
+.ap-pattern h3 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 760;
+  font-stretch: 106%;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.ap-pattern p {
+  margin: 0;
+  color: var(--ap-ink-2);
+  font-size: 0.9375rem;
+}
+
+.ap-pattern__meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--ap-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ap-ink-3);
+}
+
+.ap-chip {
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+}
+
+.ap-chip--human {
+  background: var(--ap-chip-human);
+  color: var(--ap-human);
+}
+
+.ap-chip--agent {
+  background: var(--ap-chip-agent);
+  color: var(--ap-agent);
+}
+
+.ap-chip--both {
+  background: linear-gradient(90deg, var(--ap-chip-human), var(--ap-chip-agent));
+  color: var(--ap-ink-2);
+}
+
+.ap-seat-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ap-seat {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.ap-seat div {
+  display: grid;
+}
+
+.ap-seat strong {
+  font-weight: 760;
+  font-stretch: 108%;
+}
+
+.ap-seat span {
+  font-size: 0.875rem;
+  color: var(--ap-ink-3);
+}
+
+.ap-splash__foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--ap-line);
+  font-family: var(--ap-mono);
+  font-size: 0.75rem;
+  color: var(--ap-ink-3);
+}
+
+.ap-splash__foot p {
+  margin: 0;
+}
+
+/* Motion: the hero rises in, then pattern cards emerge one by one, as patterns do. */
+@media (prefers-reduced-motion: no-preference) {
+  .ap-rise {
+    animation: ap-rise 0.9s var(--ap-ease) both;
+    animation-delay: calc(var(--i, 0) * 110ms);
+  }
+
+  .ap-emerge {
+    animation: ap-emerge 0.8s var(--ap-ease) both;
+    animation-delay: calc(900ms + var(--i, 0) * 140ms);
+  }
+
+  .ap-emerge::before {
+    animation: ap-trace 0.9s var(--ap-ease) both;
+    animation-delay: calc(1100ms + var(--i, 0) * 140ms);
+  }
+
+  .ap-pattern.ap-emerge:not(:hover)::before {
+    animation-direction: alternate;
+    animation-iteration-count: 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ap-ribbon__orbit {
+    animation: none;
+  }
+}
+
+@keyframes ap-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+
+@keyframes ap-emerge {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(10px) scale(0.985);
+  }
+}
+
+@keyframes ap-trace {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes ap-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 960px) {
+  .ap-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ap-hero__art {
+    order: -1;
+    width: min(80%, 24rem);
+  }
+
+  .ap-values,
+  .ap-patterns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ap-seat-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

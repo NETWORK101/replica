@@ -7,6 +7,9 @@
 > [!NOTE]
 > `main` is now the TypeScript Hub. The Rails Hub is retired and preserved at the [`rails-final`](https://github.com/github/replica/tree/rails-final) tag. Existing clones only need `git pull`. See [branch migration](docs/branch-migration.md).
 
+> [!TIP]
+> **Replica × Ensemble: Agent patterns.** [Open the Agent patterns splash in Storybook](https://network101.github.io/replica/?path=/story/agent-patterns-welcome--welcome) to see why emerging human and agent collaboration patterns are worth collecting. This fork is an independent experiment by Agents & Humans, built on GitHub's Replica design harness. It is not an official GitHub project.
+
 Replica helps your entire product team prototype with your design system. It's an open-source tool that uses AI to turn ideas into interactive prototypes, guided by your components, patterns, and documentation.
 
 Designers create and approve the guidance. People across design, product, and engineering can then describe a change in the GitHub Copilot app, try the result, and refine it with their team and users.
