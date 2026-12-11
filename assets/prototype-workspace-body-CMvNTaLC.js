@@ -1,0 +1,1 @@
+import{n as e}from"./rolldown-runtime-DkW27tQK.js";import{t}from"./jsx-runtime-DeHZSEgm.js";function n({children:e}){return(0,r.jsx)(`div`,{className:`prototype-workspace__body`,children:e})}var r;function i(){return(i=e((()=>{r=t(),n.__docgenInfo={description:``,methods:[],displayName:`PrototypeWorkspaceBody`}})))()}export{i as n,n as t};

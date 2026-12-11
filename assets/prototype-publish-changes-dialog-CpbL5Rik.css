@@ -1,0 +1,1 @@
+.publish-changes-dialog__actions{gap:var(--base-size-8);flex-wrap:wrap;display:flex}.publish-changes-dialog p{margin:0}.publish-changes-dialog__files{max-height:10rem;padding:var(--base-size-12);border-radius:var(--hub-radius-small);background:var(--hub-canvas-muted);overflow-wrap:anywhere;white-space:pre-wrap;margin:0;overflow-y:auto}

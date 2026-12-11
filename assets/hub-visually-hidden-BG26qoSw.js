@@ -1,0 +1,1 @@
+import{n as e}from"./rolldown-runtime-DkW27tQK.js";import{t}from"./jsx-runtime-DeHZSEgm.js";function n({className:e,...t}){return(0,r.jsx)(`span`,{...t,className:`hub-visually-hidden${e?` ${e}`:``}`})}var r;function i(){return(i=e((()=>{r=t(),n.__docgenInfo={description:``,methods:[],displayName:`HubVisuallyHidden`}})))()}export{i as n,n as t};

@@ -1,0 +1,1 @@
+import{n as e}from"./rolldown-runtime-DkW27tQK.js";var t,n;function r(){return(r=e((()=>{t={defaultBranchLabel:`Default branch: main`,id:`2001`,nameWithOwner:`github/prototype`,path:`/repositories/2001`},n={defaultBranchLabel:`Default branch: main`,id:`2002`,nameWithOwner:`github/empty`,path:`/repositories/2002`}})))()}export{t as n,r,n as t};

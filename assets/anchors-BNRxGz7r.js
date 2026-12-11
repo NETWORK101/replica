@@ -1,0 +1,1 @@
+import{n as e}from"./rolldown-runtime-DkW27tQK.js";var t,n;function r(){return(r=e((()=>{t={commentId:1,status:`resolved`,rect:{x:120,y:160,width:120,height:40},point:{x:180,y:180}},n={commentId:1,status:`moved`,rect:{x:180,y:220,width:120,height:40},point:{x:240,y:240}}})))()}export{n,t as r,r as t};

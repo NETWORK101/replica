@@ -1,0 +1,1 @@
+.canvas-review-feedback{z-index:60;top:calc(var(--canvas-preview-top,5.25rem) + .75rem);width:min(32rem,100% - 2rem);position:fixed;left:50%;transform:translate(-50%)}.canvas-dialog .canvas-review-feedback{top:.75rem}

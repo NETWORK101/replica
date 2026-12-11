@@ -1,0 +1,1 @@
+import{n as e}from"./rolldown-runtime-DkW27tQK.js";var t;function n(){return(n=e((()=>{t=/^\/previews\/github\/[1-9]\d{0,18}\/[1-9]\d{0,18}(?:\/|$)/})))()}export{n,t};

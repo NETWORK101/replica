@@ -1,0 +1,1 @@
+import{n as e}from"./rolldown-runtime-DkW27tQK.js";var t,n,r;function i(){return(i=e((()=>{t={width:1440,height:900},n={width:390,height:844},r={desktop:t,narrow:n}})))()}var a;function o(){return(o=e((()=>{i(),a={desktop:{aspectRatio:`${r.desktop.width} / ${r.desktop.height}`},narrow:{aspectRatio:`${r.narrow.width} / ${r.narrow.height}`}}})))()}export{a as n,o as t};

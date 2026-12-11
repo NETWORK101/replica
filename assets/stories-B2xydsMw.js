@@ -1,0 +1,1 @@
+import{n as e}from"./rolldown-runtime-DkW27tQK.js";import{n as t,t as n}from"./hub-loading-bar-DthfLxS_.js";var r,i;function a(){return(a=e((()=>{t(),r={title:`Components/Loading Bar`,component:n,parameters:{layout:`fullscreen`}},i={}})))()}a();export{i as Loading,r as default};

@@ -1,0 +1,1 @@
+import{n as e}from"./rolldown-runtime-DkW27tQK.js";import{n as t,t as n}from"./hub-spinner-B-YsEaXm.js";var r,i;function a(){return(a=e((()=>{t(),r={title:`Components/Spinner`,component:n,args:{label:`Loading comments`,size:`small`}},i={}})))()}a();export{i as Loading,r as default};

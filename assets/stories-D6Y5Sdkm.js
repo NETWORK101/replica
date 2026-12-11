@@ -1,0 +1,1 @@
+import{n as e}from"./rolldown-runtime-DkW27tQK.js";import{n as t,t as n}from"./replica-logo-5WY676bk.js";var r,i;function a(){return(a=e((()=>{t(),r={title:`Components/Replica Logo`,component:n,args:{size:`medium`},argTypes:{size:{control:`select`,options:[`small`,`medium`,`large`]},className:{table:{disable:!0}}}},i={}})))()}a();export{i as Default,r as default};

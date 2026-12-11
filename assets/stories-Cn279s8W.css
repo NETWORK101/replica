@@ -1,0 +1,1 @@
+.current-session-page{background:var(--hub-canvas-default);align-content:center;justify-items:center;gap:2rem;min-height:100vh;padding:2rem;display:grid}.current-session-page__card{border:1px solid var(--hub-border-default);background:var(--hub-canvas-subtle);border-radius:1rem;gap:1rem;width:min(100%,32rem);padding:2rem;display:grid}

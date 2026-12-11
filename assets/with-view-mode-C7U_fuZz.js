@@ -1,0 +1,1 @@
+import{n as e}from"./rolldown-runtime-DkW27tQK.js";function t(e,t){let n=new URL(e,window.location.href);return n.searchParams.delete(`view`),t&&n.searchParams.append(`view`,`minimized`),n.toString()}function n(){return(n=e((()=>{})))()}export{t as n,n as t};

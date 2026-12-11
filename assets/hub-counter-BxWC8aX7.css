@@ -1,0 +1,1 @@
+.hub-counter{background:var(--hub-counter-background,color-mix(in srgb, currentColor 10%, Canvas));min-width:1.25rem;min-height:1.25rem;color:inherit;font-variant-numeric:tabular-nums;border-radius:100rem;justify-content:center;align-items:center;padding:0 .375rem;font-size:.75rem;font-weight:600;line-height:1.25rem;display:inline-flex}

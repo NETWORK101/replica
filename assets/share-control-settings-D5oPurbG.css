@@ -1,0 +1,1 @@
+.share-control-settings{gap:var(--hub-space-12);flex-direction:column;max-width:48rem;display:flex}.share-control-settings__hint{gap:var(--hub-space-8);flex-direction:column;display:flex}.share-control-settings__description{color:var(--hub-fg-muted);margin:0;font-size:.875rem;line-height:1.5}.hub-alert.share-control-settings__warning{background:var(--hub-attention-subtle)}

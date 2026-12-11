@@ -1,0 +1,1 @@
+import{n as e}from"./rolldown-runtime-DkW27tQK.js";import{t}from"./jsx-runtime-DeHZSEgm.js";function n(e){return(0,r.jsx)(`div`,{style:{display:`contents`},onSubmitCapture:e=>e.preventDefault(),children:(0,r.jsx)(e,{})})}var r;function i(){return(i=e((()=>{r=t(),n.__docgenInfo={description:``,methods:[],displayName:`keepFormsLocal`}})))()}export{n,i as t};
