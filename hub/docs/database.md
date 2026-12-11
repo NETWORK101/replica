@@ -58,7 +58,7 @@ model Folder {
 
 Import `prisma` from `server/integrations/prisma/index.ts` rather than constructing clients in each caller. The integration uses Prisma's [documented global cache pattern](https://www.prisma.io/docs/orm/v7/more/troubleshooting/nextjs#avoiding-multiple-prisma-client-instances) to reuse one client across development module reloads. Production uses the module instance without setting the global variable.
 
-The integration requires `DATABASE_URL` and reads `.env` when present. Do not import server database code into the frontend. Keep queries in repositories and follow the [import boundaries](backend-architecture.md#import-boundaries). Domains may pass the shared client into repository functions; repositories must not import integrations directly.
+The integration requires `DATABASE_URL` and reads `.env` when present. Hub's tables live in `public` unless `DATABASE_URL` ends with `?schema=<name>`. Prisma migrations, setup's migration history check, and the shared client then all use that schema. BullMQ keeps its own `bullmq` schema either way. The [deployment database roles](#deployment-database-roles) grant script still assumes `public`, so use the default schema with separate roles. Do not import server database code into the frontend. Keep queries in repositories and follow the [import boundaries](backend-architecture.md#import-boundaries). Domains may pass the shared client into repository functions; repositories must not import integrations directly.
 
 ## Schema changes
 

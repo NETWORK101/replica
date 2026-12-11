@@ -258,6 +258,26 @@ describe("renameReorderedMigrations()", () => {
     })
   })
 
+  it("renames history kept in the schema that DATABASE_URL names", async () => {
+    await withDatabase(async (_databaseUrl, client) => {
+      const [{ from, to, checksum }] = reorderedMigrations
+      await client.query('CREATE SCHEMA "hub data"')
+      await client.query('SET search_path TO "hub data"')
+      await createLedger(client)
+      await recordMigration(client, from, checksum, "applied")
+
+      await expect(
+        renameReorderedMigrations({
+          client,
+          signal: new AbortController().signal,
+          schema: "hub data",
+        }),
+      ).resolves.toEqual({ renamed: 1, current: 0 })
+      expect(await readLedger(client)).toEqual([to])
+      await expect(rename(client)).resolves.toEqual({ renamed: 0, current: 0 })
+    })
+  })
+
   it("accepts databases installed with the current migration names", async () => {
     const client = new pg.Client({ connectionString: process.env.DATABASE_URL })
     await client.connect()

@@ -11,16 +11,21 @@ const recoveryMessage =
 export async function renameReorderedMigrations({
   client,
   signal,
+  schema = "public",
 }: {
   client: pg.Client
   signal: AbortSignal
+  /** The schema holding Prisma's ledger: DATABASE_URL's `?schema=`, or public. */
+  schema?: string
 }) {
+  const ledgerTable = `${client.escapeIdentifier(schema)}._prisma_migrations`
   await client.query("BEGIN")
   try {
     // Bound row-lock waits so an aborted setup cannot stay blocked inside this transaction.
     await client.query("SET LOCAL lock_timeout = '5s'")
     const ledger = await client.query<{ exists: boolean }>(
-      "SELECT to_regclass('public._prisma_migrations') IS NOT NULL AS exists",
+      "SELECT to_regclass($1) IS NOT NULL AS exists",
+      [ledgerTable],
     )
     if (!ledger.rows[0]!.exists) {
       await client.query("ROLLBACK")
@@ -34,7 +39,7 @@ export async function renameReorderedMigrations({
     }>(
       `SELECT migration_name, checksum, finished_at IS NOT NULL AS finished,
               rolled_back_at IS NOT NULL AS rolled_back
-         FROM public._prisma_migrations
+         FROM ${ledgerTable}
         WHERE migration_name = ANY($1)
           FOR UPDATE`,
       [reorderedMigrations.flatMap(({ from, to }) => [from, to])],
@@ -70,7 +75,7 @@ export async function renameReorderedMigrations({
     }
     for (const { from, to } of renames) {
       await client.query(
-        "UPDATE public._prisma_migrations SET migration_name = $2 WHERE migration_name = $1",
+        `UPDATE ${ledgerTable} SET migration_name = $2 WHERE migration_name = $1`,
         [from, to],
       )
     }

@@ -4,6 +4,7 @@ import { resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { logger } from "../../integrations/pino/index.ts"
+import { readDatabaseSchema } from "../../integrations/prisma/read-database-schema/index.ts"
 import { withSetupLock } from "../../integrations/postgres/with-setup-lock/index.ts"
 import { renameReorderedMigrations } from "./rename-reordered-migrations/index.ts"
 
@@ -37,7 +38,11 @@ export async function setup() {
       signal: controller.signal,
       run: async (signal, client) => {
         logger.info({ step: "migration-history" }, "Hub setup step started")
-        const history = await renameReorderedMigrations({ client, signal })
+        const history = await renameReorderedMigrations({
+          client,
+          signal,
+          schema: readDatabaseSchema(databaseUrl),
+        })
         logger.info(history, "Migration history checked")
         signal.throwIfAborted()
         const extension = import.meta.url.endsWith(".js") ? "js" : "ts"
