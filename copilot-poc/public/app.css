@@ -1134,9 +1134,8 @@ dialog.confirmsheet { width: min(32rem, calc(100% - 2rem)); padding: 20px; displ
 .fbkinds { gap: 16px }
 .fbkinds label { padding: 0; border: 0; border-radius: 0; background: none; font-size: 14px }
 .fbkinds label:has(input:checked) { background: none }
-/* Create: Copilot's mark at the top of the composer. */
-.bigtop { display: flex; align-items: center; padding: 0 6px 6px }
-.bigtop .cpmark { width: 20px; height: 20px; color: var(--fgColor-default) }
+/* Create: Copilot's mark above the heading. */
+.createmark { display: block; width: 40px; height: 40px; margin: 0 auto 12px; color: var(--fgColor-default) }
 .fbstatus:empty { display: none }
 .sheet .iconbtn { border-color: transparent; background: transparent; box-shadow: none }
 .sheet .iconbtn:hover { background: var(--bgColor-neutral-muted, rgba(129,139,152,.15)) }
