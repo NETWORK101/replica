@@ -6226,9 +6226,11 @@ dialog.sheet::backdrop {
   vertical-align: baseline;
   overflow-wrap: anywhere;
 }
+/* Every column starts on the same left edge in both tables; counts keep equal-width digits. */
 .antable th.num,
 .antable td.num {
-  text-align: right;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
 }
 .antable td.when {
   font-variant-numeric: tabular-nums;
