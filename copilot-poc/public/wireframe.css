@@ -336,3 +336,12 @@
   border-radius: 0.5em;
   margin: -0.4em;
 }
+/* Outlines of imported Figma frames: blocks placed where the frame's layers were. */
+.wf.wf-abs {
+  display: block;
+  position: relative;
+}
+.wf-abs > .wf-b {
+  position: absolute;
+  box-sizing: border-box;
+}

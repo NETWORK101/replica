@@ -999,6 +999,24 @@ function previewState() {
       branch: branchName(),
       screen: current.baseScreen,
     }
+  // Not built yet, from a Figma frame: the starter is that frame's outline.
+  if (!built && current?.figma) {
+    if (!figmaTemplateList.length && !figmaTemplatesLoading)
+      figmaTemplatesLoading = loadFigmaTemplates().then(() => current && setPreview(previewState()))
+    const f = figmaTemplateFor({ figma: current.figma.imageId, title: current.figma.name })
+    if (f.outline?.length)
+      return {
+        built: false,
+        template: {
+          slug: "figma",
+          name: f.name ?? current.figma.name,
+          blurb:
+            f.description || `The layout of the Figma frame "${f.name ?? current.figma.name}".`,
+          outline: f.outline,
+          ratio: f.ratio,
+        },
+      }
+  }
   if (!built) {
     const t = templateBy(current?.template)
     return {
@@ -1118,8 +1136,22 @@ function protoProject(s, projects) {
   dialog.showModal()
   input.focus()
 }
+let figmaTemplateList = []
+let figmaTemplatesLoading = null
+async function loadFigmaTemplates() {
+  const r = await fetch("api/figma/templates").catch(() => null)
+  figmaTemplateList = r?.ok ? ((await r.json()).templates ?? []) : []
+  return figmaTemplateList
+}
+// A prototype made from a Figma frame borrows the outline of the template it came from.
+function figmaTemplateFor(s) {
+  return (
+    figmaTemplateList.find((t) => t.imageId === s.figma) ??
+    figmaTemplateList.find((t) => t.name === s.title) ?? { imageId: s.figma }
+  )
+}
 async function renderPrototypes() {
-  const sessions = await loadSessions()
+  const [sessions] = await Promise.all([loadSessions(), loadFigmaTemplates()])
   const query = $("protosearch").value.trim().toLowerCase()
   document
     .querySelectorAll("#prototabs [data-box]")
@@ -1146,13 +1178,14 @@ async function renderPrototypes() {
       el(
         "a",
         { className: "card", href: `#/s/${s.id}` },
-        s.figma ? figmaThumb(s.figma, name) : thumbFor(templateBy(s.template)),
+        s.figma ? figmaOutlineThumb(figmaTemplateFor(s)) : thumbFor(templateBy(s.template)),
         el("strong", { textContent: name, title: name }),
         el("small", {
           textContent: built.includes(s.id)
             ? `Built · copilot/${s.id.slice(0, 8)}`
             : "Conversation · not built yet",
         }),
+        s.figma ? figmaTag() : null,
       ),
       el(
         "div",
@@ -3039,7 +3072,7 @@ function renderAgentSettings() {
           { className: "status" },
           el("span", {
             textContent:
-              "Not connected. Pick an agent below, or Replica asks when you start a prototype.",
+              "Not connected. Pick an agent below, or Replica asks when you create a prototype.",
           }),
           el("span", { className: "grow" }),
           el("button", {
@@ -3806,7 +3839,7 @@ const MCP_CLIENTS = {
 const MCP_TOOLS = [
   [
     "start_prototype",
-    "Start a prototype from a brief, a template and lenses; returns Copilot's plan and questions.",
+    "Create a prototype from a brief, a template and lenses; returns Copilot's plan and questions.",
   ],
   ["reply", "Answer Copilot's questions, or keep the conversation going."],
   ["build_screen", "Build it: Copilot designs the first screen; returns a view-only preview link."],
@@ -4725,7 +4758,7 @@ async function renderAnalytics() {
           )
         : el("p", {
             className: "muted",
-            textContent: "No events yet. Start a prototype and they'll appear here.",
+            textContent: "No events yet. Create a prototype and they'll appear here.",
           }),
     ),
     events.length ? recentEventsCard(events, when, objectLink) : "",
@@ -4954,7 +4987,7 @@ const LN_ERRORS = {
   capped: "You've used your 20 Copilot asks this hour. Try again later.",
   "signed-out": "Sign in again to use Copilot.",
   "no-evidence":
-    "There's nothing to learn from yet. Start a prototype and talk it through with Copilot first.",
+    "There's nothing to learn from yet. Create a prototype and talk it through with Copilot first.",
   unreadable: "Copilot's answer didn't come through. Try again.",
   "local-offline":
     "Your Local agent isn't running. Start replica-local, or switch to the Cloud agent.",
@@ -5158,10 +5191,11 @@ function drawLearningList() {
     }).catch(() => null)
     if (!r?.ok) {
       toast("That didn't save. Try again.")
-      return
+      return false
     }
     Object.assign(l, await r.json())
     drawLearningList()
+    return true
   }
   const edit = (l, item) => {
     const title = el("input", {
@@ -5210,6 +5244,14 @@ function drawLearningList() {
   $("lnlist").replaceChildren(
     ...shown.map((l) => {
       const item = el("li", { className: "lnitem" })
+      // Accepting also saves the learning as a memory for the current repository, unless this is unticked.
+      const memBox = el("input", { type: "checkbox", checked: true, id: `lnmem-${l.id}` })
+      const memToggle = el(
+        "label",
+        { className: "lnmem small", htmlFor: `lnmem-${l.id}` },
+        memBox,
+        el("span", {}, "Also save to memories for ", el("code", { textContent: currentRepo })),
+      )
       item.append(
         el(
           "div",
@@ -5237,6 +5279,7 @@ function drawLearningList() {
             ]),
             l.sources.length > 3 ? ` and ${l.sources.length - 3} more` : "",
           ),
+          l.status === "suggested" && currentRepo ? memToggle : null,
         ),
         el(
           "div",
@@ -5246,7 +5289,28 @@ function drawLearningList() {
                 type: "button",
                 className: "btn small primary",
                 textContent: "Accept",
-                onclick: () => set(l, { status: "active" }),
+                onclick: async () => {
+                  const remember = memBox.checked && currentRepo
+                  if (!(await set(l, { status: "active" })) || !remember) return
+                  const text =
+                    l.guidance.length > 200
+                      ? `${l.guidance.slice(0, 197).replace(/\s+\S*$/, "")}…`
+                      : l.guidance
+                  const out = await memApi("api/memories", {
+                    repo: currentRepo,
+                    text,
+                    topics: [l.theme],
+                  })
+                  if (!out?.error) {
+                    memData.unshift(out)
+                    refreshMemoryViews()
+                  }
+                  toast(
+                    out?.error
+                      ? "Accepted, but the memory didn't save. Add it in Memories."
+                      : `Accepted and saved to memories for ${currentRepo}`,
+                  )
+                },
               })
             : null,
           el("button", {
@@ -5375,6 +5439,7 @@ function renderCreate() {
         .querySelectorAll(".figmacard")
         .forEach((n) => n.remove())
       if (!mine.length) return
+      backfillFigmaOutlines(mine, () => location.hash === "#/create" && renderCreate())
       $("tplcount").textContent = `${shown.length + mine.length} templates`
       $("tplgrid").prepend(
         ...mine.map((t) =>
@@ -5385,17 +5450,20 @@ function renderCreate() {
               className: "card figmacard",
               onclick: () => startFromFigma(t),
             },
-            figmaThumb(t.imageId, t.name),
+            figmaOutlineThumb(t),
             el("strong", { textContent: t.name }),
             el("small", {
-              textContent: "Imported from Figma. Start a prototype from this frame.",
+              textContent: t.description || "Create a prototype from this frame.",
             }),
+            figmaTag(),
           ),
         ),
       )
     })
     .catch(() => {})
-  $("tplname").textContent = templateBy(createTemplate).name
+  // A verb like the buttons beside it; once a template is picked, the button names it.
+  $("tplname").textContent =
+    createTemplate === "default" ? "Use a template" : `Template: ${templateBy(createTemplate).name}`
   $("tplmenu").replaceChildren(
     el("div", { className: "poph", textContent: "Template" }),
     ...TEMPLATES.map((t) => {
@@ -6064,7 +6132,7 @@ async function openImport() {
     el("p", {
       className: "muted small",
       textContent:
-        "Copilot starts a prototype from the spec's sections, and the prototype stays linked to it.",
+        "Copilot creates a prototype from the spec's sections, and the prototype stays linked to it.",
     }),
     list,
     err,
@@ -6909,8 +6977,7 @@ function setPendingFigma(t) {
   chip.lastChild.innerHTML = X_ICON
 }
 async function figmaTemplatesSection() {
-  const r = await fetch("api/figma/templates").catch(() => null)
-  const templates = r?.ok ? (await r.json()).templates : []
+  const templates = figmaTemplateList.length ? figmaTemplateList : await loadFigmaTemplates()
   if (!templates.length) return null
   return el(
     "section",
@@ -6935,13 +7002,14 @@ async function figmaTemplatesSection() {
               className: "card",
               onclick: () => (location.hash = `#/figma/${t.id}`),
             },
-            figmaThumb(t.imageId, t.name),
+            figmaOutlineThumb(t),
             el("strong", { textContent: t.name, title: t.name }),
             el("small", {
               textContent: t.screen
                 ? "Template · Copilot screen ready"
                 : "Template · open to edit or change it",
             }),
+            figmaTag(),
           ),
           el(
             "div",
@@ -6949,7 +7017,7 @@ async function figmaTemplatesSection() {
             el("button", {
               type: "button",
               className: "btn small",
-              textContent: "Start prototype",
+              textContent: "Create a prototype",
               onclick: () => startFromFigma(t),
             }),
             el("a", {
@@ -6986,6 +7054,40 @@ async function figmaTemplatesSection() {
       ),
     ),
   )
+}
+// Figma templates on Create are drawn like the built-in ones: an outline of the frame's layout in grey blocks.
+// Frames without layout data (sent by an agent) show a muted copy of the frame instead.
+function figmaOutlineThumb(t) {
+  if (t.outline?.length && window.replicaWireOutline) {
+    const thumb = el(
+      "div",
+      { className: "thumb wfthumb figmaoutline" },
+      window.replicaWireOutline(t.outline, t.ratio),
+    )
+    thumb.setAttribute("aria-hidden", "true")
+    return thumb
+  }
+  return el(
+    "div",
+    { className: "thumb wfthumb figmamuted", "aria-hidden": "true" },
+    el("img", { src: figmaImg(t.imageId), alt: "", loading: "lazy" }),
+  )
+}
+function figmaTag() {
+  const tag = el("span", { className: "figmatag" }, "Figma import")
+  tag.insertAdjacentHTML("afterbegin", FIGMA_MARK)
+  return tag
+}
+// Frames imported by link before outlines existed get one from a single background refresh.
+const figmaBackfilled = new Set()
+async function backfillFigmaOutlines(templates, redraw) {
+  const missing = templates.filter(
+    (t) => t.source === "link" && !t.outline && !figmaBackfilled.has(t.id),
+  )
+  if (!missing.length) return
+  missing.forEach((t) => figmaBackfilled.add(t.id))
+  const results = await Promise.all(missing.map((t) => figmaPost(`templates/${t.id}/refresh`)))
+  if (results.some((r) => r.ok)) redraw()
 }
 function startFromFigma(t) {
   location.hash = "#/create"
@@ -7612,7 +7714,7 @@ function drawFigmaTemplate(page, t, rerender) {
         el("button", {
           type: "button",
           className: "btn primary",
-          textContent: "Start a prototype",
+          textContent: "Create a prototype",
           onclick: () => startFromFigma(t),
         }),
       ),

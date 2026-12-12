@@ -29,7 +29,9 @@
       blurb:
         "This is your team's starter. Tell Copilot what to change, and the preview updates here.",
     }
-    document.getElementById("crumb").textContent = `templates/${t.slug}`
+    document.getElementById("crumb").textContent = t.outline
+      ? "templates/figma"
+      : `templates/${t.slug}`
     const shape =
       (window.REPLICA_TEMPLATES || []).find((x) => x.slug === t.slug) ||
       (window.REPLICA_TEMPLATES || [])[0]
@@ -41,7 +43,15 @@
         `${t.blurb} A low-fidelity starter: tell Copilot what your product is, and Build it fills these blocks.`,
       ),
     )
-    if (shape) page.append(h("div", "art", window.replicaWireframe(shape, { captions: true })))
+    if (t.outline?.length && window.replicaWireOutline)
+      page.append(
+        h(
+          "div",
+          "art art-figma",
+          window.replicaWireOutline(t.outline, t.ratio, { captions: true }),
+        ),
+      )
+    else if (shape) page.append(h("div", "art", window.replicaWireframe(shape, { captions: true })))
     return
   }
 

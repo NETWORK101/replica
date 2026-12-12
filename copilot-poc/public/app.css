@@ -6858,3 +6858,149 @@ button.card.figmacard {
 .anrmore:has(button[hidden]) {
   display: none;
 }
+/* Page intros on Prototypes and Notifications match Specifications and Analytics. */
+.pageintro {
+  box-sizing: border-box;
+  max-width: 72ch;
+  margin: 0 var(--page-gutter) 16px;
+  padding: 0;
+  position: relative;
+  z-index: 1;
+}
+/* Every page intro reads the same way: plain muted text, 72 characters wide, under the title. */
+.lnwrap > .pageintro,
+.cwrap > .cintro {
+  padding: 0;
+  margin: 0;
+  max-width: 72ch;
+}
+.pageintro,
+.cintro,
+#v-docs .docintro,
+.anwrap > p {
+  font-size: 14px;
+  line-height: 1.6;
+}
+/* Figma templates on Create: outline thumbnail at the frame's proportions, and the Figma import label. */
+.wf-abs > .wf-b {
+  gap: 0.5em;
+  padding: 0.7em;
+}
+.thumb.figmaoutline .wf.wf-abs {
+  inset: 10px auto;
+  left: 50%;
+  height: calc(100% - 20px);
+  width: auto;
+  aspect-ratio: var(--wf-ratio, 1.6);
+  max-width: calc(100% - 20px);
+  transform: translateX(-50%);
+}
+.thumb.figmamuted img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+.figmatag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  align-self: start;
+  margin-top: 6px;
+  padding: 0 8px;
+  height: 22px;
+  border: 1px solid var(--borderColor-default, var(--border));
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--fgColor-muted, var(--muted));
+  width: fit-content;
+}
+.figmatag .figmamark {
+  width: 8px;
+  height: 12px;
+  flex: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-color-mode="light"]) .thumb.figmamuted img {
+    filter: grayscale(1) invert(1) contrast(0.85);
+    opacity: 0.4;
+  }
+}
+:root[data-color-mode="dark"] .thumb.figmamuted img {
+  filter: grayscale(1) invert(1) contrast(0.85);
+  opacity: 0.4;
+}
+/* Spec editor: the same page header and grid as the other pages, the title as the page title. */
+.dochead {
+  align-items: flex-end;
+}
+.docheadmain {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.doccrumb {
+  justify-self: start;
+}
+#v-doc .doctitle {
+  font-family: inherit;
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.3;
+  padding: 2px 0;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  background: transparent;
+  color: var(--fg);
+  width: 100%;
+}
+#v-doc .doctitle:hover {
+  border-bottom-color: var(--border);
+}
+#v-doc .doctitle:focus-visible {
+  outline: none;
+  border-bottom-color: var(--fgColor-accent, #0969da);
+}
+#v-doc .docwrap {
+  box-sizing: border-box;
+  max-width: var(--page-max);
+  margin: 0;
+  padding: 0 var(--page-gutter) 40px;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+#v-doc .docwrap > .pageintro {
+  margin: 0;
+}
+#v-doc .docbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+/* Learnings: save to memories on accept (on by default) */
+.lnmem {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--fgColor-muted, var(--muted));
+  cursor: pointer;
+}
+.lnmem input {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--fgColor-accent, #0969da);
+}

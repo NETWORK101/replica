@@ -735,3 +735,25 @@ kbd {
 body {
   position: relative;
 }
+/* A Figma frame's outline keeps the frame's proportions. */
+.art.art-figma {
+  height: auto;
+}
+.art-figma .wf.wf-abs {
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--wf-ratio, 1.6);
+  font-size: 12px;
+}
+.art-figma .wf-abs > .wf-b {
+  padding: 1.6em 1em 1em;
+}
+.art-figma .wf-abs > .wf-b {
+  padding-top: 2.2em;
+}
+.art-figma .wf-cap {
+  z-index: 1;
+  padding: 0 0.4em;
+  border-radius: 4px;
+  background: var(--bgColor-default, #fff);
+}

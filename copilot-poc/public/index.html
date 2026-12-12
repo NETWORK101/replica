@@ -332,7 +332,7 @@
                       d="M5.75 7.5a.75.75 0 0 1 .75.75v1.5h7.75a.75.75 0 0 1 0 1.5H6.5v1.5a.75.75 0 0 1-1.5 0v-1.5H1.75a.75.75 0 0 1 0-1.5H5v-1.5a.75.75 0 0 1 .75-.75Zm4.5-6a.75.75 0 0 1 .75.75v1.5h3.25a.75.75 0 0 1 0 1.5H11v1.5a.75.75 0 0 1-1.5 0v-1.5H1.75a.75.75 0 0 1 0-1.5H9.5v-1.5a.75.75 0 0 1 .75-.75Z"
                     />
                   </svg>
-                  Template: <span id="tplname">Default</span>
+                  <span id="tplname">Use a template</span>
                   <svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
                     <path
                       fill="currentColor"
@@ -367,7 +367,7 @@
                   class="outline"
                   id="docnew"
                   type="button"
-                  title="Build a spec from the PRD template, with Copilot's help"
+                  title="Create a spec from the PRD template, with Copilot's help"
                 >
                   <svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
                     <path
@@ -375,7 +375,7 @@
                       d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914-.013-.011Z"
                     />
                   </svg>
-                  Build a spec
+                  Create a spec
                 </button>
                 <button
                   class="outline"
@@ -427,6 +427,11 @@
               aria-label="Search prototypes"
             />
           </header>
+          <p class="muted pageintro">
+            Prototypes Copilot built with you, grouped by project. Open one to keep working with
+            Copilot, preview its screens and open a pull request when it's ready. Frames imported
+            from Figma wait under From Figma, ready to start from.
+          </p>
           <div class="pad protogroups" id="protogrid"></div>
           <p class="emptynote" id="nosessions">
             No prototypes yet. <a href="#/create">Create one</a>.
@@ -444,7 +449,7 @@
             </div>
             <span class="grow"></span
             ><button class="btn small" type="button" id="docsupload">Upload a spec</button
-            ><button class="btn small primary" type="button" id="docsnew">Build a spec</button>
+            ><button class="btn small primary" type="button" id="docsnew">Create a spec</button>
           </header>
           <div class="pagebody docsbody">
             <p class="muted docintro">
@@ -457,11 +462,27 @@
         </section>
 
         <section class="view" id="v-doc" aria-labelledby="doctitle" hidden>
+          <header class="viewhead dochead">
+            <div class="docheadmain">
+              <a class="link small doccrumb" href="#/docs">Specifications</a>
+              <label class="sr" for="doctitle">Title</label>
+              <input
+                class="doctitle"
+                id="doctitle"
+                maxlength="120"
+                placeholder="Untitled PRD"
+                autocomplete="off"
+              />
+            </div>
+            <button class="btn small primary" type="button" id="docproto">Prototype this</button>
+          </header>
           <div class="docwrap">
+            <p class="muted pageintro docintro2">
+              Write the spec section by section, or let Copilot draft the empty sections from your
+              notes. Rename, remove or ask Copilot about any section. When it's ready, prototype it
+              (the prototype stays linked to the spec) or forward it to a teammate for review.
+            </p>
             <div class="docbar">
-              <a class="link" href="#/docs">Specifications</a>
-              <span class="faint docstatus" id="docstatus" role="status" aria-live="polite"></span>
-              <span class="grow"></span>
               <label class="docprojlabel"
                 ><span class="faint">Project</span
                 ><input
@@ -472,19 +493,12 @@
                   placeholder="No project"
                   autocomplete="off" /></label
               ><datalist id="docprojlist"></datalist>
+              <span class="faint docstatus" id="docstatus" role="status" aria-live="polite"></span>
+              <span class="grow"></span>
               <button class="btn small" type="button" id="docreview">Forward for review</button>
               <button class="btn small" type="button" id="docdownload">Download .md</button>
               <button class="btn small" type="button" id="docdraft">Draft with Copilot</button>
-              <button class="btn small primary" type="button" id="docproto">Prototype this</button>
             </div>
-            <label class="sr" for="doctitle">Title</label>
-            <input
-              class="doctitle"
-              id="doctitle"
-              maxlength="120"
-              placeholder="Untitled PRD"
-              autocomplete="off"
-            />
             <p class="faint doclinked" id="doclinked" hidden></p>
             <details class="docsource" id="docsourcebox">
               <summary>
@@ -540,17 +554,17 @@
           <div id="figmapage"></div>
         </section>
         <section class="view" id="v-learnings" aria-labelledby="lntitle" hidden>
-          <header class="viewhead"><h1 id="lntitle">Learnings</h1></header>
+          <header class="viewhead">
+            <h1 id="lntitle">Learnings</h1>
+            <button type="button" class="btn small" id="lnrun">Find learnings now</button>
+          </header>
           <div class="pad lnwrap">
-            <div class="banner lnintro" role="note">
-              <div>
-                <b>Copilot learns from what you ask for.</b> A learning run reads your own requests
-                across your recent prototypes (one Copilot ask) and suggests guidance that keeps
-                coming up. Nothing is used until you accept it; accepted learnings shape every plan,
-                screen and spec Copilot makes after that.
-              </div>
-              <button type="button" class="btn small" id="lnrun">Find learnings now</button>
-            </div>
+            <p class="muted pageintro">
+              Copilot learns from what you ask for. A learning run reads your own requests across
+              your recent prototypes (one Copilot ask) and suggests guidance that keeps coming up.
+              Nothing is used until you accept it; accepted learnings shape every plan, screen and
+              spec Copilot makes after that.
+            </p>
             <p class="muted small" id="lnstatus" role="status"></p>
             <section class="lncard" aria-labelledby="lnacttitle">
               <h2 id="lnacttitle">Learning activity</h2>
@@ -605,6 +619,11 @@
               </button>
             </div>
           </header>
+          <p class="muted pageintro">
+            Updates from Copilot and your team: builds that are ready, specs Copilot drafted, pull
+            requests opened and specs forwarded to you. Choose a project to see only its updates,
+            and archive the ones you've dealt with.
+          </p>
           <div class="notecenter">
             <div class="notepanel">
               <div class="notebar">

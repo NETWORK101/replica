@@ -8,7 +8,7 @@
     heading: "Getting started with Replica × Agents and Humans",
     headingLead: "Getting started with",
     headingName: "Replica",
-    description: "Collaborate to turn an idea into an interactive prototype.",
+    description: "Turn an idea into an interactive prototype.",
     video: {
       title: "Learn how Replica works",
       description:
@@ -37,7 +37,7 @@
         external: true,
       },
       {
-        title: "Create prototype",
+        title: "Create a prototype",
         description: "Turn an idea into a prototype with GitHub Copilot.",
         href: "#/create",
         external: false,
