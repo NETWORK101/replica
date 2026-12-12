@@ -6573,3 +6573,21 @@ button.card.figmacard {
   padding-top: 10px;
   border-top: 1px solid var(--borderColor-muted, var(--border));
 }
+/* Sign-in: the lockup sits just above the headline and the pair is centred together; the footer stays at the bottom. */
+.signin {
+  grid-template-rows: 1fr auto auto 1fr auto;
+}
+.signtop {
+  grid-row: 2;
+  margin-bottom: 24px;
+}
+.signpane {
+  grid-row: 3;
+  align-self: start;
+}
+.signfoot {
+  grid-row: 5;
+}
+.signfoot {
+  margin-top: 24px;
+}
