@@ -5375,6 +5375,7 @@ function renderCreate() {
         .querySelectorAll(".figmacard")
         .forEach((n) => n.remove())
       if (!mine.length) return
+      backfillFigmaOutlines(mine, () => location.hash === "#/create" && renderCreate())
       $("tplcount").textContent = `${shown.length + mine.length} templates`
       $("tplgrid").prepend(
         ...mine.map((t) =>
@@ -5385,11 +5386,12 @@ function renderCreate() {
               className: "card figmacard",
               onclick: () => startFromFigma(t),
             },
-            figmaThumb(t.imageId, t.name),
+            figmaOutlineThumb(t),
             el("strong", { textContent: t.name }),
             el("small", {
-              textContent: "Imported from Figma. Start a prototype from this frame.",
+              textContent: t.description || "Start a prototype from this frame.",
             }),
+            figmaTag(),
           ),
         ),
       )
@@ -6986,6 +6988,40 @@ async function figmaTemplatesSection() {
       ),
     ),
   )
+}
+// Figma templates on Create are drawn like the built-in ones: an outline of the frame's layout in grey blocks.
+// Frames without layout data (sent by an agent) show a muted copy of the frame instead.
+function figmaOutlineThumb(t) {
+  if (t.outline?.length && window.replicaWireOutline) {
+    const thumb = el(
+      "div",
+      { className: "thumb wfthumb figmaoutline" },
+      window.replicaWireOutline(t.outline, t.ratio),
+    )
+    thumb.setAttribute("aria-hidden", "true")
+    return thumb
+  }
+  return el(
+    "div",
+    { className: "thumb wfthumb figmamuted", "aria-hidden": "true" },
+    el("img", { src: figmaImg(t.imageId), alt: "", loading: "lazy" }),
+  )
+}
+function figmaTag() {
+  const tag = el("span", { className: "figmatag" }, "Figma import")
+  tag.insertAdjacentHTML("afterbegin", FIGMA_MARK)
+  return tag
+}
+// Frames imported by link before outlines existed get one from a single background refresh.
+const figmaBackfilled = new Set()
+async function backfillFigmaOutlines(templates, redraw) {
+  const missing = templates.filter(
+    (t) => t.source === "link" && !t.outline && !figmaBackfilled.has(t.id),
+  )
+  if (!missing.length) return
+  missing.forEach((t) => figmaBackfilled.add(t.id))
+  const results = await Promise.all(missing.map((t) => figmaPost(`templates/${t.id}/refresh`)))
+  if (results.some((r) => r.ok)) redraw()
 }
 function startFromFigma(t) {
   location.hash = "#/create"

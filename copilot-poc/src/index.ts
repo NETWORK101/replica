@@ -1770,6 +1770,8 @@ export class CopilotSeat extends Container<Env> {
         name: string
         structure: string
         regions: string[]
+        outline: FigmaBox[]
+        ratio: number
         mime: string
         data: string
       }
@@ -1834,6 +1836,7 @@ export class CopilotSeat extends Container<Env> {
           .replace(/[\u0000-\u001f]/g, "")
           .slice(0, 120),
         structure: figmaOutline(doc).join("\n").slice(0, 6000),
+        ...figmaBoxes(doc),
         regions,
         mime,
         data,
@@ -1863,6 +1866,8 @@ export class CopilotSeat extends Container<Env> {
         x.source = "link"
         x.structure = frame.structure
         x.regions = frame.regions
+        x.outline = frame.outline
+        x.ratio = frame.ratio
         x.brief = templateBrief(x)
       })) as FigmaTemplate,
     }
@@ -1932,6 +1937,8 @@ export class CopilotSeat extends Container<Env> {
       x.imageId = imageId
       x.structure = frame.structure
       if (!x.regionsEdited) x.regions = frame.regions
+      x.outline = frame.outline
+      x.ratio = frame.ratio
       x.refreshedAt = Date.now()
     })) as FigmaTemplate
     const sessions = await this.listSessions()
@@ -3498,6 +3505,8 @@ interface FigmaTemplate extends FigmaRef {
   description?: string
   regions?: string[] // top-level layers read from the frame; editable
   regionsEdited?: boolean
+  outline?: FigmaBox[] // the frame's layout as blocks, for the outline thumbnail
+  ratio?: number // frame width / height
   briefEdited?: boolean
   structure?: string // outline read from Figma (names, text), refreshed with the frame
   source?: "link" | "agent"
@@ -3548,6 +3557,74 @@ interface FigmaNode {
   visible?: boolean
   characters?: string
   children?: FigmaNode[]
+  absoluteBoundingBox?: { x: number; y: number; width: number; height: number } | null
+}
+// One block of the frame's outline, in percent of the frame, with the kind of content it holds.
+interface FigmaBox {
+  x: number
+  y: number
+  w: number
+  h: number
+  kind: string
+  name: string
+}
+// The frame's main regions as boxes: wrapper groups are opened, large containers are split into their parts,
+// and slivers are dropped. Each box gets a block kind from its layer name, or from its shape.
+function figmaBoxes(doc: FigmaNode): { outline: FigmaBox[]; ratio: number } {
+  const f = doc.absoluteBoundingBox
+  if (!f || f.width <= 0 || f.height <= 0) return { outline: [], ratio: 0 }
+  const kids = (n: FigmaNode) =>
+    (n.children ?? []).filter((c) => c.visible !== false && c.absoluteBoundingBox)
+  let regions = kids(doc)
+  while (regions.length === 1 && kids(regions[0]).length) regions = kids(regions[0])
+  const picked: FigmaNode[] = []
+  const visit = (n: FigmaNode, depth: number) => {
+    const b = n.absoluteBoundingBox!
+    const share = (b.width * b.height) / (f.width * f.height)
+    if (share < 0.006) return
+    if (share > 0.4 && depth < 3 && kids(n).length > 1) {
+      for (const c of kids(n)) visit(c, depth + 1)
+      return
+    }
+    picked.push(n)
+  }
+  for (const r of regions) visit(r, 0)
+  const area = (n: FigmaNode) => n.absoluteBoundingBox!.width * n.absoluteBoundingBox!.height
+  const pct = (v: number, of: number) =>
+    Math.round(Math.min(100, Math.max(0, (v / of) * 100)) * 10) / 10
+  const outline = picked
+    .sort((a, b) => area(b) - area(a))
+    .slice(0, 14)
+    .map((n) => {
+      const b = n.absoluteBoundingBox!
+      const x = pct(b.x - f.x, f.width)
+      const y = pct(b.y - f.y, f.height)
+      const w = Math.min(pct(b.width, f.width), 100 - x)
+      const h = Math.min(pct(b.height, f.height), 100 - y)
+      const name = String(n.name ?? "").slice(0, 60)
+      return { x, y, w, h, name, kind: figmaKind(name, n.type ?? "", x, y, w, h) }
+    })
+    .filter((b) => b.w >= 2 && b.h >= 2)
+  return { outline, ratio: Math.round((f.width / f.height) * 1000) / 1000 }
+}
+function figmaKind(name: string, type: string, x: number, y: number, w: number, h: number): string {
+  const n = name.toLowerCase()
+  if (/nav|sidebar|side bar|menu|drawer/.test(n)) return "nav"
+  if (/header|top ?bar|app ?bar|global|masthead/.test(n)) return "head"
+  if (/chart|graph|donut|pie|trend|plot|spark/.test(n)) return "chart"
+  if (/table|grid|rows/.test(n)) return "table"
+  if (/metric|kpi|stat/.test(n)) return "metrics"
+  if (/card|tile/.test(n)) return "cards"
+  if (/form|input|field|search/.test(n)) return "form"
+  if (/tab/.test(n)) return "tabs"
+  if (/list|feed|activity/.test(n)) return "list"
+  if (/footer/.test(n)) return "footer"
+  if (type === "TEXT") return "title"
+  if (y < 8 && h < 14 && w > 55) return "head"
+  if (h > 45 && w < 26) return "nav"
+  if (w >= 35 && h >= 30) return "table"
+  if (h < 10) return "title"
+  return "text"
 }
 const FIGMA_FRAME_TYPES = ["FRAME", "COMPONENT", "COMPONENT_SET", "INSTANCE", "SECTION", "GROUP"]
 function bytesToB64(bytes: Uint8Array): string {

@@ -6881,3 +6881,63 @@ button.card.figmacard {
   font-size: 14px;
   line-height: 1.6;
 }
+/* Figma templates on Create: outline thumbnail at the frame's proportions, and the Figma import label. */
+.wf.wf-abs {
+  display: block;
+  position: relative;
+}
+.wf-abs > .wf-b {
+  position: absolute;
+  box-sizing: border-box;
+  gap: 0.5em;
+  padding: 0.7em;
+}
+.thumb.figmaoutline .wf.wf-abs {
+  inset: 10px auto;
+  left: 50%;
+  height: calc(100% - 20px);
+  width: auto;
+  aspect-ratio: var(--wf-ratio, 1.6);
+  max-width: calc(100% - 20px);
+  transform: translateX(-50%);
+}
+.thumb.figmamuted img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+.figmatag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  align-self: start;
+  margin-top: 6px;
+  padding: 0 8px;
+  height: 22px;
+  border: 1px solid var(--borderColor-default, var(--border));
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--fgColor-muted, var(--muted));
+  width: fit-content;
+}
+.figmatag .figmamark {
+  width: 8px;
+  height: 12px;
+  flex: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-color-mode="light"]) .thumb.figmamuted img {
+    filter: grayscale(1) invert(1) contrast(0.85);
+    opacity: 0.4;
+  }
+}
+:root[data-color-mode="dark"] .thumb.figmamuted img {
+  filter: grayscale(1) invert(1) contrast(0.85);
+  opacity: 0.4;
+}

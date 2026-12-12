@@ -219,7 +219,33 @@
     return `${t.name}: ${order.map((a) => t.blocks[a][1]).join(", ")}`
   }
 
+  // A frame imported from Figma, drawn with the same blocks at the positions its layers had (percentages of the frame).
+  const COUNTS = { nav: 6, list: 4, cards: 3, table: 4, metrics: 3, text: 3, form: 3 }
+  function outline(boxes, ratio) {
+    const wrap = h("div", "wf wf-abs")
+    wrap.setAttribute("aria-hidden", "true")
+    if (ratio) wrap.style.setProperty("--wf-ratio", String(ratio))
+    for (const b of boxes) {
+      const kind = KINDS[b.kind] ? b.kind : "text"
+      const block = h(
+        "section",
+        `wf-b wf-${kind}`,
+        ...KINDS[kind](COUNTS[kind] ?? 3).filter(Boolean),
+      )
+      Object.assign(block.style, {
+        left: `${b.x}%`,
+        top: `${b.y}%`,
+        width: `${b.w}%`,
+        height: `${b.h}%`,
+      })
+      block.dataset.cap = b.name || kind
+      wrap.append(block)
+    }
+    return wrap
+  }
+
   window.REPLICA_TEMPLATES = TEMPLATES
   window.replicaWireframe = wireframe
+  window.replicaWireOutline = outline
   window.replicaLayoutLine = layoutLine
 })()
