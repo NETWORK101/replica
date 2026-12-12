@@ -6995,3 +6995,18 @@ button.card.figmacard {
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
 }
+/* Learnings: save to memories on accept (on by default) */
+.lnmem {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--fgColor-muted, var(--muted));
+  cursor: pointer;
+}
+.lnmem input {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--fgColor-accent, #0969da);
+}

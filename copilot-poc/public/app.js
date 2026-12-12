@@ -5158,10 +5158,11 @@ function drawLearningList() {
     }).catch(() => null)
     if (!r?.ok) {
       toast("That didn't save. Try again.")
-      return
+      return false
     }
     Object.assign(l, await r.json())
     drawLearningList()
+    return true
   }
   const edit = (l, item) => {
     const title = el("input", {
@@ -5210,6 +5211,14 @@ function drawLearningList() {
   $("lnlist").replaceChildren(
     ...shown.map((l) => {
       const item = el("li", { className: "lnitem" })
+      // Accepting also saves the learning as a memory for the current repository, unless this is unticked.
+      const memBox = el("input", { type: "checkbox", checked: true, id: `lnmem-${l.id}` })
+      const memToggle = el(
+        "label",
+        { className: "lnmem small", htmlFor: `lnmem-${l.id}` },
+        memBox,
+        el("span", {}, "Also save to memories for ", el("code", { textContent: currentRepo })),
+      )
       item.append(
         el(
           "div",
@@ -5237,6 +5246,7 @@ function drawLearningList() {
             ]),
             l.sources.length > 3 ? ` and ${l.sources.length - 3} more` : "",
           ),
+          l.status === "suggested" && currentRepo ? memToggle : null,
         ),
         el(
           "div",
@@ -5246,7 +5256,28 @@ function drawLearningList() {
                 type: "button",
                 className: "btn small primary",
                 textContent: "Accept",
-                onclick: () => set(l, { status: "active" }),
+                onclick: async () => {
+                  const remember = memBox.checked && currentRepo
+                  if (!(await set(l, { status: "active" })) || !remember) return
+                  const text =
+                    l.guidance.length > 200
+                      ? `${l.guidance.slice(0, 197).replace(/\s+\S*$/, "")}…`
+                      : l.guidance
+                  const out = await memApi("api/memories", {
+                    repo: currentRepo,
+                    text,
+                    topics: [l.theme],
+                  })
+                  if (!out?.error) {
+                    memData.unshift(out)
+                    refreshMemoryViews()
+                  }
+                  toast(
+                    out?.error
+                      ? "Accepted, but the memory didn't save. Add it in Memories."
+                      : `Accepted and saved to memories for ${currentRepo}`,
+                  )
+                },
               })
             : null,
           el("button", {
