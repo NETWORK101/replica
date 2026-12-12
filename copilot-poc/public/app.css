@@ -6566,3 +6566,10 @@ button.card.figmacard {
 .bigtools {
   max-width: none;
 }
+/* Start-from buttons live inside the composer, in their own row under the agent note and send arrow. */
+.bigcomposer .bigtools {
+  justify-content: flex-start;
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--borderColor-muted, var(--border));
+}
