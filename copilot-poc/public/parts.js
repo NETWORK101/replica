@@ -29,14 +29,17 @@
     branch: ["M6 4v10", "M6 18a2 2 0 1 0 0 .01", "M18 8a2 2 0 1 0 0 .01", "M18 10c0 4-6 3-12 6"],
     edit: ["m4 20 1-4L15.5 5.5a2.1 2.1 0 0 1 3 3L8 19l-4 1Z", "m13.5 7.5 3 3"],
     run: ["M4 5h16v14H4Z", "m8 10 2 2-2 2", "M12.5 14.5h3.5"],
-    tool: ["M19.8 6.8a5.2 5.2 0 0 1-7.2 6.9l-6.2 6.2a1.6 1.6 0 0 1-2.3-2.3l6.2-6.2a5.2 5.2 0 0 1 6.9-7.2l-2.4 2.4 2.5 2.6Z"],
+    tool: [
+      "M19.8 6.8a5.2 5.2 0 0 1-7.2 6.9l-6.2 6.2a1.6 1.6 0 0 1-2.3-2.3l6.2-6.2a5.2 5.2 0 0 1 6.9-7.2l-2.4 2.4 2.5 2.6Z",
+    ],
     failed: ["M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0", "m9 9 6 6", "m15 9-6 6"],
     chevron: ["m6 9.5 6 6 6-6"],
   }
   const spinner = () => {
     const node = svg([], "spin")
     node.setAttribute("viewBox", "0 0 16 16")
-    node.innerHTML = '<circle cx="8" cy="8" r="6.25" stroke-opacity=".2"/><path d="M8 1.75A6.25 6.25 0 0 1 14.25 8"/>'
+    node.innerHTML =
+      '<circle cx="8" cy="8" r="6.25" stroke-opacity=".2"/><path d="M8 1.75A6.25 6.25 0 0 1 14.25 8"/>'
     return node
   }
   const h = (tag, cls, ...kids) => {
@@ -61,13 +64,25 @@
     const text = h("span", "shimmer", label)
     node.append(text)
     let shownAt = 0
-    const timer = setTimeout(() => { node.classList.remove("sr"); shownAt = Date.now() }, delay)
-    node.label = (value) => { text.textContent = value }
-    node.stop = () => new Promise((resolve) => {
-      clearTimeout(timer)
-      const left = shownAt ? min - (Date.now() - shownAt) : 0
-      setTimeout(() => { node.remove(); resolve() }, Math.max(0, left))
-    })
+    const timer = setTimeout(() => {
+      node.classList.remove("sr")
+      shownAt = Date.now()
+    }, delay)
+    node.label = (value) => {
+      text.textContent = value
+    }
+    node.stop = () =>
+      new Promise((resolve) => {
+        clearTimeout(timer)
+        const left = shownAt ? min - (Date.now() - shownAt) : 0
+        setTimeout(
+          () => {
+            node.remove()
+            resolve()
+          },
+          Math.max(0, left),
+        )
+      })
     return node
   }
 
@@ -86,11 +101,26 @@
   }
 
   // One tool row: status glyph, title, mono detail, status label, chevron; opens to its body.
-  function tool({ icon = "tool", title, detail = "", running = true, ms, body = null, open = false }) {
+  function tool({
+    icon = "tool",
+    title,
+    detail = "",
+    running = true,
+    ms,
+    body = null,
+    open = false,
+  }) {
     const status = h("span", "tstatus")
     const label = h("span", "tlabel")
     const chevron = svg(ICONS.chevron, "tchev")
-    const trigger = h("button", "trow", status, h("span", "ttitle", h("span", "tname", title), detail ? h("span", "tdetail", detail) : null), label, chevron)
+    const trigger = h(
+      "button",
+      "trow",
+      status,
+      h("span", "ttitle", h("span", "tname", title), detail ? h("span", "tdetail", detail) : null),
+      label,
+      chevron,
+    )
     trigger.type = "button"
     const panel = h("div", "tpanel", h("div", "tinner", body ?? h("p", "tempty", "No details.")))
     const node = h("div", "tool", trigger, panel)
@@ -116,7 +146,10 @@
       started = Date.now()
       set("running", spinner(), "Running", "blue")
       clearInterval(tick)
-      tick = setInterval(() => { const e = Date.now() - started; if (e >= 1000) label.textContent = duration(e, true) }, 1000)
+      tick = setInterval(() => {
+        const e = Date.now() - started
+        if (e >= 1000) label.textContent = duration(e, true)
+      }, 1000)
       return node
     }
     node.done = (took = Date.now() - started) => {
