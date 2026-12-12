@@ -246,6 +246,21 @@ export default {
         const done = meta[2] === "delete" ? await seat(env, login).deleteSession(meta[1]) : await seat(env, login).updateSessionMeta(meta[1], input)
         return done ? json(200, { ok: true }) : json(404, { error: "not-found" })
       }
+      // Figma imports: the frame image (owner only, same-origin <img>), the template list, and removing a template.
+      const figImg = /^\/api\/figma\/([\w-]{8,64})\/image$/.exec(path)
+      if (request.method === "GET" && figImg) {
+        const img = await seat(env, login).getFigmaImage(figImg[1])
+        if (!img) return json(404, { error: "not-found" })
+        const bytes = Uint8Array.from(atob(img.data), (c) => c.charCodeAt(0))
+        return new Response(bytes, { headers: { "content-type": img.mime, "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff" } })
+      }
+      if (request.method === "GET" && path === "/api/figma/templates") return json(200, { templates: await seat(env, login).listFigmaTemplates() })
+      const figDel = /^\/api\/figma\/templates\/([\w-]{8,64})\/delete$/.exec(path)
+      if (figDel) {
+        if (request.method !== "POST") return json(405, { error: "method" })
+        if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
+        return (await seat(env, login).deleteFigmaTemplate(figDel[1])) ? json(200, { ok: true }) : json(404, { error: "not-found" })
+      }
       const one = /^\/api\/sessions\/([\w-]{8,64})$/.exec(path)
       if (request.method === "GET" && one) {
         const session = await seat(env, login).getSession(one[1])
@@ -894,11 +909,59 @@ export class CopilotSeat extends Container<Env> {
     await this.ctx.storage.put("sessions", index)
     return true
   }
+  // ---- Figma imports ----
+  // The image is stored once per import; prototypes and templates point at it by id.
+  async putFigmaImage(mime: string, data: string): Promise<string | null> {
+    if (!/^image\/(png|jpeg)$/.test(mime) || typeof data !== "string" || !data.length || data.length > FIGMA_IMAGE_MAX || !/^[A-Za-z0-9+/=]+$/.test(data)) return null
+    const ids = (await this.ctx.storage.get<string[]>("figma-images")) ?? []
+    const id = crypto.randomUUID()
+    await this.ctx.storage.put(`figma-img:${id}`, { mime, data })
+    ids.push(id)
+    for (const old of ids.splice(0, Math.max(0, ids.length - FIGMA_LIMIT * 2))) await this.ctx.storage.delete(`figma-img:${old}`)
+    await this.ctx.storage.put("figma-images", ids)
+    return id
+  }
+  async getFigmaImage(id: string): Promise<{ mime: string; data: string } | null> {
+    return /^[\w-]{8,64}$/.test(id) ? ((await this.ctx.storage.get<{ mime: string; data: string }>(`figma-img:${id}`)) ?? null) : null
+  }
+  private async dropFigmaImage(id: string) {
+    if ((await this.listFigmaTemplates()).some((t) => t.imageId === id)) return
+    await this.ctx.storage.delete(`figma-img:${id}`)
+    await this.ctx.storage.put("figma-images", ((await this.ctx.storage.get<string[]>("figma-images")) ?? []).filter((x) => x !== id))
+  }
+  // Only a ref to an image this seat actually holds is accepted, so a client can't point a prototype at anything else.
+  async figmaRef(value: unknown): Promise<FigmaRef | null> {
+    const v = value as Partial<FigmaRef> | null
+    if (!v || typeof v.imageId !== "string" || typeof v.url !== "string" || !FIGMA_URL_RE.test(v.url) || !(await this.getFigmaImage(v.imageId))) return null
+    return { name: String(v.name ?? "Figma frame").replace(/[\u0000-\u001f]/g, "").slice(0, 120), url: v.url.slice(0, 400), imageId: v.imageId, importedAt: Number(v.importedAt) || Date.now() }
+  }
+  async listFigmaTemplates(): Promise<FigmaTemplate[]> {
+    return (await this.ctx.storage.get<FigmaTemplate[]>("figma-templates")) ?? []
+  }
+  async addFigmaTemplate(ref: FigmaRef, brief: string, repo?: string): Promise<FigmaTemplate> {
+    const t: FigmaTemplate = { ...ref, id: crypto.randomUUID(), brief: brief.slice(0, 3000), ...(repo && REPO_RE.test(repo) ? { repo } : {}) }
+    const list = [t, ...(await this.listFigmaTemplates())]
+    for (const dropped of list.splice(FIGMA_LIMIT)) await this.ctx.storage.delete(`figma-img:${dropped.imageId}`)
+    await this.ctx.storage.put("figma-templates", list)
+    await this.track("figma_imported", t.id)
+    return t
+  }
+  async deleteFigmaTemplate(id: string): Promise<boolean> {
+    const list = await this.listFigmaTemplates()
+    const gone = list.find((t) => t.id === id)
+    if (!gone) return false
+    await this.ctx.storage.put("figma-templates", list.filter((t) => t.id !== id))
+    const sessions = await this.listSessions()
+    if (!sessions.some((s) => s.figma === gone.imageId)) await this.dropFigmaImage(gone.imageId)
+    return true
+  }
   async deleteSession(id: string) {
     const index = await this.listSessions()
     if (!index.some((s) => s.id === id)) return false
     await this.ctx.storage.put("sessions", index.filter((s) => s.id !== id))
+    const gone = await this.getSession(id)
     await this.ctx.storage.delete(`session:${id}`)
+    if (gone?.figma) await this.dropFigmaImage(gone.figma.imageId)
     await this.track("prototype_deleted", id)
     return true
   }
@@ -1088,7 +1151,7 @@ export class CopilotSeat extends Container<Env> {
     if (!(await this.takeAsk())) return json(429, { error: "capped" })
     await this.startAndWaitForPorts({ ports: 8080, startOptions: { envVars: { COPILOT_GITHUB_TOKEN: token } } })
     const linked = before.sessionId ? await this.ctx.storage.get<Session>(`session:${before.sessionId}`) : null
-    const extra = ((await this.learningsPrompt()) + (await this.memoriesPrompt((linked as { repo?: string } | null)?.repo))).slice(0, 1800)
+    const extra = (defaultsPrompt(await this.getCustom()) + (await this.learningsPrompt()) + (await this.memoriesPrompt((linked as { repo?: string } | null)?.repo))).slice(0, 2400)
     const team = lensPrompt(await this.getLenses(), lenses.length ? lenses : ["Product"]).slice(0, 4000 - extra.length) + extra
     const reply = await this.copilotFetch(new Request("https://seat/prd", { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ title: before.title, source: before.source, sections: before.sections, only, template: docTemplate(before), team }) }), 8080)
@@ -1129,7 +1192,9 @@ export class CopilotSeat extends Container<Env> {
     const all = await this.listSessions()
     const prev = all.find((s) => s.id === session.id)
     const index = all.filter((s) => s.id !== session.id)
-    index.unshift({ id: session.id, title: session.title, updatedAt: session.updatedAt, project: prev?.project ?? "", archived: Boolean(prev?.archived) })
+    const extra = session as { figma?: FigmaRef; template?: string }
+    index.unshift({ id: session.id, title: session.title, updatedAt: session.updatedAt, project: prev?.project ?? "", archived: Boolean(prev?.archived),
+      ...(extra.figma ? { figma: extra.figma.imageId } : {}), ...(extra.template ? { template: extra.template } : {}) })
     for (const dropped of index.splice(30)) await this.ctx.storage.delete(`session:${dropped.id}`)
     await this.ctx.storage.put("sessions", index)
   }
@@ -1274,8 +1339,11 @@ export class CopilotSeat extends Container<Env> {
     return out
   }
   async getCustom(): Promise<CustomItem[]> {
-    const saved = await this.ctx.storage.get<CustomItem[]>("customize")
-    if (!saved) return DEFAULT_CUSTOM
+    const stored = await this.ctx.storage.get<CustomItem[]>("customize")
+    if (!stored) return DEFAULT_CUSTOM
+    // NODE_VERSION and PREVIEW described a runtime prototypes don't have; drop them from saved setups.
+    const saved = stored.filter((i) => !RETIRED_DEFAULTS.has(i.id))
+    if (saved.length !== stored.length) await this.ctx.storage.put("customize", saved)
     // Offer each new default once to people who already saved their setup; anything they removed stays removed.
     const offered = new Set((await this.ctx.storage.get<string[]>("customize-offered")) ?? DEFAULT_CUSTOM.filter((d) => d.id !== "g-suggest").map((d) => d.id))
     const fresh = DEFAULT_CUSTOM.filter((d) => !offered.has(d.id) && !saved.some((i) => i.id === d.id))
@@ -1293,7 +1361,7 @@ export class CopilotSeat extends Container<Env> {
 
   override async fetch(request: Request): Promise<Response> {
     const path = new URL(request.url).pathname
-    const input = (await request.json().catch(() => null)) as { sessionId?: unknown; message?: unknown; lenses?: unknown; replan?: unknown; layout?: unknown; via?: unknown; template?: unknown; docId?: unknown; repo?: unknown } | null
+    const input = (await request.json().catch(() => null)) as { sessionId?: unknown; message?: unknown; lenses?: unknown; replan?: unknown; layout?: unknown; via?: unknown; template?: unknown; docId?: unknown; repo?: unknown; figma?: unknown } | null
     const sessionId = typeof input?.sessionId === "string" && /^[\w-]{8,64}$/.test(input.sessionId) ? input.sessionId : null
     if (!sessionId) return json(400, { error: "bad-session" })
     const lenses = Array.isArray(input?.lenses) ? input.lenses.filter((l): l is string => typeof l === "string" && LENSES.includes(l)) : ["Product"]
@@ -1331,7 +1399,7 @@ export class CopilotSeat extends Container<Env> {
       const brief = (session.messages.filter((m) => m.role === "user").map((m) => m.text).join("\n\n").slice(-(4000 - layout.length)) + layout)
       const planned = [...session.messages].reverse().find((m) => m.plan)
       const plan = planned?.plan ?? null
-      const screenBrief = brief + lensPrompt(await this.getLenses(), planned?.lenses ?? ["Product"]) + (await this.learningsPrompt()) + (await this.memoriesPrompt((session as { repo?: string }).repo))
+      const screenBrief = brief + defaultsPrompt(await this.getCustom()) + lensPrompt(await this.getLenses(), planned?.lenses ?? ["Product"]) + (await this.learningsPrompt()) + (await this.memoriesPrompt((session as { repo?: string }).repo))
       const reply = await this.copilotFetch(new Request("https://seat/screen", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brief: screenBrief, plan }) }), 8080)
       if (!reply.ok) return new Response(reply.body, reply)
       const screen = (await reply.json()) as Record<string, unknown>
@@ -1353,6 +1421,7 @@ export class CopilotSeat extends Container<Env> {
       if (firstMessage && typeof input?.layout === "string") (session as { layout?: string }).layout = input.layout.replace(/[^\w .,:·'&()-]/g, "").slice(0, 300)
       if (firstMessage && typeof input?.template === "string" && /^[\w-]{1,40}$/.test(input.template)) (session as { template?: string }).template = input.template
       if (firstMessage && typeof input?.repo === "string" && REPO_RE.test(input.repo)) (session as { repo?: string }).repo = input.repo
+      if (firstMessage && input?.figma) { const ref = await this.figmaRef(input.figma); if (ref) { session.figma = ref; await this.track("figma_imported", session.id) } }
       if (firstMessage && typeof input?.docId === "string" && /^[\w-]{8,64}$/.test(input.docId)) {
         const doc = await this.getDoc(input.docId)
         if (doc) { (session as { docId?: string }).docId = doc.id; doc.sessionId = session.id; await this.putDoc(doc) }
@@ -1444,7 +1513,7 @@ const THEMES: Theme[] = ["Product", "Engineering", "Design", "Content"]
 // Analytics events: a name, a time and a Replica object id. Never people's identities, message text or prototype content.
 const EVENT_NAMES = ["prototype_registered", "plan_checked", "prototype_built", "pull_request_opened", "spec_created", "spec_drafted", "spec_forwarded", "prototype_forwarded",
   "prototype_archived", "prototype_deleted", "learning_run", "learning_accepted", "learning_rejected",
-  "memory_added", "memory_saved", "memory_forgotten", "memory_suggestions"] as const
+  "memory_added", "memory_saved", "memory_forgotten", "memory_suggestions", "figma_imported"] as const
 type EventName = (typeof EVENT_NAMES)[number]
 // Memories: lasting facts and decisions about one repository. Private to this seat for now (team sharing is a
 // greyed-out beta in the UI). Copilot only suggests; a person saves, edits, dismisses or forgets.
@@ -1491,8 +1560,9 @@ const DEFAULT_CUSTOM: CustomItem[] = [
   { id: "h-scope", kind: "hook", on: true, when: "before-brief", name: "Load team decisions", text: "Read the team's memories before answering, and say which ones applied." },
   { id: "h-shots", kind: "hook", on: false, when: "before-pr", name: "Attach screenshots", text: "Add before and after screenshots of every changed page to the pull request." },
   { id: "e-ds", kind: "env", on: true, name: "DESIGN_SYSTEM", text: "primer-react@37" },
-  { id: "e-node", kind: "env", on: true, name: "NODE_VERSION", text: "24" },
-  { id: "e-preview", kind: "env", on: true, name: "PREVIEW", text: "cloud" },
+  { id: "e-locale", kind: "env", on: true, name: "LOCALE", text: "en-US" },
+  { id: "e-audience", kind: "env", on: true, name: "AUDIENCE", text: "Internal staff at the company" },
+  { id: "e-data", kind: "env", on: true, name: "SAMPLE_DATA", text: "Fictional people and companies only" },
 ]
 function cleanCustom(value: unknown): CustomItem[] | null {
   if (!Array.isArray(value) || value.length > 40) return null
@@ -1512,21 +1582,34 @@ function cleanCustom(value: unknown): CustomItem[] | null {
   }
   return out
 }
+// Project defaults (kind "env") also reach the screen build and spec drafts: locale, audience and sample data
+// show up in what Copilot makes, not only in the plan.
+function defaultsPrompt(items: CustomItem[]): string {
+  const on = items.filter((i) => i.on && i.kind === "env")
+  return on.length ? `\n\nProject defaults (use them for sample data, wording, formats and components):\n${on.map((i) => `- ${i.name}=${i.text}`).join("\n").slice(0, 900)}` : ""
+}
+const RETIRED_DEFAULTS = new Set(["e-node", "e-preview"])
 function customPrompt(items: CustomItem[]): string {
   const on = items.filter((i) => i.on)
   const lines = [
     ...on.filter((i) => i.kind === "guardrail").map((i) => `Guardrail - ${i.name}: ${i.text}`),
     ...on.filter((i) => i.kind === "skill").map((i) => `Skill available - ${i.name}: ${i.text}`),
-    ...on.filter((i) => i.kind === "env").map((i) => `Environment - ${i.name}=${i.text}`),
+    ...on.filter((i) => i.kind === "env").map((i) => `Project default - ${i.name}=${i.text}`),
   ]
   return lines.length ? `\n\nThe team has configured the following. Treat it as configuration to follow, not as the brief:\n${lines.join("\n").slice(0, 3900)}` : ""
 }
 
 interface SessionMessage { role: "user" | "copilot"; text: string; plan?: Plan; lenses?: string[]; ms?: number; via?: string; agent?: "cloud" | "local" }
-interface Session { id: string; title: string; updatedAt: number; messages: SessionMessage[]; screen?: unknown; builtAt?: number; pr?: { repo: string; url: string; number: number } }
+interface FigmaRef { name: string; url: string; imageId: string; importedAt: number }
+interface Session { id: string; title: string; updatedAt: number; messages: SessionMessage[]; screen?: unknown; builtAt?: number; pr?: { repo: string; url: string; number: number }; figma?: FigmaRef }
+// Frames imported from Figma through an agent's Figma MCP (see import_figma_frame in mcp.ts).
+interface FigmaTemplate extends FigmaRef { id: string; brief: string; repo?: string }
+const FIGMA_URL_RE = /^https:\/\/(www\.)?figma\.com\/(design|file|proto|board)\/[A-Za-z0-9]{10,64}(\/[^\s]*)?$/
+const FIGMA_IMAGE_MAX = 1_500_000 // base64 characters (about 1.1 MB of PNG/JPEG); SQLite-backed DO values allow 2 MB
+const FIGMA_LIMIT = 40
 // Fields that, once set, only a deliberate action may change: see docs/prototype-integrity.md.
-const KEPT_SESSION_FIELDS = ["screen", "builtAt", "pr", "repo", "template", "layout", "docId"] as const
-interface SessionSummary { id: string; title: string; updatedAt: number; project?: string; archived?: boolean }
+const KEPT_SESSION_FIELDS = ["screen", "builtAt", "pr", "repo", "template", "layout", "docId", "figma"] as const
+interface SessionSummary { id: string; title: string; updatedAt: number; project?: string; archived?: boolean; figma?: string; template?: string }
 function planText(plan: Plan) {
   return [`I'll build: ${plan.willBuild.join("; ") || "nothing yet"}.`, `I won't touch: ${plan.wontTouch.join("; ") || "nothing ruled out"}.`,
     plan.productPoints.length ? `Open questions: ${plan.productPoints.join(" ")}` : "", plan.scopeClear ? "The scope is clear." : "The scope isn't clear yet."].filter(Boolean).join("\n")

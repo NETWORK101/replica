@@ -2,12 +2,17 @@
 // Everything Copilot says comes from the signed-in person's own seat and is rendered as text nodes, never HTML.
 const $ = (id) => document.getElementById(id)
 const el = (tag, props = {}, ...children) => {
-  const node = Object.assign(document.createElement(tag), props)
+  // Object.assign can't set "aria-label" or "data-x": those are attributes, so set them as attributes.
+  const attrs = {}, plain = {}
+  for (const [k, v] of Object.entries(props ?? {})) (k.includes("-") ? attrs : plain)[k] = v
+  const node = Object.assign(document.createElement(tag), plain)
+  for (const [k, v] of Object.entries(attrs)) if (v !== undefined && v !== null) node.setAttribute(k, String(v))
   node.append(...children.filter((c) => c !== null && c !== undefined && c !== false))
   return node
 }
 
 const REFUSALS = {
+  "empty-reply": ["Copilot's answer was cut off.", "Nothing came back, usually because Copilot was restarting. Send your message again."],
   "signed-out": ["You're signed out.", "Sign in again to keep working with Copilot."],
   capped: ["Copilot is paused for now.", "You've used your 20 asks this hour. They come back gradually."],
   "no-copilot": ["Your GitHub account doesn't have Copilot.", "Copilot answers on your own seat. Ask your organization for a Copilot seat, then sign in again."],
@@ -240,6 +245,19 @@ function graphWithDetail(memoryCard, redraw, size) {
 }
 // Primer Dialog: every dialog has a close button in its title row (like the Hub's CanvasDialog). Dialogs built
 // before this existed get one added: it presses the dialog's own Cancel/Close, so each dialog keeps its cleanup.
+// Every icon-only control gets a spoken name: from its visible label when the label is hidden (collapsed sidebar,
+// phone), or "Close" for dialog X buttons.
+function nameIconControls(root = document) {
+  root.querySelectorAll("a.nav, button.nav, #accountbtn, .iconbtn, .dlgclose").forEach((n) => {
+    if (n.getAttribute("aria-label")) return
+    const label = n.querySelector(".lbl")?.textContent?.trim().split("\n")[0]
+    const name = label || n.title || (n.classList.contains("dlgclose") || n.closest(".confirmhead") ? "Close" : "")
+    if (name) n.setAttribute("aria-label", n.id === "accountbtn" ? `Account: ${name}` : name)
+  })
+}
+let nameQueued = false
+new MutationObserver(() => { if (nameQueued) return; nameQueued = true; requestAnimationFrame(() => { nameQueued = false; nameIconControls() }) }).observe(document.documentElement, { childList: true, subtree: true })
+document.addEventListener("DOMContentLoaded", () => nameIconControls())
 const X_ICON = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3.72 3.72a.75.75 0 0 1 1.06 0L8 6.94l3.22-3.22a.749.749 0 0 1 1.275.326.749.749 0 0 1-.215.734L9.06 8l3.22 3.22a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215L8 9.06l-3.22 3.22a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042L6.94 8 3.72 4.78a.75.75 0 0 1 0-1.06Z"/></svg>'
 function addDialogClose(sheet) {
   if (sheet.querySelector(":scope > .dlgclose, .confirmhead")) return
@@ -409,6 +427,7 @@ function renderSession() {
   setMode(session, false)
   if (session) {
     const turns = current.messages.map((m, i) => renderTurn(m, i === current.messages.length - 1))
+    if (current.figma) thread.append(figmaFrameCard(current.figma))
     thread.append(...turns)
     turns.slice(-6).forEach((turn, i) => motion.enter(turn, { from: 6, delay: i * 40 }))
   }
@@ -490,7 +509,7 @@ async function renderPrototypes() {
     const name = s.title || "Untitled"
     return el("div", { className: "protocard" },
       el("a", { className: "card", href: `#/s/${s.id}` },
-        thumbFor(templateBy(s.template)), el("strong", { textContent: name, title: name }),
+        s.figma ? figmaThumb(s.figma, name) : thumbFor(templateBy(s.template)), el("strong", { textContent: name, title: name }),
         el("small", { textContent: built.includes(s.id) ? `Built · copilot/${s.id.slice(0, 8)}` : "Conversation · not built yet" })),
       el("div", { className: "protoactions" },
         protoBox === "active" ? el("button", { type: "button", className: "btn small", textContent: s.project ? "Move" : "Add to project", onclick: () => protoProject(s, projects) }) : null,
@@ -503,14 +522,15 @@ async function renderPrototypes() {
         } })))
   }
   if (!shown.length) {
-    $("protogrid").replaceChildren(sessions.length ? el("p", { className: "emptynote", textContent: query ? "No prototypes match that search." : protoBox === "archived" ? "Nothing archived." : "Everything is archived. Open the Archived tab to restore one." }) : "")
+    $("protogrid").replaceChildren(protoBox === "active" && !query ? ((await figmaTemplatesSection()) ?? "") : "", sessions.length ? el("p", { className: "emptynote", textContent: query ? "No prototypes match that search." : protoBox === "archived" ? "Nothing archived." : "Everything is archived. Open the Archived tab to restore one." }) : "")
     return
   }
   const groups = new Map()
   for (const s of shown) { const k = s.project || ""; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(s) }
   const order = [...groups.keys()].sort((a, b) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)))
   const single = order.length === 1 && order[0] === ""
-  $("protogrid").replaceChildren(...order.map((k) => el("section", { className: "protogroup" },
+  const figmaSection = protoBox === "active" && !query ? await figmaTemplatesSection() : null
+  $("protogrid").replaceChildren(figmaSection ?? "", ...order.map((k) => el("section", { className: "protogroup" },
     single ? null : el("h2", { className: "specgrouphead" }, el("span", { textContent: k || "No project" }), el("span", { className: "faint", textContent: String(groups.get(k).length) })),
     el("div", { className: "cards" }, ...groups.get(k).map(card)))))
   motion.stagger?.($("protogrid").querySelectorAll(".protocard"))
@@ -544,11 +564,17 @@ function setBusy(value) {
   if (value) { setChatHidden(false); if (document.fullscreenElement) setCanvasFull(false) }
 }
 
+const BUILD_INTENT = /^\s*(please\s+)?(re-?build|build|create|make|generate)(\s+(it|this|that|again|now|the\s+(prototype|screen|app|page)))*\s*(please)?\s*[.!]*\s*$/i
 async function send(event) {
   event.preventDefault()
   const typed = $("msg").value.trim()
   if ((!typed && !attachments.length) || busy) return
   if (!agent() && !(await connect())) return
+  // "build it", "create the prototype", "rebuild"…: do the build, don't chat about it.
+  if (current.messages.length && !attachments.length && BUILD_INTENT.test(typed) && (isBuilt(current) || latestPlan()?.scopeClear)) {
+    $("msg").value = ""; autosize()
+    return build({ again: isBuilt(current) })
+  }
   const text = withAttachments(typed || "Here are some files for context.")
   $("msg").value = ""
   autosize()
@@ -567,7 +593,7 @@ async function send(event) {
     if (first || replan) {
       // Copilot's steps run in front of you: read memories, then check the brief through the lenses.
       const lenses = lensesNow()
-      const request = post("api/message", { sessionId: current.id, repo: currentRepo, message: text, layout: window.replicaLayoutLine(templateBy(current.template)), lenses, replan, ...(current.docId ? { docId: current.docId } : {}) })
+      const request = post("api/message", { sessionId: current.id, repo: currentRepo, message: text, layout: window.replicaLayoutLine(templateBy(current.template)), lenses, replan, ...(current.docId ? { docId: current.docId } : {}), ...(first && current.figma ? { figma: current.figma } : {}) })
       await new Promise((r) => setTimeout(r, 350))
       await thinking.stop()
       const team = await customization()
@@ -656,7 +682,9 @@ async function stream(response, turn, thinking) {
     }
   }
   if (!started) { await thinking.stop(); turn.append(body) }
-  body.replaceChildren(markdown(text || "Copilot had nothing to add."))
+  // An empty reply means the answer was cut off (for example the container restarted); say so and offer a retry.
+  if (!text.trim()) throw new Error("empty-reply")
+  body.replaceChildren(markdown(text))
   current.messages.push({ role: "copilot", text })
 }
 
@@ -1004,10 +1032,10 @@ function openLensIntro() {
 let lensFiles = null
 async function renderLensFiles() {
   lensFiles = lensFiles ?? (await fetch("api/lenses").then((r) => (r.ok ? r.json() : null)).catch(() => null))
-  if (!lensFiles) { $("klist").replaceChildren(el("p", { className: "kdesc", textContent: "Lens files couldn't be loaded. Try again in a moment." })); return }
-  $("klist").replaceChildren(el("p", { className: "kdesc" }, "How Copilot reads a brief through each lens. Only the lenses ticked under the message box are used. ",
-    el("button", { type: "button", className: "link", textContent: "How lenses work", onclick: openLensIntro })),
-  ...LENS_GUIDE.map((g) => {
+  if (!lensFiles) { $("kintro").replaceChildren(el("p", { className: "kdesc", textContent: "Lens files couldn't be loaded. Try again in a moment." })); $("klist").replaceChildren(); return }
+  $("kintro").replaceChildren(el("p", { className: "kdesc" }, "How Copilot reads a brief through each lens. Only the lenses ticked under the message box are used. ",
+    el("button", { type: "button", className: "link", textContent: "How lenses work", onclick: openLensIntro })))
+  $("klist").replaceChildren(...LENS_GUIDE.map((g) => {
     const file = `${g.lens.toLowerCase()}.md`
     const area = el("textarea", { className: "lensfile", rows: 8, maxLength: 1500, value: lensFiles[g.lens] ?? "", spellcheck: true })
     area.setAttribute("aria-label", file)
@@ -1029,8 +1057,18 @@ const KIND_COPY = {
   guardrail: { tab: "Guardrails", add: "Add a guardrail", desc: "Rules Copilot follows in every brief and build. Design-system and accessibility rules belong here.", text: "The rule" },
   skill: { tab: "Skills", add: "Add a skill", desc: "Commands anyone can use in the conversation, like /prototype-controls. Copilot can also pick one when it fits.", text: "What the skill does" },
   hook: { tab: "Hooks", add: "Add a hook", desc: "Steps that run automatically at a set moment. They show up as steps in the conversation.", text: "What runs" },
-  env: { tab: "Environment", add: "Add a variable", desc: "Settings that describe this repository's environment. Secrets never go here; they live in Hub settings, where values are never shown.", text: "Value" },
+  env: { tab: "Project defaults", add: "Add a default", desc: "Facts about this project that Copilot uses every time it plans, builds the screen and drafts a spec: who it's for, the language and formats, and what sample data may contain. Change one and the next prototype shows it. Secrets never go here.", text: "Value" },
 }
+// Ready-made project defaults: what each one changes in a prototype, so the value of a setting is visible up front.
+const DEFAULT_PRESETS = [
+  { name: "LOCALE", value: "en-GB", affects: "Dates, currency, number formats and spelling in the screen and sample data." },
+  { name: "AUDIENCE", value: "Internal staff at the company", affects: "Who the screen is written for: wording, level of detail and which actions are shown." },
+  { name: "SAMPLE_DATA", value: "Fictional people and companies only", affects: "What names, companies and figures Copilot may put in the prototype." },
+  { name: "DESIGN_SYSTEM", value: "primer-react@37", affects: "Which components and patterns Copilot builds the screen with." },
+  { name: "PRODUCT_NAME", value: "Acme Deals", affects: "The product name in headers, empty states and copy." },
+  { name: "TONE", value: "Plain and direct, no exclamation marks", affects: "How labels, messages and the spec are worded." },
+]
+const presetFor = (name) => DEFAULT_PRESETS.find((p) => p.name === name)
 let customKind = "guardrail"
 async function renderCustom(enter = false) {
   const items = await customization()
@@ -1042,7 +1080,8 @@ async function renderCustom(enter = false) {
   if (customKind === "lens") { await renderLensFiles(); if (enter) motion.enter($("klist"), { from: 6 }); return }
   const copy = KIND_COPY[customKind]
   const list = items.filter((i) => i.kind === customKind)
-  $("klist").replaceChildren(el("p", { className: "kdesc", textContent: copy.desc }), ...list.map((item) => {
+  $("kintro").replaceChildren(el("p", { className: "kdesc", textContent: copy.desc }))
+  $("klist").replaceChildren(...list.map((item) => {
     const toggle = el("button", { type: "button", className: "switch", role: "switch", "ariaLabel": `${item.name} on` })
     toggle.setAttribute("aria-checked", String(item.on))
     toggle.setAttribute("aria-label", `Use ${item.name}`)
@@ -1052,13 +1091,23 @@ async function renderCustom(enter = false) {
     return el("li", { className: `kitem${item.on ? "" : " off"}` }, toggle,
       el("div", { className: "kmain" },
         el("div", { className: "kname" }, name, item.when ? el("span", { className: "kwhen", textContent: { "before-brief": "Before the brief", "after-build": "After a build", "before-pr": "Before a PR" }[item.when] }) : null),
-        el("div", { className: "ktext", textContent: item.text })), remove)
+        el("div", { className: "ktext", textContent: item.text }),
+        item.kind === "env" ? el("div", { className: "kaffects", textContent: presetFor(item.name)?.affects ?? "Used when Copilot plans, builds the screen and drafts a spec." }) : null), remove)
   }))
   $("kaddtitle").textContent = copy.add
   $("ktextlabel").textContent = copy.text
   $("kwhenlabel").hidden = customKind !== "hook"
-  $("kname").placeholder = { guardrail: "Use our spacing scale", skill: "/empty-states", hook: "Lint the copy", env: "LOCALE" }[customKind]
-  $("khint").textContent = customKind === "env" ? "Names like API_KEY or TOKEN are refused." : "Applies to the next brief."
+  $("kname").placeholder = { guardrail: "Use our spacing scale", skill: "/empty-states", hook: "Lint the copy", env: "PRODUCT_NAME" }[customKind]
+  $("khint").textContent = customKind === "env" ? "Applies to the next plan, build and spec. Names like API_KEY or TOKEN are refused." : "Applies to the next brief."
+  // Suggested defaults the project doesn't have yet: one click fills the form.
+  $("kadd").querySelector(".kpresets")?.remove()
+  if (customKind === "env") {
+    const missing = DEFAULT_PRESETS.filter((p) => !list.some((i) => i.name === p.name))
+    if (missing.length) $("kaddtitle").after(el("div", { className: "kpresets" },
+      el("p", { className: "faint", textContent: "Start from a common default:" }),
+      el("div", { className: "kpresetrow" }, ...missing.map((p) => el("button", { type: "button", className: "btn small", title: p.affects, textContent: p.name.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase()),
+        onclick: () => { $("kname").value = p.name; $("ktext").value = p.value; $("ktext").focus(); $("ktext").select() } })))))
+  }
   if (enter) motion.enter($("klist"), { from: 6 })
 }
 async function saveCustom(items) {
@@ -1118,8 +1167,9 @@ async function createPr() {
   }
 }
 
-async function build() {
-  if (isBuilt(current)) return createPr()
+async function build(options) {
+  // The Build button builds first, then opens a PR. Typing "build it" again on a built prototype rebuilds the screen.
+  if (isBuilt(current) && options?.again !== true) return createPr()
   if (!current?.messages.length || busy) return
   setBusy(true)
   $("build").disabled = true
@@ -1931,7 +1981,7 @@ function drawLearningGrid() {
   const today = new Date().toISOString().slice(0, 10)
   lnDay ??= today
   const level = (v) => (!v ? 0 : Math.min(4, Math.ceil((v / max) * 4)))
-  const grid = el("div", { className: "lngrid", role: "grid", "aria-label": `Learning activity in ${year}` })
+  const grid = el("div", { className: "lngrid", role: "group", "aria-label": `Learning activity in ${year}. Use the arrow keys to move between days.` })
   const months = el("div", { className: "lnmonths", "aria-hidden": "true" })
   for (let m = 0; m < 12; m++) { const d = Math.round((Date.UTC(year, m, 1) - start.getTime()) / 86_400_000); const col = Math.floor((d + offset) / 7); months.append(el("span", { style: `grid-column:${col + 1}`, textContent: new Date(Date.UTC(year, m, 1)).toLocaleDateString(undefined, { month: "short", timeZone: "UTC" }) })) }
   for (let i = 0; i < offset; i++) grid.append(el("span", { className: "lncell pad", "aria-hidden": "true" }))
@@ -1941,11 +1991,24 @@ function drawLearningGrid() {
     const cell = el("button", { type: "button", className: `lncell l${level(v)}${key === lnDay ? " sel" : ""}${key > today ? " future" : ""}`, title: `${key}: ${v}`, "aria-label": `${key}: ${v} ${lnMetric}` })
     if (key <= today) cell.addEventListener("click", () => { lnDay = key; drawLearningGrid() })
     else cell.disabled = true
+    cell.tabIndex = key === lnDay ? 0 : -1
+    cell.dataset.day = key
     grid.append(cell)
   }
   const days = el("div", { className: "lndays", "aria-hidden": "true" }, el("span"), el("span", { textContent: "Mon" }), el("span"), el("span", { textContent: "Wed" }), el("span"), el("span", { textContent: "Fri" }), el("span"))
   const legend = el("div", { className: "lnlegend", "aria-hidden": "true" }, "Less", ...[0, 1, 2, 3, 4].map((l) => el("span", { className: `lncell l${l}` })), "More")
-  $("lngrid").replaceChildren(months, el("div", { className: "lngridrow" }, days, grid), legend)
+  grid.addEventListener("keydown", (e) => {
+    const step = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 }[e.key]
+    if (!step) return
+    e.preventDefault()
+    const next = new Date(Date.parse(lnDay) + step * 86_400_000).toISOString().slice(0, 10)
+    if (next > today || !grid.querySelector(`[data-day="${next}"]`)) return
+    lnDay = next; drawLearningGrid(); $("lngrid").querySelector(`[data-day="${next}"]`)?.focus()
+  })
+  // The cells are small; a date field is the same control at a comfortable size (WCAG 2.5.8 equivalent).
+  const pick = el("input", { type: "date", className: "lndate", value: lnDay, max: today, "aria-label": "Show a day" })
+  pick.addEventListener("change", () => { if (pick.value && pick.value <= today) { lnDay = pick.value; drawLearningGrid() } })
+  $("lngrid").replaceChildren(months, el("div", { className: "lngridrow" }, days, grid), el("div", { className: "lnfoot" }, legend, pick))
   const d = lnData.activity[lnDay] ?? { analyzed: 0, categorized: 0, suggestions: 0, runs: 0 }
   $("lnday").replaceChildren(
     el("div", {}, el("b", { textContent: new Date(lnDay + "T00:00:00Z").toLocaleDateString(undefined, { dateStyle: "long", timeZone: "UTC" }) }), el("span", { className: "muted", textContent: d.runs ? `${d.runs} learning run${d.runs === 1 ? "" : "s"}` : "No learning run" })),
@@ -2037,6 +2100,7 @@ async function createSubmit(event) {
   if (!agent() && !(await connect())) return
   $("createmsg").value = ""
   newSession(createTemplate)
+  if (pendingFigma) { current.figma = pendingFigma; setPendingFigma(null) }
   routeMarks("prototypes")
   history.pushState(null, "", `#/t/${createTemplate}`)
   show("v-session")
@@ -2610,3 +2674,109 @@ async function boot() {
   await route()
 }
 boot()
+
+// A tab opened before a deploy keeps running the old code (hash routes never reload the page). Check the app's
+// script for a new version when the tab regains focus (at most every 2 minutes) and offer a reload. Never forced:
+// the person may be mid-message.
+;(() => {
+  let loadedTag = null, lastCheck = 0, shown = false
+  const tag = async () => { try { const r = await fetch("app.js", { method: "HEAD", cache: "no-store" }); return r.headers.get("etag") || r.headers.get("last-modified") } catch { return null } }
+  tag().then((t) => { loadedTag = t })
+  async function check() {
+    if (shown || !loadedTag || Date.now() - lastCheck < 120_000) return
+    lastCheck = Date.now()
+    const now = await tag()
+    if (!now || now === loadedTag) return
+    shown = true
+    const bar = el("div", { className: "updatebar", role: "status" },
+      el("span", { textContent: "Replica was updated. Reload to get the latest version." }),
+      el("button", { type: "button", className: "btn small primary", textContent: "Reload", onclick: () => location.reload() }),
+      el("button", { type: "button", className: "iconbtn", "aria-label": "Dismiss", onclick: () => bar.remove() }))
+    bar.lastChild.innerHTML = X_ICON
+    document.body.append(bar)
+  }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check() })
+  window.addEventListener("focus", check)
+  setInterval(check, 300_000)
+})()
+
+
+// ---------- Figma: frames imported through an agent's Figma MCP ----------
+// The Figma mark (figma.com/using-the-figma-brand): marks every prototype and template that came from a Figma frame.
+const FIGMA_MARK = '<svg class="figmamark" viewBox="0 0 38 57" aria-hidden="true"><path fill="#1abcfe" d="M19 28.5a9.5 9.5 0 1 1 19 0 9.5 9.5 0 0 1-19 0z"/><path fill="#0acf83" d="M0 47.5A9.5 9.5 0 0 1 9.5 38H19v9.5a9.5 9.5 0 1 1-19 0z"/><path fill="#ff7262" d="M19 0v19h9.5a9.5 9.5 0 1 0 0-19H19z"/><path fill="#f24e1e" d="M0 9.5A9.5 9.5 0 0 0 9.5 19H19V0H9.5A9.5 9.5 0 0 0 0 9.5z"/><path fill="#a259ff" d="M0 28.5A9.5 9.5 0 0 0 9.5 38H19V19H9.5A9.5 9.5 0 0 0 0 28.5z"/></svg>'
+const figmaImg = (imageId) => `api/figma/${encodeURIComponent(imageId)}/image`
+function figmaBadge(text = "Figma") {
+  const b = el("span", { className: "figmabadge" }, el("span", { className: "lbl", textContent: text }))
+  b.insertAdjacentHTML("afterbegin", FIGMA_MARK)
+  return b
+}
+function figmaThumb(imageId, name) {
+  return el("div", { className: "thumb figmathumb" }, el("img", { src: figmaImg(imageId), alt: `Figma frame: ${name}`, loading: "lazy" }), figmaBadge())
+}
+function figmaFrameCard(f) {
+  return el("div", { className: "turn" }, el("figure", { className: "figmaframe" },
+    el("img", { src: figmaImg(f.imageId), alt: `The Figma frame “${f.name}”` }),
+    el("figcaption", {}, figmaBadge("Imported from Figma"), el("strong", { textContent: f.name }),
+      el("a", { href: f.url, target: "_blank", rel: "noopener", textContent: "Open in Figma" }))))
+}
+let pendingFigma = null
+function setPendingFigma(t) {
+  pendingFigma = t ? { name: t.name, url: t.url, imageId: t.imageId, importedAt: t.importedAt } : null
+  const chip = $("figmachip")
+  chip.hidden = !t
+  if (!t) { chip.replaceChildren(); return }
+  chip.replaceChildren(figmaBadge("From Figma"), el("span", { className: "fcname", textContent: t.name }),
+    el("button", { type: "button", className: "iconbtn", "aria-label": `Don't start from ${t.name}`, onclick: () => setPendingFigma(null) }))
+  chip.lastChild.innerHTML = X_ICON
+}
+async function figmaTemplatesSection() {
+  const r = await fetch("api/figma/templates").catch(() => null)
+  const templates = r?.ok ? (await r.json()).templates : []
+  if (!templates.length) return null
+  return el("section", { className: "protogroup figmagroup" },
+    el("h2", { className: "specgrouphead" }, el("span", { textContent: "From Figma" }), el("span", { className: "faint", textContent: String(templates.length) })),
+    el("div", { className: "cards" }, ...templates.map((t) => el("div", { className: "protocard" },
+      el("button", { type: "button", className: "card", onclick: () => startFromFigma(t) },
+        figmaThumb(t.imageId, t.name), el("strong", { textContent: t.name, title: t.name }), el("small", { textContent: "Template · start a prototype from it" })),
+      el("div", { className: "protoactions" },
+        el("button", { type: "button", className: "btn small", textContent: "Start prototype", onclick: () => startFromFigma(t) }),
+        el("a", { className: "btn small", href: t.url, target: "_blank", rel: "noopener", textContent: "Open in Figma" }),
+        el("button", { type: "button", className: "btn small danger", textContent: "Remove", onclick: async () => {
+          if (!(await confirmDialog({ title: `Remove “${t.name}”?`, body: "The template goes from Prototypes. Prototypes already started from it keep their frame.", confirmLabel: "Remove template" }))) return
+          const d = await fetch(`api/figma/templates/${t.id}/delete`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).catch(() => null)
+          toast(d?.ok ? `Removed "${t.name}"` : "Couldn't remove it. Try again."); renderPrototypes()
+        } }))))))
+}
+function startFromFigma(t) {
+  location.hash = "#/create"
+  setTimeout(() => {
+    setPendingFigma(t)
+    $("createmsg").value = t.brief
+    $("createmsg").dispatchEvent(new Event("input"))
+    $("createmsg").focus()
+  }, 50)
+}
+const FIGMA_PROMPT = "Use the Figma MCP to read the frame I have selected in Figma (its screenshot and its structure), then call Replica's import_figma_frame tool with them. Import it as a prototype."
+function openFigmaImport() {
+  const titleId = "figmaimporttitle"
+  const dialog = el("dialog", { className: "sheet figmasheet", "aria-labelledby": titleId })
+  const close = () => { dialog.close(); dialog.remove() }
+  const copy = el("button", { type: "button", className: "btn small", textContent: "Copy prompt", onclick: async () => {
+    try { await navigator.clipboard.writeText(FIGMA_PROMPT); copy.textContent = "Copied" } catch { copy.textContent = "Select the text to copy" }
+  } })
+  const head = el("h2", { id: titleId }, "Import from Figma")
+  head.insertAdjacentHTML("afterbegin", FIGMA_MARK)
+  dialog.append(head,
+    el("p", { className: "muted", textContent: "Bring a single screen or wireframe in from Figma. Your coding agent reads the frame with the Figma MCP and sends it here. It shows up in Prototypes with the Figma mark, as a prototype or as a template to start from." }),
+    el("ol", { className: "figmasteps" },
+      el("li", {}, "Connect the Figma MCP to your agent (Claude Code, Codex, Cursor…). ", el("a", { href: "https://developers.figma.com/docs/figma-mcp-server/", target: "_blank", rel: "noopener", textContent: "Figma's setup guide" }), "."),
+      el("li", {}, "Connect Replica to the same agent: ", el("a", { href: "#/settings/agents", textContent: "Settings → Agent access (MCP)" }), ", then add the server it shows."),
+      el("li", {}, "Select a frame in Figma and ask your agent:")),
+    el("blockquote", { className: "figmaprompt", textContent: FIGMA_PROMPT }),
+    el("p", { className: "faint small", textContent: "Say “as a template” instead to keep it under Prototypes → From Figma for anyone to start from. One frame at a time; Copilot checks it like a brief before building." }),
+    el("div", { className: "confirmactions" }, copy, el("button", { type: "button", className: "btn primary", textContent: "Done", onclick: close })))
+  dialog.addEventListener("close", () => dialog.remove())
+  dialog.querySelector('a[href="#/settings/agents"]').addEventListener("click", close)
+  document.body.append(dialog); dialog.showModal()
+}
+document.addEventListener("DOMContentLoaded", () => $("figmaimport")?.addEventListener("click", openFigmaImport))
