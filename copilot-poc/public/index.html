@@ -427,6 +427,11 @@
               aria-label="Search prototypes"
             />
           </header>
+          <p class="muted pageintro">
+            Prototypes Copilot built with you, grouped by project. Open one to keep working with
+            Copilot, preview its screens and open a pull request when it's ready. Frames imported
+            from Figma wait under From Figma, ready to start from.
+          </p>
           <div class="pad protogroups" id="protogrid"></div>
           <p class="emptynote" id="nosessions">
             No prototypes yet. <a href="#/create">Create one</a>.
@@ -540,17 +545,17 @@
           <div id="figmapage"></div>
         </section>
         <section class="view" id="v-learnings" aria-labelledby="lntitle" hidden>
-          <header class="viewhead"><h1 id="lntitle">Learnings</h1></header>
+          <header class="viewhead">
+            <h1 id="lntitle">Learnings</h1>
+            <button type="button" class="btn small" id="lnrun">Find learnings now</button>
+          </header>
           <div class="pad lnwrap">
-            <div class="banner lnintro" role="note">
-              <div>
-                <b>Copilot learns from what you ask for.</b> A learning run reads your own requests
-                across your recent prototypes (one Copilot ask) and suggests guidance that keeps
-                coming up. Nothing is used until you accept it; accepted learnings shape every plan,
-                screen and spec Copilot makes after that.
-              </div>
-              <button type="button" class="btn small" id="lnrun">Find learnings now</button>
-            </div>
+            <p class="muted pageintro">
+              Copilot learns from what you ask for. A learning run reads your own requests across
+              your recent prototypes (one Copilot ask) and suggests guidance that keeps coming up.
+              Nothing is used until you accept it; accepted learnings shape every plan, screen and
+              spec Copilot makes after that.
+            </p>
             <p class="muted small" id="lnstatus" role="status"></p>
             <section class="lncard" aria-labelledby="lnacttitle">
               <h2 id="lnacttitle">Learning activity</h2>
@@ -605,6 +610,11 @@
               </button>
             </div>
           </header>
+          <p class="muted pageintro">
+            Updates from Copilot and your team: builds that are ready, specs Copilot drafted, pull
+            requests opened and specs forwarded to you. Choose a project to see only its updates,
+            and archive the ones you've dealt with.
+          </p>
           <div class="notecenter">
             <div class="notepanel">
               <div class="notebar">

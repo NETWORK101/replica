@@ -6858,3 +6858,26 @@ button.card.figmacard {
 .anrmore:has(button[hidden]) {
   display: none;
 }
+/* Page intros on Prototypes and Notifications match Specifications and Analytics. */
+.pageintro {
+  box-sizing: border-box;
+  max-width: 72ch;
+  margin: 0 var(--page-gutter) 16px;
+  padding: 0;
+  position: relative;
+  z-index: 1;
+}
+/* Every page intro reads the same way: plain muted text, 72 characters wide, under the title. */
+.lnwrap > .pageintro,
+.cwrap > .cintro {
+  padding: 0;
+  margin: 0;
+  max-width: 72ch;
+}
+.pageintro,
+.cintro,
+#v-docs .docintro,
+.anwrap > p {
+  font-size: 14px;
+  line-height: 1.6;
+}
