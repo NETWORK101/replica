@@ -1,0 +1,649 @@
+/*
+ * Data-visualization colours come from Primer Primitives' data-vis tokens. Hub loads those tokens
+ * only inside PrimerScope, so each one falls back to the same Primer value for its color mode.
+ */
+.hub-data-viz {
+  --hub-data-blue: var(--data-blue-color-emphasis, #006edb);
+  --hub-data-orange: var(--data-orange-color-emphasis, #eb670f);
+  --hub-data-purple: var(--data-purple-color-emphasis, #894ceb);
+  --hub-data-teal: var(--data-teal-color-emphasis, #179b9b);
+  --hub-data-pink: var(--data-pink-color-emphasis, #ce2c85);
+  --hub-data-yellow: var(--data-yellow-color-emphasis, #b88700);
+  --hub-data-green: var(--data-green-color-emphasis, #30a147);
+  --hub-data-red: var(--data-red-color-emphasis, #df0c24);
+  --hub-data-coral: var(--data-coral-color-emphasis, #d43511);
+  --hub-data-gray: var(--data-gray-color-emphasis, #808fa3);
+  --hub-chart-ink: var(--hub-canvas-default);
+  --hub-chart-grid: var(--hub-border-muted);
+  --hub-chart-text: var(--hub-fg-muted);
+  --hub-chart-skeleton: color-mix(in srgb, var(--hub-fg-default) 10%, var(--hub-canvas-default));
+}
+
+[data-color-mode="dark"] .hub-data-viz {
+  --hub-data-blue: var(--data-blue-color-emphasis, #0576ff);
+  --hub-data-orange: var(--data-orange-color-emphasis, #984b10);
+  --hub-data-purple: var(--data-purple-color-emphasis, #975bf1);
+  --hub-data-teal: var(--data-teal-color-emphasis, #106c70);
+  --hub-data-pink: var(--data-pink-color-emphasis, #d34591);
+  --hub-data-yellow: var(--data-yellow-color-emphasis, #895906);
+  --hub-data-green: var(--data-green-color-emphasis, #2f6f37);
+  --hub-data-red: var(--data-red-color-emphasis, #eb3342);
+  --hub-data-coral: var(--data-coral-color-emphasis, #e1430e);
+  --hub-data-gray: var(--data-gray-color-emphasis, #576270);
+}
+
+/* Frame */
+
+.hub-chart,
+.hub-kpi-tile {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  padding: var(--hub-space-16);
+  flex-direction: column;
+  gap: var(--hub-space-12);
+  border: var(--brand-borderWidth-thin) solid var(--hub-border-muted);
+  border-radius: var(--hub-radius-medium);
+  background: var(--hub-canvas-default);
+  color: var(--hub-fg-default);
+}
+
+.hub-chart__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--hub-space-8) var(--hub-space-16);
+}
+
+.hub-chart__heading {
+  display: flex;
+  min-width: min(100%, 16rem);
+  flex: 1 1 16rem;
+  flex-direction: column;
+  gap: var(--hub-space-4);
+}
+
+.hub-chart__title.hub-chart__title,
+.hub-kpi-tile__label.hub-kpi-tile__label {
+  margin: 0;
+  font-size: var(--brand-text-size-200, 1rem);
+}
+
+.hub-chart__summary.hub-chart__summary {
+  margin: 0;
+}
+
+.hub-chart__body {
+  min-width: 0;
+}
+
+.hub-chart__canvas {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.hub-chart__svg {
+  display: block;
+  overflow: visible;
+  color: var(--hub-chart-text);
+  font: inherit;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Axes */
+
+.hub-chart__gridline {
+  stroke: var(--hub-chart-grid);
+  stroke-width: 1;
+}
+
+.hub-chart__baseline {
+  stroke: var(--hub-fg-muted);
+  stroke-width: 1;
+}
+
+.hub-chart__tick,
+.hub-chart__value-label {
+  fill: var(--hub-chart-text);
+}
+
+.hub-chart__value-label {
+  fill: var(--hub-fg-default);
+  font-weight: 600;
+}
+
+.hub-chart__axis-label {
+  fill: var(--hub-fg-default);
+  font-weight: 600;
+}
+
+/* Marks */
+
+.hub-chart__pattern-bg {
+  fill: var(--hub-series-color);
+}
+
+.hub-chart__pattern-ink {
+  fill: none;
+  stroke: var(--hub-chart-ink);
+  stroke-opacity: 0.7;
+  stroke-width: 1.4;
+}
+
+.hub-chart__pattern-dot {
+  fill: var(--hub-chart-ink);
+  fill-opacity: 0.75;
+}
+
+.hub-chart__bar,
+.hub-chart__swatch-area {
+  stroke: var(--hub-series-color);
+  stroke-width: 1;
+}
+
+.hub-chart__arc {
+  stroke: var(--hub-canvas-default);
+  stroke-width: 2;
+}
+
+.hub-chart__line,
+.hub-chart__swatch-line {
+  fill: none;
+  stroke: var(--hub-series-color);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.hub-chart__area {
+  fill: var(--hub-series-color);
+  fill-opacity: 0.14;
+}
+
+.hub-chart__marker {
+  fill: var(--hub-series-color);
+  stroke: var(--hub-canvas-default);
+  stroke-width: 1.5;
+}
+
+.hub-chart__hit-area {
+  fill: transparent;
+}
+
+.hub-chart__threshold line {
+  stroke: var(--hub-fg-default);
+  stroke-dasharray: 4 4;
+  stroke-width: 1.5;
+}
+
+.hub-chart__threshold text {
+  fill: var(--hub-fg-default);
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--hub-canvas-default);
+  stroke-width: 4;
+}
+
+.hub-chart__center-value {
+  fill: var(--hub-fg-default);
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.hub-chart__center-label {
+  fill: var(--hub-chart-text);
+}
+
+.hub-chart__mark {
+  outline: none;
+}
+
+.hub-chart__mark:hover .hub-chart__bar,
+.hub-chart__mark:hover .hub-chart__arc,
+.hub-chart__mark:hover .hub-chart__marker {
+  stroke: var(--hub-fg-default);
+  stroke-width: 2;
+}
+
+.hub-chart__mark:focus-visible .hub-chart__bar,
+.hub-chart__mark:focus-visible .hub-chart__arc,
+.hub-chart__mark:focus-visible .hub-chart__marker {
+  stroke: var(--hub-focus);
+  stroke-width: 3;
+}
+
+.hub-chart__mark:focus-visible {
+  outline: var(--hub-border-width-thick) solid var(--hub-focus);
+  outline-offset: 2px;
+}
+
+/* Tooltip */
+
+.hub-chart__tooltip {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  min-width: 8rem;
+  max-width: 16rem;
+  padding: var(--hub-space-8) var(--hub-space-12);
+  gap: var(--hub-space-4);
+  border: var(--brand-borderWidth-thin) solid var(--hub-border-default);
+  border-radius: var(--hub-radius-small);
+  background: var(--hub-canvas-default);
+  box-shadow: var(--hub-shadow-floating);
+  color: var(--hub-fg-default);
+  font-size: var(--hub-text-size-small);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  transform: translate(var(--hub-tooltip-x, -50%), var(--hub-tooltip-y, calc(-100% - 0.5rem)));
+}
+
+.hub-chart__tooltip--start {
+  --hub-tooltip-x: -1rem;
+}
+
+.hub-chart__tooltip--end {
+  --hub-tooltip-x: calc(-100% + 1rem);
+}
+
+/* Near the top of the chart, open below the mark so the heading stays readable. */
+.hub-chart__tooltip--below {
+  --hub-tooltip-y: 1.25rem;
+}
+
+.hub-chart__tooltip-heading {
+  font-weight: 600;
+}
+
+.hub-chart__tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: var(--hub-space-8);
+}
+
+.hub-chart__tooltip-value {
+  margin-inline-start: auto;
+  font-weight: 600;
+}
+
+/* Legend */
+
+.hub-chart__legend {
+  display: flex;
+  margin: var(--hub-space-12) 0 0;
+  padding: 0;
+  flex-wrap: wrap;
+  gap: var(--hub-space-8) var(--hub-space-16);
+  color: var(--hub-fg-default);
+  font-size: var(--hub-text-size-small);
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+
+.hub-chart__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hub-space-4);
+}
+
+.hub-chart__swatch {
+  flex: none;
+  overflow: visible;
+}
+
+/* Table */
+
+.hub-chart__table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: var(--hub-radius-small);
+}
+
+.hub-chart__table-wrap:focus-visible {
+  outline: var(--hub-border-width-thick) solid var(--hub-focus);
+  outline-offset: 2px;
+}
+
+.hub-chart__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--hub-text-size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.hub-chart__table caption {
+  padding-bottom: var(--hub-space-8);
+  color: var(--hub-fg-muted);
+  text-align: start;
+}
+
+.hub-chart__table th,
+.hub-chart__table td {
+  padding: var(--hub-space-4) var(--hub-space-8);
+  border-bottom: var(--brand-borderWidth-thin) solid var(--hub-border-muted);
+  text-align: end;
+  white-space: nowrap;
+}
+
+.hub-chart__table th:first-child {
+  text-align: start;
+}
+
+.hub-chart__table thead th {
+  color: var(--hub-fg-muted);
+  font-weight: 600;
+}
+
+.hub-chart__table tbody th {
+  font-weight: 400;
+}
+
+/* Empty and loading */
+
+.hub-chart__empty {
+  display: grid;
+  min-height: 10rem;
+  padding: var(--hub-space-16);
+  place-items: center;
+  border: var(--brand-borderWidth-thin) dashed var(--hub-border-default);
+  border-radius: var(--hub-radius-small);
+  text-align: center;
+}
+
+.hub-chart__skeleton {
+  display: grid;
+  min-height: 12rem;
+  place-items: stretch;
+}
+
+.hub-chart__skeleton-shape {
+  display: flex;
+  align-items: flex-end;
+  gap: 6%;
+  padding: var(--hub-space-8) var(--hub-space-8) 0;
+  border-bottom: var(--brand-borderWidth-thin) solid var(--hub-border-muted);
+}
+
+.hub-chart__skeleton-shape > span,
+.hub-chart__skeleton-line {
+  display: block;
+  border-radius: var(--hub-radius-small);
+  background: var(--hub-chart-skeleton);
+}
+
+.hub-chart__skeleton--bars .hub-chart__skeleton-shape > span {
+  flex: 1;
+}
+
+.hub-chart__skeleton--bars .hub-chart__skeleton-shape > span:nth-child(odd) {
+  height: 70%;
+}
+
+.hub-chart__skeleton--bars .hub-chart__skeleton-shape > span:nth-child(even) {
+  height: 45%;
+}
+
+.hub-chart__skeleton--bars .hub-chart__skeleton-shape > span:nth-child(3n) {
+  height: 90%;
+}
+
+.hub-chart__skeleton--line .hub-chart__skeleton-shape {
+  align-items: stretch;
+  flex-direction: column;
+  justify-content: space-evenly;
+}
+
+.hub-chart__skeleton--line .hub-chart__skeleton-shape > span {
+  height: var(--base-size-4);
+  flex: none;
+}
+
+.hub-chart__skeleton--line .hub-chart__skeleton-shape > span:nth-child(even) {
+  width: 70%;
+}
+
+.hub-chart__skeleton--donut .hub-chart__skeleton-shape {
+  width: 10rem;
+  height: 10rem;
+  margin: auto;
+  padding: 0;
+  border: 1.75rem solid var(--hub-chart-skeleton);
+  border-radius: 50%;
+}
+
+.hub-chart__skeleton-line {
+  height: var(--base-size-12);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hub-chart__skeleton-shape,
+  .hub-chart__skeleton-line {
+    animation: hub-chart-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes hub-chart-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* KPI tile */
+
+.hub-kpi-tile {
+  gap: var(--hub-space-8);
+}
+
+.hub-kpi-tile__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--hub-space-8);
+}
+
+.hub-kpi-tile__value {
+  margin: 0;
+  font-size: 2rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.hub-kpi-tile__change.hub-kpi-tile__change {
+  display: inline-flex;
+  margin: 0;
+  align-items: center;
+  gap: var(--hub-space-4);
+  font-variant-numeric: tabular-nums;
+}
+
+.hub-kpi-tile__change--good.hub-kpi-tile__change--good {
+  color: var(--hub-fg-success);
+}
+
+.hub-kpi-tile__change--bad.hub-kpi-tile__change--bad {
+  color: var(--hub-fg-danger);
+}
+
+.hub-kpi-tile__change--neutral.hub-kpi-tile__change--neutral {
+  color: var(--hub-fg-muted);
+}
+
+.hub-kpi-tile__skeleton {
+  display: grid;
+  gap: var(--hub-space-8);
+}
+
+.hub-kpi-tile__skeleton-value {
+  width: 50%;
+  height: var(--base-size-32);
+}
+
+.hub-sparkline {
+  flex: none;
+  overflow: visible;
+}
+
+/* Progress meter */
+
+.hub-meter {
+  display: grid;
+  min-width: 0;
+  gap: var(--hub-space-4);
+  color: var(--hub-fg-default);
+  font-size: var(--hub-text-size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.hub-meter__header {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--hub-space-8);
+}
+
+.hub-meter__label,
+.hub-meter__value {
+  font-weight: 600;
+}
+
+.hub-meter__max,
+.hub-meter__note {
+  color: var(--hub-fg-muted);
+  font-weight: 400;
+}
+
+.hub-meter__track {
+  position: relative;
+  display: block;
+  height: var(--base-size-8);
+  overflow: visible;
+  border: var(--brand-borderWidth-thin) solid var(--hub-border-default);
+  border-radius: 100rem;
+  background: var(--hub-canvas-subtle);
+}
+
+.hub-meter__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--hub-series-color);
+}
+
+.hub-meter__target {
+  position: absolute;
+  top: calc(var(--base-size-4) * -1);
+  bottom: calc(var(--base-size-4) * -1);
+  width: var(--base-size-2);
+  margin-inline-start: calc(var(--base-size-2) / -2);
+  background: var(--hub-fg-default);
+}
+
+/* Dashboard grid */
+
+.hub-dashboard-grid {
+  display: grid;
+  container-type: inline-size;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--hub-space-16);
+}
+
+.hub-dashboard-grid__item {
+  display: grid;
+  min-width: 0;
+  grid-column: span 12;
+}
+
+.hub-dashboard-grid__item > * {
+  height: 100%;
+}
+
+@container (min-width: 36rem) {
+  .hub-dashboard-grid__item--span-3,
+  .hub-dashboard-grid__item--span-4 {
+    grid-column: span 6;
+  }
+}
+
+@container (min-width: 60rem) {
+  .hub-dashboard-grid__item--span-3 {
+    grid-column: span 3;
+  }
+
+  .hub-dashboard-grid__item--span-4 {
+    grid-column: span 4;
+  }
+
+  .hub-dashboard-grid__item--span-6 {
+    grid-column: span 6;
+  }
+
+  .hub-dashboard-grid__item--span-8 {
+    grid-column: span 8;
+  }
+}
+
+/* Windows High Contrast and other forced palettes: patterns and shapes carry the series. */
+@media (forced-colors: active) {
+  .hub-data-viz svg {
+    forced-color-adjust: none;
+  }
+
+  .hub-chart__pattern-bg,
+  .hub-chart__area,
+  .hub-chart__hit-area {
+    fill: Canvas;
+  }
+
+  .hub-chart__pattern-ink,
+  .hub-chart__bar,
+  .hub-chart__arc,
+  .hub-chart__swatch-area,
+  .hub-chart__line,
+  .hub-chart__swatch-line,
+  .hub-chart__threshold line,
+  .hub-chart__baseline {
+    stroke: CanvasText;
+    stroke-opacity: 1;
+  }
+
+  .hub-chart__pattern-dot,
+  .hub-chart__marker,
+  .hub-chart__tick,
+  .hub-chart__axis-label,
+  .hub-chart__value-label,
+  .hub-chart__center-value,
+  .hub-chart__center-label,
+  .hub-chart__threshold text {
+    fill: CanvasText;
+  }
+
+  .hub-chart__marker {
+    stroke: Canvas;
+  }
+
+  .hub-chart__gridline {
+    stroke: GrayText;
+  }
+
+  .hub-chart__mark:focus-visible .hub-chart__bar,
+  .hub-chart__mark:focus-visible .hub-chart__arc,
+  .hub-chart__mark:focus-visible .hub-chart__marker {
+    stroke: Highlight;
+  }
+
+  .hub-chart__mark:focus-visible {
+    outline-color: Highlight;
+  }
+
+  .hub-meter__fill {
+    background: Highlight;
+  }
+
+  .hub-meter__target {
+    background: CanvasText;
+  }
+}
