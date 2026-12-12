@@ -1139,3 +1139,10 @@ dialog.confirmsheet { width: min(32rem, calc(100% - 2rem)); padding: 20px; displ
 .fbstatus:empty { display: none }
 .sheet .iconbtn { border-color: transparent; background: transparent; box-shadow: none }
 .sheet .iconbtn:hover { background: var(--bgColor-neutral-muted, rgba(129,139,152,.15)) }
+/* Lens and agent chips stay on one line side by side; a long lens list ends in an ellipsis (full list on hover). */
+.under { flex-wrap: nowrap; min-width: 0; max-width: 100% }
+.under .lenses { min-width: 0; flex: 0 1 auto }
+.under .lenses summary { white-space: nowrap; min-width: 0; max-width: 100%; overflow: hidden }
+.under .lenses summary > * { flex: none }
+.under #lens-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.under .agentchip { white-space: nowrap; flex: none }

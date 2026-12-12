@@ -126,6 +126,7 @@ function lensesNow() {
 function updateLensLabel() {
   const chosen = lensesNow()
   $("lens-label").textContent = chosen.length ? chosen.join(", ") : "none"
+  $("lens-label").closest("summary").title = `Lenses: ${chosen.length ? chosen.join(", ") : "none"}`
 }
 function scrollDown() { $("thread").scrollTop = $("thread").scrollHeight }
 // While Copilot works, keep its newest step in view just above Build it and the message box. If you've scrolled up to
