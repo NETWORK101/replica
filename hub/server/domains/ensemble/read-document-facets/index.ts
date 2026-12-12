@@ -26,6 +26,7 @@ type Element = DefaultTreeAdapterMap["element"]
 export function readDocumentFacets(html: string): ReadDocumentFacetsResult {
   const errors: string[] = []
   const document = parse(html, {
+    scriptingEnabled: false,
     sourceCodeLocationInfo: true,
     onParseError: (error) => {
       errors.push(`${error.code} at line ${error.startLine}, column ${error.startCol}`)
@@ -70,8 +71,9 @@ function visitNode(
   }
   if (node.nodeName === "#comment") return
   if (node.nodeName === "#text") {
-    const text = (node as { value: string }).value.replace(/\s+/g, " ").trim()
-    if (!text) return
+    // Preserve significant whitespace; a presentation-only seat must not rewrite visible text.
+    const text = (node as { value: string }).value
+    if (!text.trim() && !isWhitespaceSensitive(node.parentNode)) return
     if (isRawTextParent(node.parentNode)) return
     facets.content.push(`${parentPath}|${text}`)
     return
@@ -124,6 +126,15 @@ function visitNode(
   const template = (element as { content?: ParentNode }).content
   visitChildren(element, path, depth + 1, facets)
   if (template) visitChildren(template, `${path}#content`, depth + 1, facets)
+}
+
+function isWhitespaceSensitive(parent: ParentNode | null): boolean {
+  while (parent && "tagName" in parent) {
+    if (["pre", "textarea"].includes(parent.tagName)) return true
+    if (parent.attrs.some((attribute) => attribute.name === "style" && /white-space\s*:/i.test(attribute.value))) return true
+    parent = parent.parentNode
+  }
+  return false
 }
 
 function isRawTextParent(parent: ParentNode | null) {
