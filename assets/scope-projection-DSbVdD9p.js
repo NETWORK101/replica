@@ -1,0 +1,1 @@
+import{n as e}from"./rolldown-runtime-DkW27tQK.js";import{d as t,p as n}from"./prototype-controls-panel-CfJ9S2Bu.js";function r(e){return n(e.declaration),JSON.parse(JSON.stringify({declaration:e.declaration,fingerprint:JSON.stringify(e.declaration),snapshot:e.getSnapshot()}))}function i(){return(i=e((()=>{t()})))()}export{r as n,i as t};

@@ -1,0 +1,1 @@
+import{n as e}from"./rolldown-runtime-DkW27tQK.js";import{t}from"./react-Q1GcV6wX.js";import{n,r}from"./iframe-CFvsdFJJ.js";function i(){let e=(0,a.useContext)(n);if(!e)throw Error(`useHubTheme() requires HubThemeProvider`);return e}var a;function o(){return(o=e((()=>{a=t(),r()})))()}export{i as n,o as t};
