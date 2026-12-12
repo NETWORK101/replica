@@ -352,6 +352,21 @@ export default {
       }
       if (request.method === "GET" && path === "/api/repo-context") return json(200, await seat(env, login).repoContext(url.searchParams.get("repo") ?? "", url.searchParams.get("kind") === "files" ? "files" : "issues", url.searchParams.get("q") ?? ""))
       if (path === "/api/analytics" && request.method === "GET") return json(200, await seat(env, login).analytics())
+      if (path === "/api/memories" && request.method === "GET") {
+        const repo = url.searchParams.get("repo") ?? ""
+        return REPO_RE.test(repo) ? json(200, await seat(env, login).listMemories(repo)) : json(400, { error: "bad-repo" })
+      }
+      const mem = /^\/api\/memories(?:\/(suggest|[\w-]{8,40}))?(\/delete)?$/.exec(path)
+      if (mem && request.method === "POST") {
+        if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
+        const input = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
+        if (!mem[1]) { const m = await seat(env, login).addMemory(typeof input.repo === "string" ? input.repo : "", input); return m ? json(200, m) : json(400, { error: "bad-memory" }) }
+        if (mem[1] === "suggest") return seat(env, login).suggestMemories(typeof input.repo === "string" ? input.repo : "", typeof input.kind === "string" ? input.kind : "", typeof input.id === "string" ? input.id : "")
+        if (mem[2]) return json(200, { deleted: await seat(env, login).deleteMemory(mem[1]) })
+        const hit = await seat(env, login).updateMemory(mem[1], input)
+        return hit ? json(200, hit) : json(404, { error: "not-found" })
+      }
+      if (mem) return json(405, { error: "method" })
       if (path === "/api/learnings" && request.method === "GET") return json(200, await seat(env, login).listLearnings())
       const learn = /^\/api\/learnings\/(run|[\w-]{8,40})(\/delete)?$/.exec(path)
       if (learn) {
@@ -496,7 +511,7 @@ export class CopilotSeat extends Container<Env> {
   // earlier hold do not, so an unused seat can't be locked by being touched.
   async hasUserData() {
     const keys = [...(await this.ctx.storage.list()).keys()]
-    return keys.some((k) => k === "sessions" || k.startsWith("session:") || ["token", "agent-tokens", "customize", "lenses", "github-id", "docs", "notes", "learnings", "events"].includes(k))
+    return keys.some((k) => k === "sessions" || k.startsWith("session:") || ["token", "agent-tokens", "customize", "lenses", "github-id", "docs", "notes", "learnings", "events", "memories"].includes(k))
   }
 
   // ---- Owner-only maintenance (reached only through /admin with ADMIN_TOKEN) ----
@@ -692,6 +707,108 @@ export class CopilotSeat extends Container<Env> {
     await this.ctx.storage.put("learnings", all)
     return hit
   }
+  // ---- Memories ----
+  private async readMemories(): Promise<Memory[]> {
+    const all = (await this.ctx.storage.get<Memory[]>("memories")) ?? []
+    // A saved memory past its expiry is forgotten: Copilot stops using it, and the person can bring it back.
+    for (const m of all) if (m.status === "saved" && m.expiresAt && m.expiresAt < Date.now()) m.status = "forgotten"
+    return all
+  }
+  private async writeMemories(all: Memory[]) {
+    // Over the limit, drop dismissed and forgotten ones first, then the oldest suggestions; saved memories go last.
+    const rank = (m: Memory) => (m.status === "saved" ? 2 : m.status === "suggested" ? 1 : 0)
+    const kept = all.length <= MEMORY_LIMIT ? all : [...all].sort((a, b) => rank(b) - rank(a) || b.createdAt - a.createdAt).slice(0, MEMORY_LIMIT)
+    await this.ctx.storage.put("memories", all.filter((m) => kept.includes(m)))
+  }
+  async listMemories(repo: string) {
+    return { memories: (await this.readMemories()).filter((m) => m.repo === repo), scope: "private" as const }
+  }
+  async memoriesPrompt(repo: string | undefined): Promise<string> {
+    if (!repo) return ""
+    const saved = (await this.readMemories()).filter((m) => m.repo === repo && m.status === "saved").slice(0, 30)
+    if (!saved.length) return ""
+    return `\n\nSaved memories for ${repo} (lasting facts and decisions; respect them unless the brief changes them, and say which ones applied):\n${saved.map((m) => `- ${m.text}`).join("\n").slice(0, 2400)}`
+  }
+  async addMemory(repo: string, input: { text?: unknown; topics?: unknown }) {
+    const text = typeof input.text === "string" ? input.text.replace(/\s+/g, " ").trim().slice(0, 200) : ""
+    if (!REPO_RE.test(repo) || text.length < 3) return null
+    const all = await this.readMemories()
+    const memory: Memory = { id: crypto.randomUUID().slice(0, 12), repo, text, topics: cleanTopics(input.topics), source: "manual", from: { id: null, title: "added by you" },
+      status: "saved", createdAt: Date.now(), expiresAt: Date.now() + MEMORY_DAYS * 86_400_000 }
+    all.unshift(memory)
+    await this.writeMemories(all)
+    await this.track("memory_added", memory.id)
+    return memory
+  }
+  async updateMemory(id: string, input: { status?: unknown; text?: unknown; topics?: unknown; keep?: unknown }) {
+    const all = await this.readMemories()
+    const hit = all.find((m) => m.id === id)
+    if (!hit) return null
+    if (typeof input.text === "string" && input.text.trim()) hit.text = input.text.replace(/\s+/g, " ").trim().slice(0, 200)
+    if (input.topics !== undefined) hit.topics = cleanTopics(input.topics)
+    if (input.status === "saved" || input.status === "forgotten" || input.status === "suggested") {
+      if (input.status !== hit.status) await this.track(input.status === "saved" ? "memory_saved" : "memory_forgotten", hit.id)
+      hit.status = input.status
+      if (input.status === "saved") hit.expiresAt = Date.now() + MEMORY_DAYS * 86_400_000
+    }
+    if (input.keep === true && hit.status === "saved") hit.expiresAt = Date.now() + MEMORY_DAYS * 86_400_000
+    await this.writeMemories(all)
+    return hit
+  }
+  async deleteMemory(id: string) {
+    const all = await this.readMemories()
+    const left = all.filter((m) => m.id !== id)
+    await this.ctx.storage.put("memories", left)
+    return left.length < all.length
+  }
+  private memoryRunning = false
+  // Copilot reads one spec or one conversation and suggests up to three memories for its repository (one ask).
+  async suggestMemories(repo: string, kind: string, id: string): Promise<Response> {
+    if (!REPO_RE.test(repo)) return json(400, { error: "bad-repo" })
+    if (this.memoryRunning) return json(409, { error: "memory-busy" })
+    this.memoryRunning = true
+    try {
+      let title = "", text = "", from: Memory["from"]
+      if (kind === "spec") {
+        const doc = await this.getDoc(id)
+        if (!doc) return json(404, { error: "not-found" })
+        title = doc.title; text = docMarkdown(doc); from = { id: doc.id, title: doc.title }
+      } else if (kind === "session") {
+        const session = await this.ctx.storage.get<Session>(`session:${id}`)
+        if (!session) return json(404, { error: "not-found" })
+        title = session.title
+        text = session.messages.map((m) => `${m.role === "user" ? "Person" : "Copilot"}: ${m.text}`).join("\n\n").slice(-24000)
+        from = { id: session.id, title: session.title }
+      } else return json(400, { error: "bad-kind" })
+      if (text.trim().length < 20) return json(422, { error: "no-evidence" })
+      const token = await this.token()
+      if (!token) return json(401, { error: "signed-out" })
+      if (!(await this.takeAsk())) return json(429, { error: "capped" })
+      await this.startAndWaitForPorts({ ports: 8080, startOptions: { envVars: { COPILOT_GITHUB_TOKEN: token } } })
+      const existing = (await this.readMemories()).filter((m) => m.repo === repo && m.status !== "forgotten").map((m) => m.text)
+      const reply = await this.copilotFetch(new Request("https://seat/remember", { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind, title, text, existing }) }), 8080)
+      if (!reply.ok) return new Response(reply.body, reply)
+      const raw = (await reply.json().catch(() => null)) as { suggestions?: unknown[] } | null
+      // Re-read after the Copilot call so changes made meanwhile are kept; no await between this read and the write.
+      const all = await this.readMemories()
+      const known = new Set(all.filter((m) => m.repo === repo).map((m) => m.text.toLowerCase()))
+      const added: Memory[] = []
+      for (const x of Array.isArray(raw?.suggestions) ? raw!.suggestions.slice(0, 3) : []) {
+        const r = x as Record<string, unknown>
+        const t = typeof r.text === "string" ? r.text.replace(/\s+/g, " ").trim().slice(0, 200) : ""
+        if (!t || known.has(t.toLowerCase())) continue
+        known.add(t.toLowerCase())
+        added.push({ id: crypto.randomUUID().slice(0, 12), repo, text: t, topics: cleanTopics(r.topics), source: kind === "spec" ? "spec" : "session", from: from!,
+          status: "suggested", createdAt: Date.now(), expiresAt: null })
+      }
+      all.unshift(...added)
+      await this.writeMemories(all)
+      await this.track("memory_suggestions", from!.id)
+      return json(200, { added: added.length, memories: all.filter((m) => m.repo === repo) })
+    } finally { this.memoryRunning = false }
+  }
+
   async deleteLearning(id: string) {
     const all = (await this.ctx.storage.get<Learning[]>("learnings")) ?? []
     const left = all.filter((l) => l.id !== id)
@@ -970,7 +1087,9 @@ export class CopilotSeat extends Container<Env> {
     if (!token) return json(401, { error: "signed-out" })
     if (!(await this.takeAsk())) return json(429, { error: "capped" })
     await this.startAndWaitForPorts({ ports: 8080, startOptions: { envVars: { COPILOT_GITHUB_TOKEN: token } } })
-    const team = (lensPrompt(await this.getLenses(), lenses.length ? lenses : ["Product"]).slice(0, 2400 - Math.min(1200, (await this.learningsPrompt()).length)) + (await this.learningsPrompt()).slice(0, 1200))
+    const linked = before.sessionId ? await this.ctx.storage.get<Session>(`session:${before.sessionId}`) : null
+    const extra = ((await this.learningsPrompt()) + (await this.memoriesPrompt((linked as { repo?: string } | null)?.repo))).slice(0, 1800)
+    const team = lensPrompt(await this.getLenses(), lenses.length ? lenses : ["Product"]).slice(0, 4000 - extra.length) + extra
     const reply = await this.copilotFetch(new Request("https://seat/prd", { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ title: before.title, source: before.source, sections: before.sections, only, template: docTemplate(before), team }) }), 8080)
     if (!reply.ok) return new Response(reply.body, reply)
@@ -1167,7 +1286,7 @@ export class CopilotSeat extends Container<Env> {
 
   override async fetch(request: Request): Promise<Response> {
     const path = new URL(request.url).pathname
-    const input = (await request.json().catch(() => null)) as { sessionId?: unknown; message?: unknown; lenses?: unknown; replan?: unknown; layout?: unknown; via?: unknown; template?: unknown; docId?: unknown } | null
+    const input = (await request.json().catch(() => null)) as { sessionId?: unknown; message?: unknown; lenses?: unknown; replan?: unknown; layout?: unknown; via?: unknown; template?: unknown; docId?: unknown; repo?: unknown } | null
     const sessionId = typeof input?.sessionId === "string" && /^[\w-]{8,64}$/.test(input.sessionId) ? input.sessionId : null
     if (!sessionId) return json(400, { error: "bad-session" })
     const lenses = Array.isArray(input?.lenses) ? input.lenses.filter((l): l is string => typeof l === "string" && LENSES.includes(l)) : ["Product"]
@@ -1194,7 +1313,7 @@ export class CopilotSeat extends Container<Env> {
       const brief = (session.messages.filter((m) => m.role === "user").map((m) => m.text).join("\n\n").slice(-(4000 - layout.length)) + layout)
       const planned = [...session.messages].reverse().find((m) => m.plan)
       const plan = planned?.plan ?? null
-      const screenBrief = brief + lensPrompt(await this.getLenses(), planned?.lenses ?? ["Product"]) + (await this.learningsPrompt())
+      const screenBrief = brief + lensPrompt(await this.getLenses(), planned?.lenses ?? ["Product"]) + (await this.learningsPrompt()) + (await this.memoriesPrompt((session as { repo?: string }).repo))
       const reply = await this.copilotFetch(new Request("https://seat/screen", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brief: screenBrief, plan }) }), 8080)
       if (!reply.ok) return new Response(reply.body, reply)
       const screen = (await reply.json()) as Record<string, unknown>
@@ -1214,6 +1333,7 @@ export class CopilotSeat extends Container<Env> {
       // The template the person started from, as one line ("Issue tracker: PageHeader, Filters, Issues, Issue detail").
       if (firstMessage && typeof input?.layout === "string") (session as { layout?: string }).layout = input.layout.replace(/[^\w .,:·'&()-]/g, "").slice(0, 300)
       if (firstMessage && typeof input?.template === "string" && /^[\w-]{1,40}$/.test(input.template)) (session as { template?: string }).template = input.template
+      if (firstMessage && typeof input?.repo === "string" && REPO_RE.test(input.repo)) (session as { repo?: string }).repo = input.repo
       if (firstMessage && typeof input?.docId === "string" && /^[\w-]{8,64}$/.test(input.docId)) {
         const doc = await this.getDoc(input.docId)
         if (doc) { (session as { docId?: string }).docId = doc.id; doc.sessionId = session.id; await this.putDoc(doc) }
@@ -1222,7 +1342,7 @@ export class CopilotSeat extends Container<Env> {
       if (firstMessage && via) await this.addNote({ kind: "agent", title: `${via} started a prototype`, text: `Through Agent access (MCP): "${shortTitle(message)}".`, href: `#/s/${session.id}`, project: { id: session.id, title: session.title } })
       const team = customPrompt(await this.getCustom()).slice(0, 4000)
       const layout = (session as { layout?: string }).layout ? `\n\nStarting layout (the team's template): ${(session as { layout?: string }).layout}` : ""
-      const lensBlock = lensPrompt(await this.getLenses(), lenses) + (await this.learningsPrompt())
+      const lensBlock = lensPrompt(await this.getLenses(), lenses) + (await this.learningsPrompt()) + (await this.memoriesPrompt((session as { repo?: string }).repo))
       const brief = session.messages.filter((m) => m.role === "user").map((m) => m.text).join("\n\n").slice(-(4000 - team.length - layout.length)) + layout + team + lensBlock
       const started = Date.now()
       const reply = await this.copilotFetch(new Request("https://seat/brief", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brief, lenses }) }), 8080)
@@ -1304,8 +1424,18 @@ const LEARNING_LIMIT = 80
 const THEMES: Theme[] = ["Product", "Engineering", "Design", "Content"]
 // Analytics events: a name, a time and a Replica object id. Never people's identities, message text or prototype content.
 const EVENT_NAMES = ["prototype_registered", "plan_checked", "prototype_built", "pull_request_opened", "spec_created", "spec_drafted", "spec_forwarded", "prototype_forwarded",
-  "prototype_archived", "prototype_deleted", "learning_run", "learning_accepted", "learning_rejected"] as const
+  "prototype_archived", "prototype_deleted", "learning_run", "learning_accepted", "learning_rejected",
+  "memory_added", "memory_saved", "memory_forgotten", "memory_suggestions"] as const
 type EventName = (typeof EVENT_NAMES)[number]
+// Memories: lasting facts and decisions about one repository. Private to this seat for now (team sharing is a
+// greyed-out beta in the UI). Copilot only suggests; a person saves, edits, dismisses or forgets.
+type MemoryStatus = "suggested" | "saved" | "forgotten"
+interface Memory { id: string; repo: string; text: string; topics: string[]; source: "spec" | "session" | "manual"; from: { id: string | null; title: string }
+  status: MemoryStatus; createdAt: number; expiresAt: number | null }
+const MEMORY_LIMIT = 300
+const MEMORY_DAYS = 90
+const REPO_RE = /^[\w.-]{1,100}\/[\w.-]{1,100}$/
+const cleanTopics = (v: unknown) => (Array.isArray(v) ? v : []).filter((t): t is string => typeof t === "string").map((t) => t.toLowerCase().replace(/\s+/g, " ").trim().slice(0, 24)).filter(Boolean).slice(0, 3)
 interface AnalyticsEvent { n: EventName; at: number; o: string | null }
 const EVENT_RETENTION_MS = 90 * 86_400_000
 const EVENT_LIMIT = 5000

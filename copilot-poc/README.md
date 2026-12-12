@@ -30,6 +30,8 @@ enhanced by Agents and Humans. It is not an official GitHub product.
 
 ## What you can do
 
+Full guide to every capability: **[Replica Copilot documentation](https://network101.github.io/replica/copilot/)** (source in [`docs-site/`](docs-site/), published with `scripts/publish-docs.sh`).
+
 | Area | What it does |
 | --- | --- |
 | **Sign in** | GitHub sign-in that asks for **no repository access**. Copilot runs on your own seat, 20 asks an hour. |

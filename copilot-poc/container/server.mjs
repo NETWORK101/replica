@@ -278,6 +278,41 @@ async function findLearnings(req) {
   } finally { await session.disconnect().catch(() => {}) }
 }
 
+// Memories: Copilot reads one spec or one conversation and proposes lasting facts or decisions about the product
+// (for example "Guest checkout must stay; legal confirmed it"). It only proposes; the person saves, edits or dismisses.
+const REMEMBER_SYSTEM = `${PRODUCT_CONTEXT}
+You suggest memories: lasting facts, decisions or constraints about the product that a teammate building the next
+prototype in this repository should know. Good: "Guest checkout must stay; legal confirmed it." "Returning customers are
+64% of desktop orders." Not memories: tasks, open questions, opinions about this one screen, or anything the text doesn't say.
+Never invent facts. Reply with ONLY a JSON object, no prose, no code fences:
+{"suggestions": [{"text": string, "topics": string[]}]}
+At most 3 suggestions; text one sentence under 200 characters; topics 1-3 short lowercase words. Skip anything that
+repeats an existing memory.`
+async function suggestMemories(req) {
+  const { kind, title, text, existing } = await readJson(req, 40_000)
+  if (typeof text !== "string" || text.trim().length < 20) return { suggestions: [] }
+  const known = Array.isArray(existing) ? existing.filter((t) => typeof t === "string").slice(0, 60) : []
+  const what = kind === "spec" ? "Spec" : "Conversation"
+  const prompt = `${what}: ${String(title ?? "").slice(0, 120)}\n<<<\n${text.slice(0, 24000)}\n>>>\n\nExisting memories (don't repeat):\n${known.map((t) => `- ${t.slice(0, 160)}`).join("\n") || "(none)"}`
+  const session = await (await client()).createSession({
+    model: "auto", availableTools: [], systemMessage: { mode: "replace", content: REMEMBER_SYSTEM },
+    onPermissionRequest: () => ({ kind: "denied-no-approval-rule-and-could-not-request-from-user" }),
+  })
+  try {
+    const reply = await session.sendAndWait({ prompt: prompt.slice(0, 30000) }, 120_000)
+    const out = String(reply?.data?.content ?? "")
+    const json = JSON.parse(out.slice(out.indexOf("{"), out.lastIndexOf("}") + 1))
+    const suggestions = (Array.isArray(json?.suggestions) ? json.suggestions : []).map((x) => ({
+      text: String(x?.text ?? "").replace(/\s+/g, " ").trim().slice(0, 200),
+      topics: (Array.isArray(x?.topics) ? x.topics : []).filter((t) => typeof t === "string").map((t) => t.toLowerCase().trim().slice(0, 24)).filter(Boolean).slice(0, 3),
+    })).filter((x) => x.text).slice(0, 3)
+    return { suggestions }
+  } catch (error) {
+    if (error?.status) throw error
+    throw Object.assign(new Error("unreadable"), { status: 502 })
+  } finally { await session.disconnect().catch(() => {}) }
+}
+
 async function checkBrief(req) {
   const { brief, lenses } = await readJson(req)
   if (typeof brief !== "string" || brief.trim().length < 3 || brief.length > 9000) throw Object.assign(new Error("bad-brief"), { status: 400 })
@@ -308,6 +343,7 @@ createServer(async (req, res) => {
     if (req.method === "POST" && req.url === "/screen") return send(200, await writeScreen(req))
     if (req.method === "POST" && req.url === "/prd") return send(200, await draftPrd(req))
     if (req.method === "POST" && req.url === "/learn") return send(200, await findLearnings(req))
+    if (req.method === "POST" && req.url === "/remember") return send(200, await suggestMemories(req))
     send(404, { error: "not-found" })
   } catch (error) {
     console.error("request failed:", error?.message === "no-token" ? "no-token" : error?.name ?? "error")
