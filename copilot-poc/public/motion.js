@@ -12,7 +12,12 @@
     // A new message rises into place.
     enter(el, { from = 10, delay = 0, axis = "y" } = {}) {
       if (reduced() || !el) return
-      animate(el, { opacity: [0, 1], [axis === "x" ? "translateX" : "translateY"]: [from, 0], delay, ...ENTER })
+      animate(el, {
+        opacity: [0, 1],
+        [axis === "x" ? "translateX" : "translateY"]: [from, 0],
+        delay,
+        ...ENTER,
+      })
     },
 
     // FLIP: elements that changed place in the layout glide from where they were to where they are now.
@@ -28,8 +33,18 @@
         const sx = scales[i] ? was.width / now.width : 1
         const sy = scales[i] ? was.height / now.height : 1
         el.style.transformOrigin = "0 0"
-        animate(el, { translateX: [dx, 0], translateY: [dy, 0], scaleX: [sx, 1], scaleY: [sy, 1], duration: 520, ease: spring,
-          onComplete: () => { el.style.transform = ""; el.style.transformOrigin = "" } })
+        animate(el, {
+          translateX: [dx, 0],
+          translateY: [dy, 0],
+          scaleX: [sx, 1],
+          scaleY: [sy, 1],
+          duration: 520,
+          ease: spring,
+          onComplete: () => {
+            el.style.transform = ""
+            el.style.transformOrigin = ""
+          },
+        })
       })
     },
 
@@ -44,7 +59,11 @@
       if (reduced() || !card) return
       createTimeline({ defaults: ENTER })
         .add(card, { opacity: [0, 1], translateY: [14, 0], scale: [0.985, 1] })
-        .add(card.querySelectorAll("h4, li"), { opacity: [0, 1], translateX: [-6, 0], delay: stagger(35) }, "-=140")
+        .add(
+          card.querySelectorAll("h4, li"),
+          { opacity: [0, 1], translateX: [-6, 0], delay: stagger(35) },
+          "-=140",
+        )
         .add(card.querySelectorAll(".row > *"), { opacity: [0, 1], delay: stagger(60) }, "-=120")
     },
 
@@ -52,7 +71,12 @@
     memories(details) {
       details.addEventListener("toggle", () => {
         if (!details.open || reduced()) return
-        animate(details.querySelectorAll(".mems > *"), { opacity: [0, 1], translateY: [-6, 0], delay: stagger(50), ...ENTER })
+        animate(details.querySelectorAll(".mems > *"), {
+          opacity: [0, 1],
+          translateY: [-6, 0],
+          delay: stagger(50),
+          ...ENTER,
+        })
       })
     },
 
@@ -64,8 +88,12 @@
       for (let i = 0; i < 3; i++) wrap.append(document.createElement("i"))
       if (!reduced()) {
         animate(wrap.children, {
-          translateY: [0, -4, 0], opacity: [0.35, 1, 0.35],
-          duration: 900, ease: "inOutSine", loop: true, delay: stagger(140),
+          translateY: [0, -4, 0],
+          opacity: [0.35, 1, 0.35],
+          duration: 900,
+          ease: "inOutSine",
+          loop: true,
+          delay: stagger(140),
         })
       }
       return wrap
@@ -76,7 +104,14 @@
       const caret = document.createElement("span")
       caret.className = "caret"
       caret.setAttribute("aria-hidden", "true")
-      if (!reduced()) animate(caret, { opacity: [1, 0.15], duration: 520, ease: "inOutSine", loop: true, alternate: true })
+      if (!reduced())
+        animate(caret, {
+          opacity: [1, 0.15],
+          duration: 520,
+          ease: "inOutSine",
+          loop: true,
+          alternate: true,
+        })
       return caret
     },
 
@@ -84,19 +119,28 @@
     // re-rendered as markdown, with the caret at the end. Takes about a second, however long the text.
     type(target, text, render) {
       if (!target) return Promise.resolve()
-      if (reduced()) { target.replaceChildren(render(text)); return Promise.resolve() }
+      if (reduced()) {
+        target.replaceChildren(render(text))
+        return Promise.resolve()
+      }
       const caret = motion.caret()
       const words = text.split(/(\s+)/)
       const state = { n: 0 }
       return new Promise((resolve) => {
         animate(state, {
-          n: words.length, duration: Math.min(1600, Math.max(700, words.length * 18)), ease: "linear", modifier: Math.round,
+          n: words.length,
+          duration: Math.min(1600, Math.max(700, words.length * 18)),
+          ease: "linear",
+          modifier: Math.round,
           onUpdate: () => {
             const md = render(words.slice(0, state.n).join(""))
             ;(md.lastElementChild ?? md).append(caret)
             target.replaceChildren(md)
           },
-          onComplete: () => { target.replaceChildren(render(text)); resolve() },
+          onComplete: () => {
+            target.replaceChildren(render(text))
+            resolve()
+          },
         })
       })
     },
@@ -106,15 +150,40 @@
       if (reduced() || !pane) return
       createTimeline()
         .add(pane, { opacity: [0, 1], translateX: [28, 0], duration: 320, ease: "outExpo" })
-        .add(pane.querySelectorAll(".fhead"), { opacity: [0, 1], delay: stagger(80), duration: 200 }, "-=200")
-        .add([...pane.querySelectorAll("tbody tr")].slice(0, 40), { opacity: [0, 1], translateX: [8, 0], delay: stagger(12), duration: 220, ease: "outQuad" }, "-=180")
+        .add(
+          pane.querySelectorAll(".fhead"),
+          { opacity: [0, 1], delay: stagger(80), duration: 200 },
+          "-=200",
+        )
+        .add(
+          [...pane.querySelectorAll("tbody tr")].slice(0, 40),
+          {
+            opacity: [0, 1],
+            translateX: [8, 0],
+            delay: stagger(12),
+            duration: 220,
+            ease: "outQuad",
+          },
+          "-=180",
+        )
     },
 
     // Counts tick up to their value, as in "Changes +9 −3".
     count(el, to, prefix) {
-      if (reduced()) { el.textContent = `${prefix}${to}`; return }
+      if (reduced()) {
+        el.textContent = `${prefix}${to}`
+        return
+      }
       const state = { n: 0 }
-      animate(state, { n: to, duration: 600, ease: "outCubic", modifier: Math.round, onUpdate: () => { el.textContent = `${prefix}${state.n}` } })
+      animate(state, {
+        n: to,
+        duration: 600,
+        ease: "outCubic",
+        modifier: Math.round,
+        onUpdate: () => {
+          el.textContent = `${prefix}${state.n}`
+        },
+      })
     },
 
     // A springy pop when something important changes state (Build it → Create PR, the chip appearing).
@@ -126,8 +195,12 @@
     // Buttons dip slightly under the pointer and spring back.
     press(el) {
       if (!el) return
-      el.addEventListener("pointerdown", () => { if (!reduced()) animate(el, { scale: 0.94, duration: 90, ease: "outQuad" }) })
-      const release = () => { if (!reduced()) animate(el, { scale: 1, ease: spring }) }
+      el.addEventListener("pointerdown", () => {
+        if (!reduced()) animate(el, { scale: 0.94, duration: 90, ease: "outQuad" })
+      })
+      const release = () => {
+        if (!reduced()) animate(el, { scale: 1, ease: spring })
+      }
       el.addEventListener("pointerup", release)
       el.addEventListener("pointerleave", release)
     },
@@ -143,7 +216,11 @@
       if (reduced() || !root) return
       createTimeline({ defaults: ENTER })
         .add(root.querySelector(".hero"), { scale: [0.8, 1], opacity: [0, 1], ease: spring })
-        .add(root.querySelectorAll("h2, p"), { opacity: [0, 1], translateY: [8, 0], delay: stagger(70) }, "-=500")
+        .add(
+          root.querySelectorAll("h2, p"),
+          { opacity: [0, 1], translateY: [8, 0], delay: stagger(70) },
+          "-=500",
+        )
     },
   }
   window.motion = motion

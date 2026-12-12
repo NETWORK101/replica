@@ -13,7 +13,10 @@ const LOCAL = process.env.REPLICA_LOCAL === "1"
 // In local mode only the connector that started this runtime may use it: it passes a per-run secret.
 import { timingSafeEqual } from "node:crypto"
 const LOCAL_KEY = Buffer.from(process.env.REPLICA_LOCAL_KEY ?? "")
-if (LOCAL && LOCAL_KEY.length < 32) { console.error("REPLICA_LOCAL_KEY missing"); process.exit(1) }
+if (LOCAL && LOCAL_KEY.length < 32) {
+  console.error("REPLICA_LOCAL_KEY missing")
+  process.exit(1)
+}
 const localAllowed = (req) => {
   const got = Buffer.from(String(req.headers["x-replica-local-key"] ?? ""))
   return got.length === LOCAL_KEY.length && timingSafeEqual(got, LOCAL_KEY) && !req.headers.origin
@@ -36,10 +39,46 @@ of the one you recommend for this brief. Otherwise return "suggestions": [].`
 
 // Build it: Copilot writes the built prototype's first screen as data, never as markup. The preview renders it with
 // Primer layouts (public/preview). See ~/.claude/skills/primer-product-layouts for the patterns this follows.
-const ICONS = ["graph", "people", "credit-card", "file", "inbox", "package", "calendar", "shield", "gear", "home", "repo",
-  "issue-opened", "check-circle", "alert", "clock", "briefcase", "book", "organization", "person", "rocket", "workflow",
-  "database", "server", "code", "tag", "law", "heart", "device-mobile", "mail", "globe", "note", "checklist", "trophy",
-  "cpu", "table", "project", "star", "bell"]
+const ICONS = [
+  "graph",
+  "people",
+  "credit-card",
+  "file",
+  "inbox",
+  "package",
+  "calendar",
+  "shield",
+  "gear",
+  "home",
+  "repo",
+  "issue-opened",
+  "check-circle",
+  "alert",
+  "clock",
+  "briefcase",
+  "book",
+  "organization",
+  "person",
+  "rocket",
+  "workflow",
+  "database",
+  "server",
+  "code",
+  "tag",
+  "law",
+  "heart",
+  "device-mobile",
+  "mail",
+  "globe",
+  "note",
+  "checklist",
+  "trophy",
+  "cpu",
+  "table",
+  "project",
+  "star",
+  "bell",
+]
 const STATUS_VARIANTS = ["success", "attention", "danger", "done", "accent", "secondary"]
 const KINDS = ["text", "number", "money", "status", "person", "date"]
 const SCREEN = `${PRODUCT_CONTEXT}
@@ -66,54 +105,124 @@ const str = (v, max) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().s
 const num = (v) => (Number.isFinite(v) && v >= 0 && v < 1e7 ? Math.round(v) : null)
 const icon = (v, fallback) => (ICONS.includes(v) ? v : fallback)
 function cleanScreen(j) {
-  const columns = (Array.isArray(j?.table?.columns) ? j.table.columns : []).slice(0, 6)
-    .map((c) => ({ label: str(c?.label, 24), kind: KINDS.includes(c?.kind) ? c.kind : "text" })).filter((c) => c.label)
-  const rows = (Array.isArray(j?.table?.rows) ? j.table.rows : []).slice(0, 8)
-    .filter((r) => Array.isArray(r)).map((r) => columns.map((_, i) => str(String(r[i] ?? ""), 48)))
+  const columns = (Array.isArray(j?.table?.columns) ? j.table.columns : [])
+    .slice(0, 6)
+    .map((c) => ({ label: str(c?.label, 24), kind: KINDS.includes(c?.kind) ? c.kind : "text" }))
+    .filter((c) => c.label)
+  const rows = (Array.isArray(j?.table?.rows) ? j.table.rows : [])
+    .slice(0, 8)
+    .filter((r) => Array.isArray(r))
+    .map((r) => columns.map((_, i) => str(String(r[i] ?? ""), 48)))
   const statuses = {}
-  for (const [k, v] of Object.entries(j?.table?.statuses && typeof j.table.statuses === "object" ? j.table.statuses : {}).slice(0, 8)) {
+  for (const [k, v] of Object.entries(
+    j?.table?.statuses && typeof j.table.statuses === "object" ? j.table.statuses : {},
+  ).slice(0, 8)) {
     const key = str(k, 24)
     if (key && STATUS_VARIANTS.includes(v)) statuses[key] = v
   }
-  const nav = (Array.isArray(j?.nav) ? j.nav : []).slice(0, 7)
-    .map((n) => ({ label: str(n?.label, 24), icon: icon(n?.icon, "note"), count: num(n?.count) })).filter((n) => n.label)
+  const nav = (Array.isArray(j?.nav) ? j.nav : [])
+    .slice(0, 7)
+    .map((n) => ({ label: str(n?.label, 24), icon: icon(n?.icon, "note"), count: num(n?.count) }))
+    .filter((n) => n.label)
   const screen = {
-    app: str(j?.app, 32), icon: icon(j?.icon, "project"), nav,
-    page: { title: str(j?.page?.title, 40), description: str(j?.page?.description, 140), action: str(j?.page?.action, 28), secondary: str(j?.page?.secondary, 24) || null },
-    banner: j?.banner && ["info", "warning", "success"].includes(j.banner.kind) && str(j.banner.text, 140) ? { kind: j.banner.kind, text: str(j.banner.text, 140) } : null,
-    metrics: (Array.isArray(j?.metrics) ? j.metrics : []).slice(0, 4).map((m) => ({ label: str(m?.label, 28), value: str(m?.value, 16), change: str(m?.change, 14) || null, trend: ["up", "down", "flat"].includes(m?.trend) ? m.trend : null })).filter((m) => m.label && m.value),
-    filters: (Array.isArray(j?.filters) ? j.filters : []).slice(0, 4).map((f) => ({ label: str(f?.label, 20), count: num(f?.count) })).filter((f) => f.label),
+    app: str(j?.app, 32),
+    icon: icon(j?.icon, "project"),
+    nav,
+    page: {
+      title: str(j?.page?.title, 40),
+      description: str(j?.page?.description, 140),
+      action: str(j?.page?.action, 28),
+      secondary: str(j?.page?.secondary, 24) || null,
+    },
+    banner:
+      j?.banner && ["info", "warning", "success"].includes(j.banner.kind) && str(j.banner.text, 140)
+        ? { kind: j.banner.kind, text: str(j.banner.text, 140) }
+        : null,
+    metrics: (Array.isArray(j?.metrics) ? j.metrics : [])
+      .slice(0, 4)
+      .map((m) => ({
+        label: str(m?.label, 28),
+        value: str(m?.value, 16),
+        change: str(m?.change, 14) || null,
+        trend: ["up", "down", "flat"].includes(m?.trend) ? m.trend : null,
+      }))
+      .filter((m) => m.label && m.value),
+    filters: (Array.isArray(j?.filters) ? j.filters : [])
+      .slice(0, 4)
+      .map((f) => ({ label: str(f?.label, 20), count: num(f?.count) }))
+      .filter((f) => f.label),
     table: { columns, rows, statuses },
-    inspector: j?.inspector ? { title: str(j.inspector.title, 40), action: str(j.inspector.action, 28), items: (Array.isArray(j.inspector.items) ? j.inspector.items : []).slice(0, 6).map((i) => ({ label: str(i?.label, 24), value: str(i?.value, 60) })).filter((i) => i.label && i.value) } : null,
+    inspector: j?.inspector
+      ? {
+          title: str(j.inspector.title, 40),
+          action: str(j.inspector.action, 28),
+          items: (Array.isArray(j.inspector.items) ? j.inspector.items : [])
+            .slice(0, 6)
+            .map((i) => ({ label: str(i?.label, 24), value: str(i?.value, 60) }))
+            .filter((i) => i.label && i.value),
+        }
+      : null,
   }
-  if (!screen.app || !screen.page.title || nav.length < 2 || columns.length < 2 || rows.length < 2) throw Object.assign(new Error("unreadable"), { status: 502 })
+  if (!screen.app || !screen.page.title || nav.length < 2 || columns.length < 2 || rows.length < 2)
+    throw Object.assign(new Error("unreadable"), { status: 502 })
   return screen
 }
 async function writeScreen(req) {
   const { brief, plan } = await readJson(req)
-  if (typeof brief !== "string" || brief.trim().length < 3 || brief.length > 8000) throw Object.assign(new Error("bad-brief"), { status: 400 })
-  const willBuild = Array.isArray(plan?.willBuild) ? plan.willBuild.filter((x) => typeof x === "string").slice(0, 5).join("; ").slice(0, 800) : ""
-  const session = await (await client()).createSession({
-    model: "auto", availableTools: [], systemMessage: { mode: "replace", content: SCREEN },
-    onPermissionRequest: () => ({ kind: "denied-no-approval-rule-and-could-not-request-from-user" }),
+  if (typeof brief !== "string" || brief.trim().length < 3 || brief.length > 8000)
+    throw Object.assign(new Error("bad-brief"), { status: 400 })
+  const willBuild = Array.isArray(plan?.willBuild)
+    ? plan.willBuild
+        .filter((x) => typeof x === "string")
+        .slice(0, 5)
+        .join("; ")
+        .slice(0, 800)
+    : ""
+  const session = await (
+    await client()
+  ).createSession({
+    model: "auto",
+    availableTools: [],
+    systemMessage: { mode: "replace", content: SCREEN },
+    onPermissionRequest: () => ({
+      kind: "denied-no-approval-rule-and-could-not-request-from-user",
+    }),
   })
   try {
-    const reply = await session.sendAndWait({ prompt: `Brief:\n<<<\n${brief}\n>>>\nAgreed scope: ${willBuild || "(none)"}` }, 90_000)
+    const reply = await session.sendAndWait(
+      { prompt: `Brief:\n<<<\n${brief}\n>>>\nAgreed scope: ${willBuild || "(none)"}` },
+      90_000,
+    )
     const text = String(reply?.data?.content ?? "")
     return cleanScreen(JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)))
   } catch (error) {
     if (error?.status) throw error
     throw Object.assign(new Error("unreadable"), { status: 502 })
-  } finally { await session.disconnect().catch(() => {}) }
+  } finally {
+    await session.disconnect().catch(() => {})
+  }
 }
 
 let clientPromise
 function client() {
   clientPromise ??= (async () => {
     if (!token && !LOCAL) throw Object.assign(new Error("no-token"), { status: 401 })
-    const c = new CopilotClient(LOCAL
-      ? { mode: "empty", logLevel: "error", useLoggedInUser: true, baseDirectory: mkdtempSync(path.join(tmpdir(), "replica-local-")) }
-      : { mode: "empty", logLevel: "error", gitHubToken: token, useLoggedInUser: false, baseDirectory: mkdtempSync(path.join(tmpdir(), "copilot-")) })
+    const c = new CopilotClient(
+      LOCAL
+        ? {
+            mode: "empty",
+            logLevel: "error",
+            useLoggedInUser: true,
+            baseDirectory: mkdtempSync(path.join(tmpdir(), "replica-local-")),
+          }
+        : {
+            mode: "empty",
+            logLevel: "error",
+            gitHubToken: token,
+            useLoggedInUser: false,
+            baseDirectory: mkdtempSync(path.join(tmpdir(), "copilot-")),
+          },
+    )
     await c.start()
     const auth = await c.getAuthStatus()
     if (!auth?.isAuthenticated) {
@@ -121,28 +230,47 @@ function client() {
       throw Object.assign(new Error("no-copilot"), { status: 403 })
     }
     return c
-  })().catch((error) => { clientPromise = undefined; throw error })
+  })().catch((error) => {
+    clientPromise = undefined
+    throw error
+  })
   return clientPromise
 }
 
 // Connect's "Check Copilot" step: signed in, and the seat can see models. listModels makes no model call, so it costs nothing.
 async function checkCopilot() {
   let c
-  try { c = await client() } catch (error) { return { ok: false, reason: error?.message === "no-copilot" ? "no-copilot" : "unavailable" } }
+  try {
+    c = await client()
+  } catch (error) {
+    return { ok: false, reason: error?.message === "no-copilot" ? "no-copilot" : "unavailable" }
+  }
   try {
     const models = await c.listModels()
     return models.length ? { ok: true, models: models.length } : { ok: false, reason: "no-copilot" }
-  } catch { return { ok: false, reason: "no-copilot" } }
+  } catch {
+    return { ok: false, reason: "no-copilot" }
+  }
 }
 
 const conversations = new Map() // id -> session, newest last
 async function conversation(id) {
   const existing = conversations.get(id)
-  if (existing) { conversations.delete(id); conversations.set(id, existing); return { session: existing, fresh: false } }
-  const session = await (await client()).createSession({
-    model: "auto", streaming: true, availableTools: [],
+  if (existing) {
+    conversations.delete(id)
+    conversations.set(id, existing)
+    return { session: existing, fresh: false }
+  }
+  const session = await (
+    await client()
+  ).createSession({
+    model: "auto",
+    streaming: true,
+    availableTools: [],
     systemMessage: { mode: "replace", content: ADVISOR },
-    onPermissionRequest: () => ({ kind: "denied-no-approval-rule-and-could-not-request-from-user" }),
+    onPermissionRequest: () => ({
+      kind: "denied-no-approval-rule-and-could-not-request-from-user",
+    }),
   })
   conversations.set(id, session)
   while (conversations.size > 5) {
@@ -155,38 +283,71 @@ async function conversation(id) {
 
 // When a container restarts, the conversation is rebuilt from the history the Durable Object keeps.
 function primed(history, message) {
-  const lines = (Array.isArray(history) ? history : []).slice(-20)
+  const lines = (Array.isArray(history) ? history : [])
+    .slice(-20)
     .filter((h) => (h?.role === "user" || h?.role === "copilot") && typeof h.text === "string")
     .map((h) => `${h.role === "user" ? "Person" : "Copilot"}: ${h.text.slice(0, 2000)}`)
-  return lines.length ? `Earlier in this conversation:\n${lines.join("\n\n")}\n\nNow the person says:\n${message}` : message
+  return lines.length
+    ? `Earlier in this conversation:\n${lines.join("\n\n")}\n\nNow the person says:\n${message}`
+    : message
 }
 
 function readJson(req, limit = 32_000) {
   return new Promise((ok, no) => {
     let s = ""
-    req.on("data", (d) => { s += d; if (s.length > limit) { no(Object.assign(new Error("too-large"), { status: 413 })); req.destroy() } })
-    req.on("end", () => { try { ok(JSON.parse(s || "{}")) } catch { no(Object.assign(new Error("bad-json"), { status: 400 })) } })
+    req.on("data", (d) => {
+      s += d
+      if (s.length > limit) {
+        no(Object.assign(new Error("too-large"), { status: 413 }))
+        req.destroy()
+      }
+    })
+    req.on("end", () => {
+      try {
+        ok(JSON.parse(s || "{}"))
+      } catch {
+        no(Object.assign(new Error("bad-json"), { status: 400 }))
+      }
+    })
     req.on("error", no)
   })
 }
 
 async function streamChat(req, res) {
   const { conversationId, message, history } = await readJson(req)
-  if (typeof conversationId !== "string" || !/^[\w-]{8,64}$/.test(conversationId)) throw Object.assign(new Error("bad-conversation"), { status: 400 })
-  if (typeof message !== "string" || !message.trim() || message.length > 4000) throw Object.assign(new Error("bad-message"), { status: 400 })
+  if (typeof conversationId !== "string" || !/^[\w-]{8,64}$/.test(conversationId))
+    throw Object.assign(new Error("bad-conversation"), { status: 400 })
+  if (typeof message !== "string" || !message.trim() || message.length > 4000)
+    throw Object.assign(new Error("bad-message"), { status: 400 })
   const { session, fresh } = await conversation(conversationId)
   const prompt = fresh ? primed(history, message) : message
   res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" })
   const write = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
   await new Promise((resolve) => {
-    const timer = setTimeout(() => { write("error", { code: "timeout" }); finish() }, 120_000)
+    const timer = setTimeout(() => {
+      write("error", { code: "timeout" })
+      finish()
+    }, 120_000)
     const offs = [
       session.on("assistant.message_delta", (e) => write("delta", { text: e.data.deltaContent })),
-      session.on("session.error", () => { write("error", { code: "copilot" }); finish() }),
-      session.on("session.idle", () => { write("done", {}); finish() }),
+      session.on("session.error", () => {
+        write("error", { code: "copilot" })
+        finish()
+      }),
+      session.on("session.idle", () => {
+        write("done", {})
+        finish()
+      }),
     ]
-    function finish() { clearTimeout(timer); offs.forEach((off) => off?.()); resolve() }
-    session.send({ prompt }).catch(() => { write("error", { code: "copilot" }); finish() })
+    function finish() {
+      clearTimeout(timer)
+      offs.forEach((off) => off?.())
+      resolve()
+    }
+    session.send({ prompt }).catch(() => {
+      write("error", { code: "copilot" })
+      finish()
+    })
   })
   res.end()
 }
@@ -195,14 +356,25 @@ function cleanSuggestions(value) {
   if (!Array.isArray(value)) return []
   return value.slice(0, 3).flatMap((item) => {
     const ask = typeof item?.ask === "string" ? item.ask.trim().slice(0, 120) : ""
-    const options = Array.isArray(item?.options) ? item.options.filter((o) => typeof o === "string" && o.trim()).slice(0, 3).map((o) => o.trim().slice(0, 60)) : []
+    const options = Array.isArray(item?.options)
+      ? item.options
+          .filter((o) => typeof o === "string" && o.trim())
+          .slice(0, 3)
+          .map((o) => o.trim().slice(0, 60))
+      : []
     if (!ask || options.length < 2) return []
-    const pick = Number.isInteger(item.pick) && item.pick >= 0 && item.pick < options.length ? item.pick : 0
+    const pick =
+      Number.isInteger(item.pick) && item.pick >= 0 && item.pick < options.length ? item.pick : 0
     return [{ ask, options, pick }]
   })
 }
 function cleanList(value) {
-  return Array.isArray(value) ? value.filter((v) => typeof v === "string" && v.trim()).map((v) => v.trim().slice(0, 160)).slice(0, 5) : []
+  return Array.isArray(value)
+    ? value
+        .filter((v) => typeof v === "string" && v.trim())
+        .map((v) => v.trim().slice(0, 160))
+        .slice(0, 5)
+    : []
 }
 
 // PRDs: Copilot drafts the sections a person hasn't written yet (or rewrites one), from their notes and uploaded text.
@@ -214,30 +386,57 @@ under 1200 characters, grounded in the notes and the sections already written. N
 research; where evidence is missing, write it as an open question. Plain words, no marketing language.`
 async function draftPrd(req) {
   const { title, source, sections, only, template, team } = await readJson(req, 64_000)
-  const defs = Array.isArray(template) ? template.filter((t) => t && typeof t.key === "string" && typeof t.title === "string").slice(0, 12) : []
+  const defs = Array.isArray(template)
+    ? template
+        .filter((t) => t && typeof t.key === "string" && typeof t.title === "string")
+        .slice(0, 12)
+    : []
   if (!defs.length) throw Object.assign(new Error("bad-template"), { status: 400 })
   const written = sections && typeof sections === "object" ? sections : {}
-  const wanted = (only ? defs.filter((d) => d.key === only) : defs.filter((d) => !String(written[d.key] ?? "").trim())).map((d) => d.key)
+  const wanted = (
+    only
+      ? defs.filter((d) => d.key === only)
+      : defs.filter((d) => !String(written[d.key] ?? "").trim())
+  ).map((d) => d.key)
   if (!wanted.length) return { sections: {} }
-  const have = defs.filter((d) => String(written[d.key] ?? "").trim()).map((d) => `## ${d.title}\n${String(written[d.key]).slice(0, 2000)}`).join("\n\n")
-  const asks = defs.filter((d) => wanted.includes(d.key)).map((d) => `- ${d.key}: ${d.title}. ${String(d.hint ?? "")}${only ? " (rewrite this section, improving what is there)" : ""}`).join("\n")
+  const have = defs
+    .filter((d) => String(written[d.key] ?? "").trim())
+    .map((d) => `## ${d.title}\n${String(written[d.key]).slice(0, 2000)}`)
+    .join("\n\n")
+  const asks = defs
+    .filter((d) => wanted.includes(d.key))
+    .map(
+      (d) =>
+        `- ${d.key}: ${d.title}. ${String(d.hint ?? "")}${only ? " (rewrite this section, improving what is there)" : ""}`,
+    )
+    .join("\n")
   const prompt = `PRD title: ${String(title ?? "").slice(0, 120)}\n\nNotes and uploaded text:\n<<<\n${String(source ?? "").slice(0, 8000) || "(none)"}\n>>>\n\nSections already written:\n<<<\n${have || "(none)"}\n>>>\n\nTeam guidance:\n${String(team ?? "").slice(0, 2400)}\n\nWrite these sections:\n${asks}`
-  const session = await (await client()).createSession({
-    model: "auto", availableTools: [], systemMessage: { mode: "replace", content: PRD_SYSTEM },
-    onPermissionRequest: () => ({ kind: "denied-no-approval-rule-and-could-not-request-from-user" }),
+  const session = await (
+    await client()
+  ).createSession({
+    model: "auto",
+    availableTools: [],
+    systemMessage: { mode: "replace", content: PRD_SYSTEM },
+    onPermissionRequest: () => ({
+      kind: "denied-no-approval-rule-and-could-not-request-from-user",
+    }),
   })
   try {
     const reply = await session.sendAndWait({ prompt: prompt.slice(0, 24000) }, 120_000)
     const text = String(reply?.data?.content ?? "")
     const json = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1))
     const out = {}
-    for (const key of wanted) if (typeof json?.sections?.[key] === "string" && json.sections[key].trim()) out[key] = json.sections[key].trim().slice(0, 2000)
+    for (const key of wanted)
+      if (typeof json?.sections?.[key] === "string" && json.sections[key].trim())
+        out[key] = json.sections[key].trim().slice(0, 2000)
     if (!Object.keys(out).length) throw Object.assign(new Error("unreadable"), { status: 502 })
     return { sections: out }
   } catch (error) {
     if (error?.status) throw error
     throw Object.assign(new Error("unreadable"), { status: 502 })
-  } finally { await session.disconnect().catch(() => {}) }
+  } finally {
+    await session.disconnect().catch(() => {})
+  }
 }
 
 // Learnings: Copilot reads what a person has asked for across their prototypes and proposes reusable guidance.
@@ -252,30 +451,59 @@ categorized = how many requests matched any theme. At most 5 suggestions; title 
 sources = the ids of the requests that show it (from the list). Skip anything that duplicates an existing learning.`
 async function findLearnings(req) {
   const { evidence, existing } = await readJson(req, 64_000)
-  const items = Array.isArray(evidence) ? evidence.filter((e) => e && typeof e.id === "string" && typeof e.text === "string").slice(0, 60) : []
+  const items = Array.isArray(evidence)
+    ? evidence
+        .filter((e) => e && typeof e.id === "string" && typeof e.text === "string")
+        .slice(0, 60)
+    : []
   if (!items.length) return { analyzed: 0, categorized: 0, suggestions: [] }
-  const known = Array.isArray(existing) ? existing.filter((t) => typeof t === "string").slice(0, 60) : []
+  const known = Array.isArray(existing)
+    ? existing.filter((t) => typeof t === "string").slice(0, 60)
+    : []
   const prompt = `Requests (id: text):\n${items.map((e) => `${e.id}: ${e.text.slice(0, 400).replace(/\s+/g, " ")}`).join("\n")}\n\nExisting learnings (don't repeat):\n${known.map((t) => `- ${t.slice(0, 120)}`).join("\n") || "(none)"}`
-  const session = await (await client()).createSession({
-    model: "auto", availableTools: [], systemMessage: { mode: "replace", content: LEARN_SYSTEM },
-    onPermissionRequest: () => ({ kind: "denied-no-approval-rule-and-could-not-request-from-user" }),
+  const session = await (
+    await client()
+  ).createSession({
+    model: "auto",
+    availableTools: [],
+    systemMessage: { mode: "replace", content: LEARN_SYSTEM },
+    onPermissionRequest: () => ({
+      kind: "denied-no-approval-rule-and-could-not-request-from-user",
+    }),
   })
   try {
     const reply = await session.sendAndWait({ prompt: prompt.slice(0, 30000) }, 120_000)
     const text = String(reply?.data?.content ?? "")
     const json = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1))
     const ids = new Set(items.map((e) => e.id))
-    const suggestions = (Array.isArray(json?.suggestions) ? json.suggestions : []).map((x) => ({
-      title: String(x?.title ?? "").trim().slice(0, 80), guidance: String(x?.guidance ?? "").trim().slice(0, 280),
-      theme: ["Product", "Engineering", "Design", "Content"].includes(x?.theme) ? x.theme : "Product",
-      sources: (Array.isArray(x?.sources) ? x.sources : []).filter((id) => ids.has(id)).slice(0, 12),
-    })).filter((x) => x.title && x.guidance && x.sources.length).slice(0, 5)
-    const categorized = Math.max(0, Math.min(items.length, Number.isFinite(json?.categorized) ? Math.round(json.categorized) : 0))
+    const suggestions = (Array.isArray(json?.suggestions) ? json.suggestions : [])
+      .map((x) => ({
+        title: String(x?.title ?? "")
+          .trim()
+          .slice(0, 80),
+        guidance: String(x?.guidance ?? "")
+          .trim()
+          .slice(0, 280),
+        theme: ["Product", "Engineering", "Design", "Content"].includes(x?.theme)
+          ? x.theme
+          : "Product",
+        sources: (Array.isArray(x?.sources) ? x.sources : [])
+          .filter((id) => ids.has(id))
+          .slice(0, 12),
+      }))
+      .filter((x) => x.title && x.guidance && x.sources.length)
+      .slice(0, 5)
+    const categorized = Math.max(
+      0,
+      Math.min(items.length, Number.isFinite(json?.categorized) ? Math.round(json.categorized) : 0),
+    )
     return { analyzed: items.length, categorized, suggestions }
   } catch (error) {
     if (error?.status) throw error
     throw Object.assign(new Error("unreadable"), { status: 502 })
-  } finally { await session.disconnect().catch(() => {}) }
+  } finally {
+    await session.disconnect().catch(() => {})
+  }
 }
 
 // Memories: Copilot reads one spec or one conversation and proposes lasting facts or decisions about the product
@@ -291,62 +519,120 @@ repeats an existing memory.`
 async function suggestMemories(req) {
   const { kind, title, text, existing } = await readJson(req, 40_000)
   if (typeof text !== "string" || text.trim().length < 20) return { suggestions: [] }
-  const known = Array.isArray(existing) ? existing.filter((t) => typeof t === "string").slice(0, 60) : []
+  const known = Array.isArray(existing)
+    ? existing.filter((t) => typeof t === "string").slice(0, 60)
+    : []
   const what = kind === "spec" ? "Spec" : "Conversation"
   const prompt = `${what}: ${String(title ?? "").slice(0, 120)}\n<<<\n${text.slice(0, 24000)}\n>>>\n\nExisting memories (don't repeat):\n${known.map((t) => `- ${t.slice(0, 160)}`).join("\n") || "(none)"}`
-  const session = await (await client()).createSession({
-    model: "auto", availableTools: [], systemMessage: { mode: "replace", content: REMEMBER_SYSTEM },
-    onPermissionRequest: () => ({ kind: "denied-no-approval-rule-and-could-not-request-from-user" }),
+  const session = await (
+    await client()
+  ).createSession({
+    model: "auto",
+    availableTools: [],
+    systemMessage: { mode: "replace", content: REMEMBER_SYSTEM },
+    onPermissionRequest: () => ({
+      kind: "denied-no-approval-rule-and-could-not-request-from-user",
+    }),
   })
   try {
     const reply = await session.sendAndWait({ prompt: prompt.slice(0, 30000) }, 120_000)
     const out = String(reply?.data?.content ?? "")
     const json = JSON.parse(out.slice(out.indexOf("{"), out.lastIndexOf("}") + 1))
-    const suggestions = (Array.isArray(json?.suggestions) ? json.suggestions : []).map((x) => ({
-      text: String(x?.text ?? "").replace(/\s+/g, " ").trim().slice(0, 200),
-      topics: (Array.isArray(x?.topics) ? x.topics : []).filter((t) => typeof t === "string").map((t) => t.toLowerCase().trim().slice(0, 24)).filter(Boolean).slice(0, 3),
-    })).filter((x) => x.text).slice(0, 3)
+    const suggestions = (Array.isArray(json?.suggestions) ? json.suggestions : [])
+      .map((x) => ({
+        text: String(x?.text ?? "")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 200),
+        topics: (Array.isArray(x?.topics) ? x.topics : [])
+          .filter((t) => typeof t === "string")
+          .map((t) => t.toLowerCase().trim().slice(0, 24))
+          .filter(Boolean)
+          .slice(0, 3),
+      }))
+      .filter((x) => x.text)
+      .slice(0, 3)
     return { suggestions }
   } catch (error) {
     if (error?.status) throw error
     throw Object.assign(new Error("unreadable"), { status: 502 })
-  } finally { await session.disconnect().catch(() => {}) }
+  } finally {
+    await session.disconnect().catch(() => {})
+  }
 }
 
 async function checkBrief(req) {
   const { brief, lenses } = await readJson(req)
-  if (typeof brief !== "string" || brief.trim().length < 3 || brief.length > 9000) throw Object.assign(new Error("bad-brief"), { status: 400 })
-  const session = await (await client()).createSession({
-    model: "auto", availableTools: [], systemMessage: { mode: "replace", content: BRIEF },
-    onPermissionRequest: () => ({ kind: "denied-no-approval-rule-and-could-not-request-from-user" }),
+  if (typeof brief !== "string" || brief.trim().length < 3 || brief.length > 9000)
+    throw Object.assign(new Error("bad-brief"), { status: 400 })
+  const session = await (
+    await client()
+  ).createSession({
+    model: "auto",
+    availableTools: [],
+    systemMessage: { mode: "replace", content: BRIEF },
+    onPermissionRequest: () => ({
+      kind: "denied-no-approval-rule-and-could-not-request-from-user",
+    }),
   })
   try {
-    const reply = await session.sendAndWait({ prompt: `Lenses to emphasise: ${Array.isArray(lenses) ? lenses.filter((l) => typeof l === "string").slice(0, 4).join(", ") : "Product"}\n\nBrief:\n<<<\n${brief}\n>>>` }, 90_000)
+    const reply = await session.sendAndWait(
+      {
+        prompt: `Lenses to emphasise: ${
+          Array.isArray(lenses)
+            ? lenses
+                .filter((l) => typeof l === "string")
+                .slice(0, 4)
+                .join(", ")
+            : "Product"
+        }\n\nBrief:\n<<<\n${brief}\n>>>`,
+      },
+      90_000,
+    )
     const text = String(reply?.data?.content ?? "")
     const json = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1))
-    return { willBuild: cleanList(json.willBuild), wontTouch: cleanList(json.wontTouch),
-      productPoints: cleanList(json.productPoints), scopeClear: json.scopeClear === true, suggestions: cleanSuggestions(json.suggestions) }
+    return {
+      willBuild: cleanList(json.willBuild),
+      wontTouch: cleanList(json.wontTouch),
+      productPoints: cleanList(json.productPoints),
+      scopeClear: json.scopeClear === true,
+      suggestions: cleanSuggestions(json.suggestions),
+    }
   } catch (error) {
     if (error?.status) throw error
     throw Object.assign(new Error("unreadable"), { status: 502 })
-  } finally { await session.disconnect().catch(() => {}) }
+  } finally {
+    await session.disconnect().catch(() => {})
+  }
 }
 
 createServer(async (req, res) => {
-  const send = (status, value) => { if (!res.headersSent) res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(value)) }
+  const send = (status, value) => {
+    if (!res.headersSent) res.writeHead(status, { "content-type": "application/json" })
+    res.end(JSON.stringify(value))
+  }
   if (LOCAL && !localAllowed(req)) return send(403, { error: "forbidden" })
   try {
-    if (req.method === "GET" && req.url === "/health") { await client(); return send(200, { ok: true }) }
+    if (req.method === "GET" && req.url === "/health") {
+      await client()
+      return send(200, { ok: true })
+    }
     if (req.method === "GET" && req.url === "/check") return send(200, await checkCopilot())
     if (req.method === "POST" && req.url === "/chat") return await streamChat(req, res)
     if (req.method === "POST" && req.url === "/brief") return send(200, await checkBrief(req))
     if (req.method === "POST" && req.url === "/screen") return send(200, await writeScreen(req))
     if (req.method === "POST" && req.url === "/prd") return send(200, await draftPrd(req))
     if (req.method === "POST" && req.url === "/learn") return send(200, await findLearnings(req))
-    if (req.method === "POST" && req.url === "/remember") return send(200, await suggestMemories(req))
+    if (req.method === "POST" && req.url === "/remember")
+      return send(200, await suggestMemories(req))
     send(404, { error: "not-found" })
   } catch (error) {
-    console.error("request failed:", error?.message === "no-token" ? "no-token" : error?.name ?? "error")
+    console.error(
+      "request failed:",
+      error?.message === "no-token" ? "no-token" : (error?.name ?? "error"),
+    )
     send(error?.status ?? 500, { error: error?.status ? error.message : "failed" })
   }
-}).listen(Number(process.env.PORT) || 8080, LOCAL ? "127.0.0.1" : undefined, () => console.log(`copilot ${LOCAL ? "local agent" : "seat"} on :${Number(process.env.PORT) || 8080}`))
+}).listen(Number(process.env.PORT) || 8080, LOCAL ? "127.0.0.1" : undefined, () =>
+  console.log(`copilot ${LOCAL ? "local agent" : "seat"} on :${Number(process.env.PORT) || 8080}`),
+)

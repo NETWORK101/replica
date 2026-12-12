@@ -7,6 +7,9 @@ starters/coreai/
 # Generated files
 .github/extensions/replica-prototype/assets/
 packages/learning/src/contracts-validators.cjs
+copilot-poc/public/vendor/
+copilot-poc/public/primer/primitives.css
+copilot-poc/public/preview/octicons.js
 
 # Private and runtime data not covered by the root .gitignore
 infrastructure/.tools/
