@@ -101,7 +101,11 @@ async function suggestMemoriesFrom(kind, id, title) {
   })
   if (!ok) return null
   toast("Copilot is looking for memories…")
-  const out = await memApi("api/memories/suggest", { repo: currentRepo, kind, id })
+  const out = await memApi("api/memories/suggest", {
+    repo: currentRepo,
+    kind,
+    id,
+  })
   if (out.error) {
     toast(MEM_ERRORS[out.error] ?? "Copilot couldn't suggest memories just now. Try again.")
     return null
@@ -337,7 +341,12 @@ function memoryList({
       input.focus()
     }
     const b = (label, fn) =>
-      el("button", { type: "button", className: "link", textContent: label, onclick: fn })
+      el("button", {
+        type: "button",
+        className: "link",
+        textContent: label,
+        onclick: fn,
+      })
     item.append(
       el(
         "div",
@@ -375,7 +384,11 @@ function memoryList({
     )
     return item
   }
-  const toggle = el("div", { className: "mview", role: "group", ariaLabel: "Memory view" })
+  const toggle = el("div", {
+    className: "mview",
+    role: "group",
+    ariaLabel: "Memory view",
+  })
   const draw = () => {
     toggle.replaceChildren(
       ...["list", "graph"].map((v) => {
@@ -397,7 +410,11 @@ function memoryList({
     // Private now; Team is a visible, disabled beta so people know it's coming.
     const scope = el(
       "div",
-      { className: "mview mscope", role: "group", ariaLabel: "Who can see these memories" },
+      {
+        className: "mview mscope",
+        role: "group",
+        ariaLabel: "Who can see these memories",
+      },
       el("button", {
         type: "button",
         textContent: "Private",
@@ -456,7 +473,10 @@ function memoryList({
       const section = (label, list) =>
         list.length
           ? [
-              el("h3", { className: "memsection", textContent: `${label} · ${list.length}` }),
+              el("h3", {
+                className: "memsection",
+                textContent: `${label} · ${list.length}`,
+              }),
               ...list.map((m) => memoryCard(m, draw)),
             ]
           : []
@@ -667,7 +687,10 @@ function openMemoryGraph(memoryCard, redrawInline) {
     ariaLabel: "Memory graph",
   })
   const draw = () => {
-    const { graph, detail } = graphWithDetail(memoryCard, draw, { width: 820, height: 560 })
+    const { graph, detail } = graphWithDetail(memoryCard, draw, {
+      width: 820,
+      height: 560,
+    })
     sheet.replaceChildren(
       el(
         "h2",
@@ -747,7 +770,11 @@ function suggestionPicker(plan, active) {
     const options = s.options.map((option, oi) => {
       const b = el(
         "button",
-        { type: "button", className: `sugg${oi === s.pick ? " rec" : ""}`, disabled: !active },
+        {
+          type: "button",
+          className: `sugg${oi === s.pick ? " rec" : ""}`,
+          disabled: !active,
+        },
         el("span", { textContent: option }),
         oi === s.pick ? el("span", { className: "recbadge", textContent: "Recommended" }) : null,
       )
@@ -817,7 +844,10 @@ function suggestionPicker(plan, active) {
       { className: "row" },
       all,
       plan.suggestions.length > 1 ? send_ : null,
-      el("span", { className: "faint", textContent: "or type your own answer" }),
+      el("span", {
+        className: "faint",
+        textContent: "or type your own answer",
+      }),
     ),
   )
   return box
@@ -838,7 +868,10 @@ function renderTurn(message, active = false) {
       { className: "turn me" },
       el("div", { className: "bubble", textContent: message.text }),
       message.via
-        ? el("small", { className: "via", textContent: `via ${message.via} (MCP)` })
+        ? el("small", {
+            className: "via",
+            textContent: `via ${message.via} (MCP)`,
+          })
         : null,
     )
   if (message.plan) {
@@ -958,9 +991,20 @@ const isBuilt = (s) =>
   Boolean(s?.id) && (Boolean(s.screen || s.builtAt) || builtSessions().includes(s.id))
 function previewState() {
   const built = isBuilt(current)
+  if (!built && current?.baseScreen)
+    return {
+      built: true,
+      title: current.title,
+      items: [],
+      branch: branchName(),
+      screen: current.baseScreen,
+    }
   if (!built) {
     const t = templateBy(current?.template)
-    return { built: false, template: { slug: t.slug, name: t.name, blurb: t.blurb } }
+    return {
+      built: false,
+      template: { slug: t.slug, name: t.name, blurb: t.blurb },
+    }
   }
   return {
     built: true,
@@ -1045,7 +1089,11 @@ function protoProject(s, projects) {
       className: "muted",
       textContent: `"${s.title || "Untitled"}". Pick an existing project or type a new name. Leave it empty to take it out of its project.`,
     }),
-    el("label", { className: "fblabel", htmlFor: "protoproj", textContent: "Project" }),
+    el("label", {
+      className: "fblabel",
+      htmlFor: "protoproj",
+      textContent: "Project",
+    }),
     input,
     el("datalist", { id: "protoprojlist" }, ...projects.map((p) => el("option", { value: p }))),
     el(
@@ -1194,7 +1242,10 @@ async function renderPrototypes() {
               "h2",
               { className: "specgrouphead" },
               el("span", { textContent: k || "No project" }),
-              el("span", { className: "faint", textContent: String(groups.get(k).length) }),
+              el("span", {
+                className: "faint",
+                textContent: String(groups.get(k).length),
+              }),
             ),
         el("div", { className: "cards" }, ...groups.get(k).map(card)),
       ),
@@ -1630,7 +1681,10 @@ function renderChanges(files, totals = true) {
           el(
             "span",
             { className: "path" },
-            el("span", { className: "dir", textContent: file.path.slice(0, slash) }),
+            el("span", {
+              className: "dir",
+              textContent: file.path.slice(0, slash),
+            }),
             el("strong", { textContent: file.path.slice(slash) }),
           ),
           el(
@@ -1654,7 +1708,10 @@ function renderChanges(files, totals = true) {
                     ? el(
                         "tr",
                         { className: "fold" },
-                        el("td", { colSpan: 4, textContent: `${hidden} unmodified lines` }),
+                        el("td", {
+                          colSpan: 4,
+                          textContent: `${hidden} unmodified lines`,
+                        }),
                       )
                     : null
                 }
@@ -1665,7 +1722,10 @@ function renderChanges(files, totals = true) {
                   { className: r.kind },
                   el("td", { className: "num", textContent: r.o ?? "" }),
                   el("td", { className: "num", textContent: r.n ?? "" }),
-                  el("td", { className: "sign", textContent: r.kind === "ctx" ? "" : r.sign }),
+                  el("td", {
+                    className: "sign",
+                    textContent: r.kind === "ctx" ? "" : r.sign,
+                  }),
                   cell,
                 )
               })
@@ -1694,7 +1754,13 @@ function setCanvas(which) {
   $("tabmemories").setAttribute("aria-selected", String(which === "memories"))
   if (which === "memories") renderMemoriesPanel()
   motion.enter(
-    $({ preview: "previewpanel", changes: "changes", memories: "memoriespanel" }[which]),
+    $(
+      {
+        preview: "previewpanel",
+        changes: "changes",
+        memories: "memoriespanel",
+      }[which],
+    ),
     { from: 6 },
   )
 }
@@ -1911,7 +1977,9 @@ function setupList(on) {
         el(
           "div",
           { className: "mem" },
-          el("div", { textContent: i.kind === "env" ? `${i.name}=${i.text}` : i.name }),
+          el("div", {
+            textContent: i.kind === "env" ? `${i.name}=${i.text}` : i.name,
+          }),
           i.kind === "env" ? null : el("small", { textContent: i.text }),
         ),
       ),
@@ -1969,7 +2037,10 @@ function openLensIntro() {
       ariaModal: "true",
       ariaLabelledBy: "lenstitle",
     },
-    el("h2", { id: "lenstitle", textContent: "Lenses: how Copilot reads your brief" }),
+    el("h2", {
+      id: "lenstitle",
+      textContent: "Lenses: how Copilot reads your brief",
+    }),
     el("p", {
       className: "muted",
       textContent:
@@ -1979,7 +2050,11 @@ function openLensIntro() {
       "ol",
       { className: "lensguide" },
       ...LENS_GUIDE.map((g) => {
-        const box = el("input", { type: "checkbox", value: g.lens, checked: chosen.has(g.lens) })
+        const box = el("input", {
+          type: "checkbox",
+          value: g.lens,
+          checked: chosen.has(g.lens),
+        })
         box.addEventListener("change", () => {
           const menu = document.querySelector(`#lenses input[value="${g.lens}"]`)
           menu.checked = box.checked
@@ -2292,7 +2367,10 @@ async function renderCustom(enter = false) {
         el(
           "div",
           { className: "kpresets" },
-          el("p", { className: "faint", textContent: "Start from a common default:" }),
+          el("p", {
+            className: "faint",
+            textContent: "Start from a common default:",
+          }),
           el(
             "div",
             { className: "kpresetrow" },
@@ -2610,7 +2688,12 @@ function agentCard(kind, onPick) {
   const a = AGENTS[kind]
   const card = el(
     "button",
-    { type: "button", className: "agent", role: "radio", onclick: () => onPick(kind) },
+    {
+      type: "button",
+      className: "agent",
+      role: "radio",
+      onclick: () => onPick(kind),
+    },
     el(
       "h3",
       {},
@@ -2635,7 +2718,11 @@ function svgUse(href) {
   return svg
 }
 function command(text) {
-  const copy = el("button", { type: "button", className: "link", textContent: "Copy" })
+  const copy = el("button", {
+    type: "button",
+    className: "link",
+    textContent: "Copy",
+  })
   copy.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(text)
@@ -2656,7 +2743,12 @@ const LINKS = {
   cli: "https://github.com/github/copilot-cli",
 }
 const ext = (href, text) =>
-  el("a", { href, target: "_blank", rel: "noopener noreferrer", textContent: `${text} ↗` })
+  el("a", {
+    href,
+    target: "_blank",
+    rel: "noopener noreferrer",
+    textContent: `${text} ↗`,
+  })
 async function runCloudChecks(into) {
   const me = window.__me
   const group = parts.group()
@@ -2682,7 +2774,12 @@ async function runCloudChecks(into) {
   })
   const result = await fetch("api/copilot-check")
     .then((r) =>
-      r.ok ? r.json() : { ok: false, reason: r.status === 401 ? "signed-out" : "unavailable" },
+      r.ok
+        ? r.json()
+        : {
+            ok: false,
+            reason: r.status === 401 ? "signed-out" : "unavailable",
+          },
     )
     .catch(() => ({ ok: false, reason: "unavailable" }))
   if (!result.ok) {
@@ -2690,7 +2787,11 @@ async function runCloudChecks(into) {
     return result
   }
   seat.done(Math.round(performance.now() - started))
-  const repo = row({ icon: "branch", title: "Choose repository", detail: currentRepo })
+  const repo = row({
+    icon: "branch",
+    title: "Choose repository",
+    detail: currentRepo,
+  })
   await new Promise((r) => setTimeout(r, 300))
   repo.done(300)
   return result
@@ -2699,7 +2800,9 @@ function noCopilotHelp(reason, onRetry) {
   const box = el("div", { className: "helpbox", role: "alert" })
   if (reason === "no-copilot")
     box.append(
-      el("strong", { textContent: `@${window.__me.login} doesn't have Copilot yet` }),
+      el("strong", {
+        textContent: `@${window.__me.login} doesn't have Copilot yet`,
+      }),
       el("p", {
         textContent:
           "Copilot Free costs nothing and takes about a minute. Turn it on in GitHub, then come back and check again. If your company gives you Copilot, ask an admin to assign you a seat.",
@@ -3158,7 +3261,10 @@ async function renderNotes() {
 function drawNotes() {
   if (!noteData) {
     $("notes").replaceChildren(
-      el("li", { className: "muted", textContent: "Couldn't load notifications." }),
+      el("li", {
+        className: "muted",
+        textContent: "Couldn't load notifications.",
+      }),
     )
     return
   }
@@ -3200,7 +3306,10 @@ function drawNotes() {
   $("notesread").hidden = noteBox === "archived" || !shown.some((n) => !n.read)
   $("notesarchive").hidden = noteBox === "archived" || !shown.some((n) => n.read)
   const when = (t) =>
-    new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+    new Date(t).toLocaleString(undefined, {
+      dateStyle: "medium",
+      timeStyle: "short",
+    })
   $("notes").replaceChildren(
     ...(shown.length
       ? shown.map((n) => {
@@ -3221,7 +3330,10 @@ function drawNotes() {
               "span",
               { className: "notemeta" },
               n.project
-                ? el("span", { className: "chip", textContent: n.project.title || "Untitled" })
+                ? el("span", {
+                    className: "chip",
+                    textContent: n.project.title || "Untitled",
+                  })
                 : null,
               el("span", { className: "faint", textContent: when(n.at) }),
             ),
@@ -3478,7 +3590,10 @@ function openForward(n) {
     lede: `"${n.title}". ${what}`,
     action: "Forward",
     self: "is you, so this is already in your inbox.",
-    send: (to, message) => ({ url: "api/notes/forward", body: { id: n.id, to, message } }),
+    send: (to, message) => ({
+      url: "api/notes/forward",
+      body: { id: n.id, to, message },
+    }),
     done: (to) => `Forwarded to @${to}`,
   })
 }
@@ -3503,10 +3618,21 @@ function forwardDialog({ heading, lede, action, self, send, done, after }) {
     "dialog",
     { className: "sheet fwdsheet", "aria-labelledby": "fwdtitle" },
     el("h2", { id: "fwdtitle", textContent: heading }),
-    el("p", { className: "muted", textContent: `${lede} They need to have signed in to Replica.` }),
-    el("label", { className: "fblabel", htmlFor: "fwdto", textContent: "GitHub username" }),
+    el("p", {
+      className: "muted",
+      textContent: `${lede} They need to have signed in to Replica.`,
+    }),
+    el("label", {
+      className: "fblabel",
+      htmlFor: "fwdto",
+      textContent: "GitHub username",
+    }),
     people,
-    el("label", { className: "fblabel", htmlFor: "fwdmsg", textContent: "Message" }),
+    el("label", {
+      className: "fblabel",
+      htmlFor: "fwdmsg",
+      textContent: "Message",
+    }),
     msg,
     err,
     el(
@@ -3651,7 +3777,10 @@ const MCP_CLIENTS = {
       JSON.stringify(
         {
           mcpServers: {
-            "replica-copilot": { url, headers: { Authorization: "Bearer ${REPLICA_TOKEN}" } },
+            "replica-copilot": {
+              url,
+              headers: { Authorization: "Bearer ${REPLICA_TOKEN}" },
+            },
           },
         },
         null,
@@ -3707,7 +3836,12 @@ async function renderAgentAccess() {
   $("mcperr").hidden = true
   $("mcpurl").value = data.url
   const when = (t) =>
-    t ? new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "never"
+    t
+      ? new Date(t).toLocaleString(undefined, {
+          dateStyle: "medium",
+          timeStyle: "short",
+        })
+      : "never"
   $("mcptokens").replaceChildren(
     ...(data.tokens.length
       ? data.tokens.map((t) =>
@@ -3921,7 +4055,10 @@ function openShare() {
     el(
       "section",
       { className: "sharepart" },
-      el("p", { className: "muted", textContent: `Checking ${repo} on GitHub…` }),
+      el("p", {
+        className: "muted",
+        textContent: `Checking ${repo} on GitHub…`,
+      }),
     ),
   )
   fetch(`api/repo-info?repo=${encodeURIComponent(repo)}`)
@@ -4211,11 +4348,19 @@ async function attachFiles(files, folder) {
       .map((f) => f.webkitRelativePath || f.name)
       .filter((n) => !/(^|\/)(node_modules|\.git)\//.test(n))
       .slice(0, 80)
-    attachments.push({ name: `${root}/`, text: names.join("\n"), note: `${names.length} files` })
+    attachments.push({
+      name: `${root}/`,
+      text: names.join("\n"),
+      note: `${names.length} files`,
+    })
   } else {
     for (const f of files.slice(0, 5)) {
       if (!TEXTY.test(f.name) || f.size > 200_000) {
-        attachments.push({ name: f.name, text: "", note: "not text, name only" })
+        attachments.push({
+          name: f.name,
+          text: "",
+          note: "not text, name only",
+        })
         continue
       }
       const text = (await f.text()).slice(0, 1500)
@@ -4294,7 +4439,12 @@ function openConnectedApps() {
     )
   const sheet = el(
     "div",
-    { className: "sheet", role: "dialog", ariaModal: "true", ariaLabel: "Connected apps" },
+    {
+      className: "sheet",
+      role: "dialog",
+      ariaModal: "true",
+      ariaLabel: "Connected apps",
+    },
     el("h2", { textContent: "Connected apps" }),
     el("p", {
       className: "muted",
@@ -4363,6 +4513,8 @@ const anCols = () =>
     el("col", { className: "anwhen" }),
   )
 const EVENT_LABELS = {
+  figma_imported: "Imported from Figma",
+  figma_template_changed: "Figma template changed by Copilot",
   prototype_registered: "Prototype started",
   plan_checked: "Plan checked",
   prototype_built: "Prototype built",
@@ -4458,20 +4610,41 @@ async function renderAnalytics() {
     ),
   )
   const when = (t) =>
-    new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+    new Date(t).toLocaleString(undefined, {
+      dateStyle: "medium",
+      timeStyle: "short",
+    })
   const objectLink = (e) => {
     if (!e.o) return el("span", { className: "faint", textContent: "—" })
     if (e.n.startsWith("spec_"))
-      return el("a", { href: `#/docs/${e.o}`, textContent: `spec ${e.o.slice(0, 8)}` })
+      return el("a", {
+        href: `#/docs/${e.o}`,
+        textContent: `spec ${e.o.slice(0, 8)}`,
+      })
     if (e.n.startsWith("learning_"))
-      return el("a", { href: "#/learnings", textContent: `learning ${e.o.slice(0, 8)}` })
+      return el("a", {
+        href: "#/learnings",
+        textContent: `learning ${e.o.slice(0, 8)}`,
+      })
     if (e.n === "memory_suggestions")
-      return el("span", { className: "faint", textContent: `from ${e.o.slice(0, 8)}` })
+      return el("span", {
+        className: "faint",
+        textContent: `from ${e.o.slice(0, 8)}`,
+      })
     if (e.n.startsWith("memory_"))
-      return el("span", { className: "faint", textContent: `memory ${e.o.slice(0, 8)}` })
+      return el("span", {
+        className: "faint",
+        textContent: `memory ${e.o.slice(0, 8)}`,
+      })
     if (e.n === "prototype_deleted")
-      return el("span", { className: "faint", textContent: `prototype ${e.o.slice(0, 8)}` })
-    return el("a", { href: `#/s/${e.o}`, textContent: `prototype ${e.o.slice(0, 8)}` })
+      return el("span", {
+        className: "faint",
+        textContent: `prototype ${e.o.slice(0, 8)}`,
+      })
+    return el("a", {
+      href: `#/s/${e.o}`,
+      textContent: `prototype ${e.o.slice(0, 8)}`,
+    })
   }
   const byName = anData.names
     .map((n) => ({
@@ -4516,7 +4689,11 @@ async function renderAnalytics() {
                 "tr",
                 {},
                 el("th", { scope: "col", textContent: "Event" }),
-                el("th", { scope: "col", className: "num", textContent: "Count" }),
+                el("th", {
+                  scope: "col",
+                  className: "num",
+                  textContent: "Count",
+                }),
                 el("th", { scope: "col", textContent: "Last seen" }),
               ),
             ),
@@ -4532,10 +4709,16 @@ async function renderAnalytics() {
                     {},
                     el("code", { textContent: x.n }),
                     " ",
-                    el("span", { className: "muted", textContent: EVENT_LABELS[x.n] ?? "" }),
+                    el("span", {
+                      className: "muted",
+                      textContent: EVENT_LABELS[x.n] ?? "",
+                    }),
                   ),
                   el("td", { className: "num", textContent: String(x.c) }),
-                  el("td", { className: "muted when", textContent: when(x.last) }),
+                  el("td", {
+                    className: "muted when",
+                    textContent: when(x.last),
+                  }),
                 ),
               ),
             ),
@@ -4753,7 +4936,12 @@ function drawLearningGrid() {
     el("div", { className: "lngridrow" }, days, grid),
     el("div", { className: "lnfoot" }, legend, pick),
   )
-  const d = lnData.activity[lnDay] ?? { analyzed: 0, categorized: 0, suggestions: 0, runs: 0 }
+  const d = lnData.activity[lnDay] ?? {
+    analyzed: 0,
+    categorized: 0,
+    suggestions: 0,
+    runs: 0,
+  }
   $("lnday").replaceChildren(
     el(
       "div",
@@ -4815,8 +5003,13 @@ function drawLearningList() {
       el(
         "li",
         { className: "lnempty" },
-        el("b", { textContent: q ? "No learnings match that search" : empty[0] }),
-        el("span", { className: "muted", textContent: q ? "Try other words." : empty[1] }),
+        el("b", {
+          textContent: q ? "No learnings match that search" : empty[0],
+        }),
+        el("span", {
+          className: "muted",
+          textContent: q ? "Try other words." : empty[1],
+        }),
       ),
     )
     return
@@ -4889,19 +5082,23 @@ function drawLearningList() {
             "div",
             { className: "lnhead" },
             el("b", { textContent: l.title }),
-            el("span", { className: `lntheme t-${l.theme.toLowerCase()}`, textContent: l.theme }),
+            el("span", {
+              className: `lntheme t-${l.theme.toLowerCase()}`,
+              textContent: l.theme,
+            }),
           ),
           el("p", { textContent: l.guidance }),
           el(
             "p",
             { className: "muted small" },
             `From ${l.sources.length} conversation${l.sources.length === 1 ? "" : "s"}: `,
-            ...l.sources
-              .slice(0, 3)
-              .flatMap((s, i) => [
-                i ? ", " : "",
-                el("a", { href: `#/s/${s.session}`, textContent: s.title || "Untitled" }),
-              ]),
+            ...l.sources.slice(0, 3).flatMap((s, i) => [
+              i ? ", " : "",
+              el("a", {
+                href: `#/s/${s.session}`,
+                textContent: s.title || "Untitled",
+              }),
+            ]),
             l.sources.length > 3 ? ` and ${l.sources.length - 3} more` : "",
           ),
         ),
@@ -5025,7 +5222,10 @@ function renderCreate() {
         thumbFor(t),
         el("strong", { textContent: t.name }),
         el("small", { textContent: t.blurb }),
-        el("small", { className: "uses", textContent: `Primer React 37 · ${t.uses}` }),
+        el("small", {
+          className: "uses",
+          textContent: `Primer React 37 · ${t.uses}`,
+        }),
       )
       return card
     }),
@@ -5044,10 +5244,16 @@ function renderCreate() {
         ...mine.map((t) =>
           el(
             "button",
-            { type: "button", className: "card figmacard", onclick: () => startFromFigma(t) },
+            {
+              type: "button",
+              className: "card figmacard",
+              onclick: () => startFromFigma(t),
+            },
             figmaThumb(t.imageId, t.name),
             el("strong", { textContent: t.name }),
-            el("small", { textContent: "Imported from Figma. Start a prototype from this frame." }),
+            el("small", {
+              textContent: "Imported from Figma. Start a prototype from this frame.",
+            }),
           ),
         ),
       )
@@ -5135,7 +5341,10 @@ function specReview(d, after) {
     lede: `"${d.title}". They get the spec's sections to read and can save a copy (not your notes or uploaded text).`,
     action: "Send for review",
     self: "is you.",
-    send: (to, message) => ({ url: `api/docs/${d.id}/review`, body: { to, message } }),
+    send: (to, message) => ({
+      url: `api/docs/${d.id}/review`,
+      body: { to, message },
+    }),
     done: (to) => `Sent to @${to} for review`,
     after,
   })
@@ -5158,7 +5367,11 @@ function specProject(d, projects, after) {
       className: "muted",
       textContent: `"${d.title}". Pick an existing project or type a new name. Leave it empty to ungroup.`,
     }),
-    el("label", { className: "fblabel", htmlFor: "specproj", textContent: "Project" }),
+    el("label", {
+      className: "fblabel",
+      htmlFor: "specproj",
+      textContent: "Project",
+    }),
     input,
     el("datalist", { id: "specprojlist" }, ...projects.map((p) => el("option", { value: p }))),
     el(
@@ -5194,11 +5407,19 @@ async function renderDocs() {
     .querySelectorAll("#spectabs [data-box]")
     .forEach((b) => b.setAttribute("aria-selected", String(b.dataset.box === specBox)))
   if (!ok) {
-    list.replaceChildren(el("li", { className: "faint", textContent: "Couldn't load your specs." }))
+    list.replaceChildren(
+      el("li", {
+        className: "faint",
+        textContent: "Couldn't load your specs.",
+      }),
+    )
     return
   }
   const when = (t) =>
-    new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+    new Date(t).toLocaleString(undefined, {
+      dateStyle: "medium",
+      timeStyle: "short",
+    })
   const shown = body.docs.filter((d) => (specBox === "archived" ? d.archived : !d.archived))
   const projects = [...new Set(body.docs.map((d) => d.project).filter(Boolean))].sort((a, b) =>
     a.localeCompare(b),
@@ -5314,7 +5535,10 @@ async function renderDocs() {
           "h2",
           { className: "specgrouphead" },
           el("span", { textContent: k || "No project" }),
-          el("span", { className: "faint", textContent: String(groups.get(k).length) }),
+          el("span", {
+            className: "faint",
+            textContent: String(groups.get(k).length),
+          }),
         ),
         el("ul", { className: "speclist" }, ...groups.get(k).map(row)),
       ),
@@ -5421,7 +5645,10 @@ function renderDocEditor() {
   if (doc.sessionId)
     $("doclinked").replaceChildren(
       "Prototyped in ",
-      el("a", { href: `#/s/${doc.sessionId}`, textContent: "this conversation" }),
+      el("a", {
+        href: `#/s/${doc.sessionId}`,
+        textContent: "this conversation",
+      }),
       ". Its pull request includes this PRD.",
     )
   doc.names ??= {}
@@ -5599,7 +5826,10 @@ async function draftDoc(only = null) {
   const targets = only ? [$(`docsec-${only}`)] : empty.map((p) => $(`docsec-${p.key}`))
   targets.forEach((t) => t?.classList.add("drafting"))
   try {
-    const { ok, body } = await docApi(`api/docs/${doc.id}/draft`, { only, lenses: lensesNow() })
+    const { ok, body } = await docApi(`api/docs/${doc.id}/draft`, {
+      only,
+      lenses: lensesNow(),
+    })
     if (!ok) {
       docError(DOC_ERRORS[body.error] ?? "Copilot couldn't draft that. Try again.")
       $("docstatus").textContent = ""
@@ -5679,7 +5909,7 @@ async function prototypeFromDoc() {
   await saveDocNow()
   if (!(await prototypeFromSpec(doc))) docError("Write or draft at least one section first.")
 }
-// Import a document on the Create page: one of your Specifications, or a file from your computer.
+// Import a spec on the Create page: one of your Specifications, or a file from your computer.
 async function openImport() {
   const list = el(
     "ul",
@@ -5689,7 +5919,10 @@ async function openImport() {
   const err = el("p", { className: "kerr", role: "alert", hidden: true })
   const dialog = el(
     "dialog",
-    { className: "sheet fwdsheet importsheet", "aria-labelledby": "importtitle" },
+    {
+      className: "sheet fwdsheet importsheet",
+      "aria-labelledby": "importtitle",
+    },
     el("h2", { id: "importtitle", textContent: "Import a spec" }),
     el("h3", { className: "importhead", textContent: "From Specifications" }),
     el("p", {
@@ -5851,6 +6084,11 @@ async function route() {
     })
     return
   }
+  if (head === "figma" && /^[\w-]{8,64}$/.test(arg)) {
+    routeMarks("prototypes")
+    show("v-figma")
+    return renderFigmaTemplate(arg)
+  }
   if (head === "prototypes") {
     routeMarks("prototypes")
     show("v-prototypes")
@@ -5888,16 +6126,17 @@ async function route() {
     return renderCustom(true)
   }
   if (head === "settings") {
-    const section = ["appearance", "agents"].includes(arg) ? arg : "copilot"
+    const section = ["appearance", "agents", "figma"].includes(arg) ? arg : "copilot"
     routeMarks("settings")
     show("v-settings")
     document
       .querySelectorAll(".snav[data-set]")
       .forEach((a) => a.setAttribute("aria-current", a.dataset.set === section ? "page" : "false"))
-    ;["appearance", "copilot", "agents"].forEach((k) => {
+    ;["appearance", "copilot", "agents", "figma"].forEach((k) => {
       $(`set-${k}`).hidden = k !== section
     })
     if (section === "agents") renderAgentAccess()
+    if (section === "figma") renderFigmaConnection($("figmaconn"))
     if (section === "copilot") renderAgentSettings()
     return
   }
@@ -5948,7 +6187,9 @@ async function loadRepos(q) {
   let data = { repos: [], error: "unavailable" }
   try {
     data = await (
-      await fetch(`api/repos?q=${encodeURIComponent(q)}`, { credentials: "same-origin" })
+      await fetch(`api/repos?q=${encodeURIComponent(q)}`, {
+        credentials: "same-origin",
+      })
     ).json()
   } catch {}
   if (seq !== repoSeq) return // a newer search already answered
@@ -5989,7 +6230,11 @@ function drawRepos(repos, error, q) {
 }
 function popover(id, open) {
   const pop = $(id)
-  const button = { repomenu: "repobtn", accountmenu: "accountbtn", tplmenu: "tplpick" }[id]
+  const button = {
+    repomenu: "repobtn",
+    accountmenu: "accountbtn",
+    tplmenu: "tplpick",
+  }[id]
   pop.hidden = !open
   $(button).setAttribute("aria-expanded", String(open))
   if (id === "repomenu" && open) {
@@ -6426,7 +6671,9 @@ boot()
     const bar = el(
       "div",
       { className: "updatebar", role: "status" },
-      el("span", { textContent: "Replica was updated. Reload to get the latest version." }),
+      el("span", {
+        textContent: "Replica was updated. Reload to get the latest version.",
+      }),
       el("button", {
         type: "button",
         className: "btn small primary",
@@ -6468,7 +6715,11 @@ function figmaThumb(imageId, name) {
   return el(
     "div",
     { className: "thumb figmathumb" },
-    el("img", { src: figmaImg(imageId), alt: `Figma frame: ${name}`, loading: "lazy" }),
+    el("img", {
+      src: figmaImg(imageId),
+      alt: `Figma frame: ${name}`,
+      loading: "lazy",
+    }),
     figmaBadge(),
   )
 }
@@ -6479,13 +6730,21 @@ function figmaFrameCard(f) {
     el(
       "figure",
       { className: "figmaframe" },
-      el("img", { src: figmaImg(f.imageId), alt: `The Figma frame “${f.name}”` }),
+      el("img", {
+        src: figmaImg(f.imageId),
+        alt: `The Figma frame “${f.name}”`,
+      }),
       el(
         "figcaption",
         {},
         figmaBadge("Imported from Figma"),
         el("strong", { textContent: f.name }),
-        el("a", { href: f.url, target: "_blank", rel: "noopener", textContent: "Open in Figma" }),
+        el("a", {
+          href: f.url,
+          target: "_blank",
+          rel: "noopener",
+          textContent: "Open in Figma",
+        }),
       ),
     ),
   )
@@ -6535,10 +6794,18 @@ async function figmaTemplatesSection() {
           { className: "protocard" },
           el(
             "button",
-            { type: "button", className: "card", onclick: () => startFromFigma(t) },
+            {
+              type: "button",
+              className: "card",
+              onclick: () => (location.hash = `#/figma/${t.id}`),
+            },
             figmaThumb(t.imageId, t.name),
             el("strong", { textContent: t.name, title: t.name }),
-            el("small", { textContent: "Template · start a prototype from it" }),
+            el("small", {
+              textContent: t.screen
+                ? "Template · Copilot screen ready"
+                : "Template · open to edit or change it",
+            }),
           ),
           el(
             "div",
@@ -6593,15 +6860,168 @@ function startFromFigma(t) {
     $("createmsg").focus()
   }, 50)
 }
+// ---- Figma: connection, link import and the template page ----
+const FIGMA_ERRORS = {
+  "figma-bad-token":
+    "Figma didn't accept that token. Make a new one with File content: read access and paste it again.",
+  "figma-unreachable": "Couldn't reach Figma. Try again in a moment.",
+  "figma-not-connected": "Connect Figma first.",
+  "figma-bad-link":
+    "That isn't a link to a frame. In Figma, select the frame, then use Copy link to selection.",
+  "figma-no-access": "Your Figma token can't open that file. Check that your account can see it.",
+  "figma-not-found": "Figma couldn't find that frame. It may have been deleted or moved.",
+  "figma-not-frame":
+    "That link points at a single layer. Select the whole frame, then copy its link.",
+  "figma-no-image": "Figma didn't return an image of that frame. Try again.",
+  "figma-too-big": "That frame is too large to import. Try a smaller frame.",
+  "figma-rate": "Figma is limiting requests right now. Wait a minute and try again.",
+  "bad-name": "Give the template a name.",
+  "bad-change": "Describe the change you want.",
+  "nothing-to-undo": "There's nothing to undo.",
+  capped: "You've used your 20 Copilot asks for this hour. Try again later.",
+  "signed-out": "Sign in again to use Copilot.",
+}
+const figmaError = (code) => FIGMA_ERRORS[code] ?? "Something went wrong. Try again."
+async function figmaPost(path, body = {}) {
+  try {
+    const r = await fetch(`api/figma/${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    })
+    const data = await r.json().catch(() => ({}))
+    return r.ok ? { ok: true, data } : { ok: false, error: data.error ?? "unknown" }
+  } catch {
+    return { ok: false, error: "figma-unreachable" }
+  }
+}
+async function figmaConnection() {
+  try {
+    const r = await fetch("api/figma/connection")
+    return r.ok ? await r.json() : { connected: false }
+  } catch {
+    return { connected: false }
+  }
+}
+// The connect form, shared by Settings → Figma and the import dialog.
+async function renderFigmaConnection(box, { onConnected } = {}) {
+  if (!box) return
+  box.replaceChildren(el("p", { className: "muted small", textContent: "Checking…" }))
+  const conn = await figmaConnection()
+  if (conn.connected) {
+    const disconnect = el("button", {
+      type: "button",
+      className: "btn small danger",
+      textContent: "Disconnect",
+      onclick: async () => {
+        if (
+          !(await confirmDialog({
+            title: "Disconnect Figma?",
+            body: "Replica deletes your token. Templates you imported stay; Refresh from Figma stops working until you connect again.",
+            confirmLabel: "Disconnect",
+          }))
+        )
+          return
+        await figmaPost("disconnect")
+        renderFigmaConnection(box, { onConnected })
+      },
+    })
+    const row = el(
+      "div",
+      { className: "figmaconnected" },
+      el("span", { className: "figmadot", "aria-hidden": "true" }),
+      el("span", {}, "Connected as ", el("strong", { textContent: conn.handle })),
+      disconnect,
+    )
+    row.insertAdjacentHTML("afterbegin", FIGMA_MARK)
+    box.replaceChildren(row)
+    return
+  }
+  const id = `figtoken${Math.random().toString(36).slice(2, 7)}`
+  const input = el("input", {
+    id,
+    type: "password",
+    className: "input",
+    autocomplete: "off",
+    spellcheck: false,
+    placeholder: "figd_…",
+    "aria-describedby": `${id}-help`,
+  })
+  const status = el("p", { className: "small figmaerr", role: "alert" })
+  const save = el("button", {
+    type: "submit",
+    className: "btn primary",
+    textContent: "Connect Figma",
+  })
+  const form = el(
+    "form",
+    { className: "figmaconnect" },
+    el(
+      "ol",
+      { className: "figmasteps", id: `${id}-help` },
+      el(
+        "li",
+        {},
+        "In Figma, open ",
+        el("a", {
+          href: "https://www.figma.com/developers/api#access-tokens",
+          target: "_blank",
+          rel: "noopener",
+          textContent: "Settings → Security → Personal access tokens",
+        }),
+        ".",
+      ),
+      el(
+        "li",
+        {},
+        "Generate a new token. Give it File content: read, and Current user: read so Replica can show who's connected.",
+      ),
+      el("li", {}, "Paste it here. Replica checks it with Figma, then stores it encrypted."),
+    ),
+    el("label", {
+      htmlFor: id,
+      className: "flabel",
+      textContent: "Personal access token",
+    }),
+    el("div", { className: "figmaconnectrow" }, input, save),
+    status,
+  )
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault()
+    status.textContent = ""
+    save.disabled = true
+    save.textContent = "Checking with Figma…"
+    const r = await figmaPost("connect", { token: input.value.trim() })
+    input.value = ""
+    save.disabled = false
+    save.textContent = "Connect Figma"
+    if (!r.ok) {
+      status.textContent = figmaError(r.error)
+      input.focus()
+      return
+    }
+    toast(`Figma connected as ${r.data.handle}`)
+    await renderFigmaConnection(box, { onConnected })
+    onConnected?.()
+  })
+  box.replaceChildren(form)
+}
+
 const FIGMA_PROMPT =
   "Use the Figma MCP to read the frame I have selected in Figma (its screenshot and its structure), then call Replica's import_figma_frame tool with them. Import it to the Templates section."
-function openFigmaImport() {
+async function openFigmaImport() {
   const titleId = "figmaimporttitle"
-  const dialog = el("dialog", { className: "sheet figmasheet", "aria-labelledby": titleId })
+  const dialog = el("dialog", {
+    className: "sheet figmasheet",
+    "aria-labelledby": titleId,
+  })
   const close = () => {
     dialog.close()
     dialog.remove()
   }
+  const head = el("h2", { id: titleId }, "Import from Figma")
+  head.insertAdjacentHTML("afterbegin", FIGMA_MARK)
+  const body = el("div", { className: "figmaimportbody" })
   const copy = el("button", {
     type: "button",
     className: "btn small",
@@ -6615,53 +7035,93 @@ function openFigmaImport() {
       }
     },
   })
-  const head = el("h2", { id: titleId }, "Import from Figma")
-  head.insertAdjacentHTML("afterbegin", FIGMA_MARK)
-  dialog.append(
-    head,
-    el("p", {
-      className: "muted",
-      textContent:
-        "Bring a single screen or wireframe in from Figma. Your coding agent reads the frame with the Figma MCP and sends it here. It shows up in Prototypes with the Figma mark, as a prototype or as a template to start from.",
-    }),
+  const agentWay = el(
+    "details",
+    { className: "figmaagent" },
+    el("summary", { textContent: "Or send a frame from your coding agent" }),
     el(
-      "ol",
-      { className: "figmasteps" },
-      el(
-        "li",
-        {},
-        "Connect the Figma MCP to your agent (Claude Code, Codex, Cursor…). ",
-        el("a", {
-          href: "https://developers.figma.com/docs/figma-mcp-server/",
-          target: "_blank",
-          rel: "noopener",
-          textContent: "Figma's setup guide",
-        }),
-        ".",
-      ),
-      el(
-        "li",
-        {},
-        "Connect Replica to the same agent: ",
-        el("a", { href: "#/settings/agents", textContent: "Settings → Agent access (MCP)" }),
-        ", then add the server it shows.",
-      ),
-      el("li", {}, "Select a frame in Figma and ask your agent:"),
+      "p",
+      { className: "muted small" },
+      "If your agent (Claude Code, Codex, Cursor…) has the ",
+      el("a", {
+        href: "https://developers.figma.com/docs/figma-mcp-server/",
+        target: "_blank",
+        rel: "noopener",
+        textContent: "Figma MCP",
+      }),
+      " and ",
+      el("a", {
+        href: "#/settings/agents",
+        textContent: "Replica's MCP server",
+      }),
+      ", select a frame in Figma and ask it:",
     ),
     el("blockquote", { className: "figmaprompt", textContent: FIGMA_PROMPT }),
-    el("p", {
-      className: "faint small",
-      textContent:
-        "It appears under Templates on Create, and under Prototypes → From Figma, with the Figma mark. To start working on it straight away, say “import it as a prototype” instead. One frame at a time; Copilot checks it like a brief before building.",
-    }),
+    copy,
+  )
+  const showLinkForm = () => {
+    const id = "figmalink"
+    const input = el("input", {
+      id,
+      type: "url",
+      className: "input",
+      required: true,
+      placeholder: "https://www.figma.com/design/…?node-id=…",
+      autocomplete: "off",
+    })
+    const status = el("p", { className: "small figmaerr", role: "alert" })
+    const go = el("button", {
+      type: "submit",
+      className: "btn primary",
+      textContent: "Import frame",
+    })
+    const form = el(
+      "form",
+      { className: "figmalinkform" },
+      el("label", {
+        htmlFor: id,
+        className: "flabel",
+        textContent: "Link to a frame",
+      }),
+      el("p", {
+        className: "muted small",
+        textContent:
+          "In Figma, right-click the frame and choose Copy link to selection. It becomes a template you can edit and change with Copilot.",
+      }),
+      el("div", { className: "figmaconnectrow" }, input, go),
+      status,
+    )
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault()
+      status.textContent = ""
+      go.disabled = true
+      go.textContent = "Reading the frame…"
+      const r = await figmaPost("import", { link: input.value.trim() })
+      go.disabled = false
+      go.textContent = "Import frame"
+      if (!r.ok) {
+        status.textContent = figmaError(r.error)
+        input.focus()
+        return
+      }
+      close()
+      toast(`Imported "${r.data.template.name}" to Templates`)
+      location.hash = `#/figma/${r.data.template.id}`
+    })
+    body.replaceChildren(form)
+    input.focus()
+  }
+  dialog.append(
+    head,
+    body,
+    agentWay,
     el(
       "div",
       { className: "confirmactions" },
-      copy,
       el("button", {
         type: "button",
-        className: "btn primary",
-        textContent: "Done",
+        className: "btn",
+        textContent: "Close",
         onclick: close,
       }),
     ),
@@ -6670,6 +7130,364 @@ function openFigmaImport() {
   dialog.querySelector('a[href="#/settings/agents"]').addEventListener("click", close)
   document.body.append(dialog)
   dialog.showModal()
+  body.replaceChildren(
+    el("p", {
+      className: "muted small",
+      textContent: "Checking your Figma connection…",
+    }),
+  )
+  if ((await figmaConnection()).connected) showLinkForm()
+  else {
+    body.replaceChildren(
+      el("p", {
+        className: "muted",
+        textContent:
+          "Connect your Figma account once, then paste a link to any frame you can open in Figma.",
+      }),
+    )
+    const box = el("div")
+    body.append(box)
+    renderFigmaConnection(box, { onConnected: showLinkForm })
+  }
+}
+
+// The template page: the frame, Copilot's screen, changes with Copilot, details and refresh.
+async function renderFigmaTemplate(id) {
+  const page = $("figmapage")
+  let t
+  try {
+    const r = await fetch("api/figma/templates")
+    t = ((await r.json()).templates ?? []).find((x) => x.id === id)
+  } catch {
+    t = null
+  }
+  if (!t) {
+    page.replaceChildren(
+      el(
+        "header",
+        { className: "viewhead" },
+        el("h1", { id: "fgtitle", textContent: "Template not found" }),
+      ),
+      el(
+        "div",
+        { className: "pagebody" },
+        el("a", {
+          className: "btn",
+          href: "#/prototypes",
+          textContent: "Back to Prototypes",
+        }),
+      ),
+    )
+    return
+  }
+  const rerender = (next) => {
+    if (next) t = next
+    renderFigmaTemplate.draw(t)
+  }
+  renderFigmaTemplate.draw = (tpl) => drawFigmaTemplate(page, tpl, rerender)
+  rerender()
+}
+function drawFigmaTemplate(page, t, rerender) {
+  const when = (ms) =>
+    new Date(ms).toLocaleString(undefined, {
+      dateStyle: "medium",
+      timeStyle: "short",
+    })
+  // Preview: Copilot's screen when there is one, the Figma frame otherwise.
+  let view = t.screen ? "screen" : "frame"
+  const stage = el("div", { className: "figmastage" })
+  const tabs = el("div", {
+    className: "seg figmaseg",
+    role: "tablist",
+    "aria-label": "Preview",
+  })
+  const drawStage = () => {
+    tabs
+      .querySelectorAll("button")
+      .forEach((b) => b.setAttribute("aria-selected", String(b.dataset.v === view)))
+    if (view === "screen" && t.screen) {
+      const state = {
+        built: true,
+        title: t.name,
+        items: [],
+        branch: "figma/template",
+        screen: t.screen,
+      }
+      stage.replaceChildren(
+        el("iframe", {
+          className: "figmapreview",
+          title: `Copilot's screen for ${t.name}`,
+          src: `preview/#${encodeURIComponent(JSON.stringify(state))}`,
+        }),
+      )
+    } else
+      stage.replaceChildren(
+        el(
+          "figure",
+          { className: "figmaframe" },
+          el("img", {
+            src: figmaImg(t.imageId),
+            alt: `The Figma frame "${t.name}"`,
+          }),
+        ),
+      )
+  }
+  for (const [v, label] of [
+    ["screen", "Copilot screen"],
+    ["frame", "Figma frame"],
+  ])
+    tabs.append(
+      el("button", {
+        type: "button",
+        role: "tab",
+        textContent: label,
+        "data-v": v,
+        disabled: v === "screen" && !t.screen,
+        onclick: () => {
+          view = v
+          drawStage()
+        },
+      }),
+    )
+  drawStage()
+
+  // Change with Copilot
+  const changeId = "fgchange"
+  const change = el("textarea", {
+    id: changeId,
+    className: "input",
+    rows: 3,
+    maxLength: 1000,
+    placeholder: t.screen
+      ? "Add a filter bar above the table"
+      : "Optional: anything to change while building it",
+  })
+  const changeStatus = el("p", { className: "small figmaerr", role: "status" })
+  const apply = el("button", {
+    type: "submit",
+    className: "btn primary",
+    textContent: t.screen ? "Change with Copilot" : "Build the screen with Copilot",
+  })
+  const changeForm = el(
+    "form",
+    { className: "figmachange" },
+    el("label", {
+      htmlFor: changeId,
+      className: "flabel",
+      textContent: t.screen
+        ? "Ask Copilot for a change"
+        : "Copilot builds a screen from this frame",
+    }),
+    change,
+    el(
+      "div",
+      { className: "figmarow" },
+      apply,
+      t.history?.length
+        ? el("button", {
+            type: "button",
+            className: "btn",
+            textContent: "Undo last change",
+            onclick: async () => {
+              const r = await figmaPost(`templates/${t.id}/undo`)
+              if (!r.ok) return (changeStatus.textContent = figmaError(r.error))
+              toast("Undid the last change")
+              rerender(r.data.template)
+            },
+          })
+        : null,
+    ),
+    changeStatus,
+    el("p", {
+      className: "faint small",
+      textContent:
+        "Each change is one Copilot ask. Prototypes started from this template begin from its latest screen.",
+    }),
+  )
+  changeForm.addEventListener("submit", async (e) => {
+    e.preventDefault()
+    if (t.screen && !change.value.trim())
+      return (changeStatus.textContent = figmaError("bad-change"))
+    apply.disabled = true
+    const label = apply.textContent
+    apply.textContent = t.screen ? "Copilot is changing it…" : "Copilot is building it…"
+    changeStatus.textContent = ""
+    const r = await figmaPost(`templates/${t.id}/change`, {
+      change: change.value.trim(),
+    })
+    apply.disabled = false
+    apply.textContent = label
+    if (!r.ok) return (changeStatus.textContent = figmaError(r.error))
+    toast(t.screen ? "Copilot changed the template" : "Copilot built the template's screen")
+    rerender(r.data.template)
+  })
+  const history = (t.changes ?? []).length
+    ? el(
+        "ol",
+        { className: "figmahistory", "aria-label": "Changes" },
+        ...t.changes
+          .slice(0, 8)
+          .map((c) =>
+            el(
+              "li",
+              {},
+              el("span", { textContent: c.text }),
+              el("time", { className: "faint", textContent: when(c.at) }),
+            ),
+          ),
+      )
+    : null
+
+  // Details
+  const field = (label, input) => {
+    input.id ||= `fg-${label.toLowerCase().replace(/\W+/g, "")}`
+    return el(
+      "div",
+      { className: "ffield" },
+      el("label", {
+        htmlFor: input.id,
+        className: "flabel",
+        textContent: label,
+      }),
+      input,
+    )
+  }
+  const name = el("input", {
+    className: "input",
+    value: t.name,
+    maxLength: 120,
+    required: true,
+  })
+  const desc = el("textarea", {
+    className: "input",
+    rows: 2,
+    maxLength: 600,
+    value: t.description ?? "",
+    placeholder: "What this screen is for",
+  })
+  const regions = el("textarea", {
+    className: "input",
+    rows: 4,
+    value: (t.regions ?? []).join("\n"),
+    "aria-describedby": "fg-regionshelp",
+  })
+  const brief = el("textarea", {
+    className: "input",
+    rows: 6,
+    maxLength: 3000,
+    value: t.brief ?? "",
+  })
+  const detailStatus = el("p", { className: "small figmaerr", role: "status" })
+  const details = el(
+    "form",
+    { className: "figmadetails" },
+    el("h2", { className: "sh", textContent: "Details" }),
+    field("Name", name),
+    field("Description", desc),
+    field("Regions", regions),
+    el("p", {
+      className: "faint small",
+      id: "fg-regionshelp",
+      textContent:
+        "One per line. Read from the frame's top-level layers; your edits are kept when you refresh.",
+    }),
+    field("Brief Copilot starts from", brief),
+    el(
+      "div",
+      { className: "figmarow" },
+      el("button", {
+        type: "submit",
+        className: "btn primary",
+        textContent: "Save details",
+      }),
+    ),
+    detailStatus,
+  )
+  details.addEventListener("submit", async (e) => {
+    e.preventDefault()
+    const r = await figmaPost(`templates/${t.id}/edit`, {
+      name: name.value,
+      description: desc.value,
+      regions: regions.value
+        .split("\n")
+        .map((x) => x.trim())
+        .filter(Boolean),
+      ...(brief.value.trim() !== (t.brief ?? "").trim() ? { brief: brief.value } : {}),
+    })
+    if (!r.ok) return (detailStatus.textContent = figmaError(r.error))
+    toast("Saved")
+    rerender(r.data)
+  })
+
+  const refresh = el("button", {
+    type: "button",
+    className: "btn",
+    textContent: "Refresh from Figma",
+    onclick: async () => {
+      refresh.disabled = true
+      refresh.textContent = "Reading the frame…"
+      const r = await figmaPost(`templates/${t.id}/refresh`)
+      refresh.disabled = false
+      refresh.textContent = "Refresh from Figma"
+      if (!r.ok) return toast(figmaError(r.error))
+      rerender(r.data.template)
+      const again = t.screen
+        ? await confirmDialog({
+            title: "Rebuild Copilot's screen?",
+            body: "The frame is up to date. Copilot can rebuild the template's screen from the new design (one Copilot ask), or you can keep the current screen.",
+            confirmLabel: "Rebuild the screen",
+          })
+        : false
+      if (again) {
+        const c = await figmaPost(`templates/${t.id}/change`, {
+          change: "The Figma frame changed: update the screen to match the new design.",
+        })
+        if (!c.ok) return toast(figmaError(c.error))
+        rerender(c.data.template)
+      } else toast("Updated from Figma")
+    },
+  })
+  const title = el("h1", { id: "fgtitle", textContent: t.name })
+  title.insertAdjacentHTML("afterbegin", FIGMA_MARK)
+  page.replaceChildren(
+    el(
+      "header",
+      { className: "viewhead figmahead" },
+      el(
+        "div",
+        {},
+        title,
+        el("p", {
+          className: "muted small",
+          textContent: `Template · imported ${when(t.importedAt)}${t.refreshedAt ? ` · refreshed ${when(t.refreshedAt)}` : ""}`,
+        }),
+      ),
+      el(
+        "div",
+        { className: "figmarow" },
+        el("a", {
+          className: "btn",
+          href: t.url,
+          target: "_blank",
+          rel: "noopener",
+          textContent: "Open in Figma",
+        }),
+        t.source === "link" ? refresh : null,
+        el("button", {
+          type: "button",
+          className: "btn primary",
+          textContent: "Start a prototype",
+          onclick: () => startFromFigma(t),
+        }),
+      ),
+    ),
+    el(
+      "div",
+      { className: "pagebody figmapagebody" },
+      el("section", { className: "figmamain", "aria-label": "Preview" }, tabs, stage),
+      el("aside", { className: "figmaside" }, changeForm, history, details),
+    ),
+  )
 }
 document.addEventListener("DOMContentLoaded", () =>
   $("figmaimport")?.addEventListener("click", openFigmaImport),

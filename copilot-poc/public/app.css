@@ -6650,3 +6650,176 @@ button.card.figmacard {
     gap: 8px;
   }
 }
+/* Figma: connection, link import and the template page */
+.figmaic {
+  width: 12px;
+}
+.figmaconnected {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bgColor-muted, var(--panel));
+}
+.figmaconnected .figmamark {
+  width: 14px;
+  height: 20px;
+}
+.figmaconnected .btn {
+  margin-left: auto;
+}
+.figmadot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--fgColor-success, #1a7f37);
+}
+.figmaconnect,
+.figmalinkform {
+  display: grid;
+  gap: 8px;
+  max-width: 620px;
+}
+.figmaconnectrow {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.figmaconnectrow .input {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.figmaerr:empty {
+  display: none;
+}
+.figmaerr {
+  margin: 0;
+  color: var(--fgColor-danger, #d1242f);
+}
+.figmaagent {
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.figmaagent summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.figmahead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.figmahead h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.figmahead h1 .figmamark {
+  width: 16px;
+  height: 24px;
+  flex: none;
+}
+.figmahead p {
+  margin: 4px 0 0;
+}
+.figmarow {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.figmapagebody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  gap: 24px;
+  align-items: start;
+  padding-bottom: 40px;
+}
+.figmamain {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.figmaseg {
+  justify-self: start;
+}
+.figmaseg button[aria-selected="true"] {
+  background: var(--bgColor-default, var(--bg));
+  color: var(--fg);
+  font-weight: 600;
+}
+.figmaseg button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.figmapreview {
+  width: 100%;
+  height: 620px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bgColor-default, var(--bg));
+}
+.figmastage .figmaframe img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.figmaside {
+  display: grid;
+  gap: 20px;
+}
+.figmachange,
+.figmadetails {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bgColor-default, var(--bg));
+}
+.figmadetails .sh {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+.figmachange p,
+.figmadetails p {
+  margin: 0;
+}
+.ffield {
+  display: grid;
+  gap: 4px;
+}
+.flabel {
+  font-weight: 600;
+  font-size: 14px;
+}
+.figmahistory {
+  margin: -8px 0 0;
+  padding: 0 16px;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.figmahistory li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.figmahistory time {
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  .figmapagebody {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .figmapreview {
+    height: 480px;
+  }
+}

@@ -29,7 +29,13 @@ export interface AgentSeat {
   getSession(id: string): Promise<Record<string, unknown> | null>
   getLenses(): Promise<Record<string, string>>
   listLearnings(): Promise<{
-    learnings: { id: string; title: string; guidance: string; theme: string; status: string }[]
+    learnings: {
+      id: string
+      title: string
+      guidance: string
+      theme: string
+      status: string
+    }[]
   }>
   saveLenses(value: unknown): Promise<Record<string, string> | null>
   takeRender(): Promise<boolean>
@@ -107,7 +113,11 @@ const TOOLS = [
     name: "build_screen",
     description:
       "Build it: GitHub Copilot (the owner's cloud or local agent) designs the prototype's first screen from the brief and plan. Returns the screen and a view-only preview link.",
-    inputSchema: { type: "object", required: ["session_id"], properties: { session_id: ID } },
+    inputSchema: {
+      type: "object",
+      required: ["session_id"],
+      properties: { session_id: ID },
+    },
   },
   {
     name: "show_screen",
@@ -134,7 +144,11 @@ const TOOLS = [
       type: "object",
       required: ["name", "figma_url", "image_base64"],
       properties: {
-        name: { type: "string", maxLength: 120, description: "The frame's name in Figma." },
+        name: {
+          type: "string",
+          maxLength: 120,
+          description: "The frame's name in Figma.",
+        },
         figma_url: {
           type: "string",
           description:
@@ -161,7 +175,11 @@ const TOOLS = [
           maxLength: 1000,
           description: "Anything the person said about it: what it's for, what to change.",
         },
-        as: { type: "string", enum: ["prototype", "template"], description: "Default prototype." },
+        as: {
+          type: "string",
+          enum: ["prototype", "template"],
+          description: "Default prototype.",
+        },
         repo: {
           type: "string",
           description: "owner/name of the repository it belongs to, if known.",
@@ -178,7 +196,11 @@ const TOOLS = [
   {
     name: "get_session",
     description: "One conversation: messages, the latest plan, the built screen if any, and links.",
-    inputSchema: { type: "object", required: ["session_id"], properties: { session_id: ID } },
+    inputSchema: {
+      type: "object",
+      required: ["session_id"],
+      properties: { session_id: ID },
+    },
   },
   {
     name: "get_lens_files",
@@ -231,7 +253,10 @@ const withLink = (result: ReturnType<typeof text>, uri: string | null, title: st
   uri ? { ...result, content: [...result.content, linkItem(uri, title)] } : result
 const text = (value: unknown, isError = false) => ({
   content: [
-    { type: "text", text: typeof value === "string" ? value : JSON.stringify(value, null, 2) },
+    {
+      type: "text",
+      text: typeof value === "string" ? value : JSON.stringify(value, null, 2),
+    },
   ],
   ...(typeof value === "object" && value ? { structuredContent: value } : {}),
   isError,
@@ -259,7 +284,12 @@ export async function handleMcp(
     return new Response(null, { status: 405, headers: { allow: "POST" } })
   const body = await request.text()
   if (body.length > 20_000) return rpcError(null, -32600, "Request too large", 413)
-  let msg: { jsonrpc?: string; id?: unknown; method?: string; params?: Record<string, unknown> }
+  let msg: {
+    jsonrpc?: string
+    id?: unknown
+    method?: string
+    params?: Record<string, unknown>
+  }
   try {
     msg = JSON.parse(body)
   } catch {
@@ -347,7 +377,12 @@ async function callTool(
     case "list_learnings": {
       const active = (await seat.listLearnings()).learnings
         .filter((l) => l.status === "active")
-        .map(({ id, title, guidance, theme }) => ({ id, title, guidance, theme }))
+        .map(({ id, title, guidance, theme }) => ({
+          id,
+          title,
+          guidance,
+          theme,
+        }))
       return text({
         learnings: active,
         note: active.length
@@ -457,7 +492,12 @@ async function callTool(
         .filter(Boolean)
         .join("\n\n")
         .slice(0, 3000)
-      const ref = { name: frameName, url: figmaUrl.slice(0, 400), imageId, importedAt: Date.now() }
+      const ref = {
+        name: frameName,
+        url: figmaUrl.slice(0, 400),
+        imageId,
+        importedAt: Date.now(),
+      }
       const repo = typeof args.repo === "string" ? args.repo : undefined
       if (args.as === "template") {
         const t = await seat.addFigmaTemplate(ref, brief, repo)
@@ -520,7 +560,12 @@ async function callTool(
       let png: Uint8Array | null = null
       if (render && (await seat.takeRender())) png = await render(url, width).catch(() => null)
       const content: unknown[] = [intro, linkItem(url, title)]
-      if (png) content.push({ type: "image", data: base64(png), mimeType: "image/png" })
+      if (png)
+        content.push({
+          type: "image",
+          data: base64(png),
+          mimeType: "image/png",
+        })
       else
         content.push({
           type: "text",
