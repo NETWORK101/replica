@@ -3039,7 +3039,7 @@ function renderAgentSettings() {
           { className: "status" },
           el("span", {
             textContent:
-              "Not connected. Pick an agent below, or Replica asks when you start a prototype.",
+              "Not connected. Pick an agent below, or Replica asks when you create a prototype.",
           }),
           el("span", { className: "grow" }),
           el("button", {
@@ -3806,7 +3806,7 @@ const MCP_CLIENTS = {
 const MCP_TOOLS = [
   [
     "start_prototype",
-    "Start a prototype from a brief, a template and lenses; returns Copilot's plan and questions.",
+    "Create a prototype from a brief, a template and lenses; returns Copilot's plan and questions.",
   ],
   ["reply", "Answer Copilot's questions, or keep the conversation going."],
   ["build_screen", "Build it: Copilot designs the first screen; returns a view-only preview link."],
@@ -4725,7 +4725,7 @@ async function renderAnalytics() {
           )
         : el("p", {
             className: "muted",
-            textContent: "No events yet. Start a prototype and they'll appear here.",
+            textContent: "No events yet. Create a prototype and they'll appear here.",
           }),
     ),
     events.length ? recentEventsCard(events, when, objectLink) : "",
@@ -4954,7 +4954,7 @@ const LN_ERRORS = {
   capped: "You've used your 20 Copilot asks this hour. Try again later.",
   "signed-out": "Sign in again to use Copilot.",
   "no-evidence":
-    "There's nothing to learn from yet. Start a prototype and talk it through with Copilot first.",
+    "There's nothing to learn from yet. Create a prototype and talk it through with Copilot first.",
   unreadable: "Copilot's answer didn't come through. Try again.",
   "local-offline":
     "Your Local agent isn't running. Start replica-local, or switch to the Cloud agent.",
@@ -5420,7 +5420,7 @@ function renderCreate() {
             figmaOutlineThumb(t),
             el("strong", { textContent: t.name }),
             el("small", {
-              textContent: t.description || "Start a prototype from this frame.",
+              textContent: t.description || "Create a prototype from this frame.",
             }),
             figmaTag(),
           ),
@@ -5428,7 +5428,9 @@ function renderCreate() {
       )
     })
     .catch(() => {})
-  $("tplname").textContent = templateBy(createTemplate).name
+  // A verb like the buttons beside it; once a template is picked, the button names it.
+  $("tplname").textContent =
+    createTemplate === "default" ? "Use a template" : `Template: ${templateBy(createTemplate).name}`
   $("tplmenu").replaceChildren(
     el("div", { className: "poph", textContent: "Template" }),
     ...TEMPLATES.map((t) => {
@@ -6097,7 +6099,7 @@ async function openImport() {
     el("p", {
       className: "muted small",
       textContent:
-        "Copilot starts a prototype from the spec's sections, and the prototype stays linked to it.",
+        "Copilot creates a prototype from the spec's sections, and the prototype stays linked to it.",
     }),
     list,
     err,
@@ -6982,7 +6984,7 @@ async function figmaTemplatesSection() {
             el("button", {
               type: "button",
               className: "btn small",
-              textContent: "Start prototype",
+              textContent: "Create a prototype",
               onclick: () => startFromFigma(t),
             }),
             el("a", {
@@ -7679,7 +7681,7 @@ function drawFigmaTemplate(page, t, rerender) {
         el("button", {
           type: "button",
           className: "btn primary",
-          textContent: "Start a prototype",
+          textContent: "Create a prototype",
           onclick: () => startFromFigma(t),
         }),
       ),

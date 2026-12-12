@@ -37,7 +37,7 @@
         external: true,
       },
       {
-        title: "Create prototype",
+        title: "Create a prototype",
         description: "Turn an idea into a prototype with GitHub Copilot.",
         href: "#/create",
         external: false,

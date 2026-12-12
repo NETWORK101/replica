@@ -139,7 +139,7 @@ const TOOLS = [
   {
     name: "import_figma_frame",
     description:
-      'Bring one Figma frame (a single screen or wireframe) into Replica. Use it with the Figma MCP: get the frame\'s image (get_screenshot) and its structure (get_metadata or get_design_context), then pass both here. as="prototype" starts a prototype conversation from the frame: Copilot checks it like a brief and it appears in Prototypes with a Figma mark. as="template" adds it to the Templates section on Create (and Prototypes → From Figma), so anyone can start prototypes from it later.',
+      'Bring one Figma frame (a single screen or wireframe) into Replica. Use it with the Figma MCP: get the frame\'s image (get_screenshot) and its structure (get_metadata or get_design_context), then pass both here. as="prototype" creates a prototype from the frame: Copilot checks it like a brief and it appears in Prototypes with a Figma mark. as="template" adds it to the Templates section on Create (and Prototypes → From Figma), so anyone can create prototypes from it later.',
     inputSchema: {
       type: "object",
       required: ["name", "figma_url", "image_base64"],
@@ -504,7 +504,7 @@ async function callTool(
         return text({
           template_id: t.id,
           open_in_replica: `${origin}/copilot/#/prototypes`,
-          next: 'It\'s in the Templates section on Create and under Prototypes → From Figma. Start a prototype from it there, or call import_figma_frame again with as="prototype".',
+          next: 'It\'s in the Templates section on Create and under Prototypes → From Figma. Create a prototype from it there, or call import_figma_frame again with as="prototype".',
         })
       }
       const id = crypto.randomUUID()
