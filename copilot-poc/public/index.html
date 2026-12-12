@@ -462,11 +462,27 @@
         </section>
 
         <section class="view" id="v-doc" aria-labelledby="doctitle" hidden>
+          <header class="viewhead dochead">
+            <div class="docheadmain">
+              <a class="link small doccrumb" href="#/docs">Specifications</a>
+              <label class="sr" for="doctitle">Title</label>
+              <input
+                class="doctitle"
+                id="doctitle"
+                maxlength="120"
+                placeholder="Untitled PRD"
+                autocomplete="off"
+              />
+            </div>
+            <button class="btn small primary" type="button" id="docproto">Prototype this</button>
+          </header>
           <div class="docwrap">
+            <p class="muted pageintro docintro2">
+              Write the spec section by section, or let Copilot draft the empty sections from your
+              notes. Rename, remove or ask Copilot about any section. When it's ready, prototype it
+              (the prototype stays linked to the spec) or forward it to a teammate for review.
+            </p>
             <div class="docbar">
-              <a class="link" href="#/docs">Specifications</a>
-              <span class="faint docstatus" id="docstatus" role="status" aria-live="polite"></span>
-              <span class="grow"></span>
               <label class="docprojlabel"
                 ><span class="faint">Project</span
                 ><input
@@ -477,19 +493,12 @@
                   placeholder="No project"
                   autocomplete="off" /></label
               ><datalist id="docprojlist"></datalist>
+              <span class="faint docstatus" id="docstatus" role="status" aria-live="polite"></span>
+              <span class="grow"></span>
               <button class="btn small" type="button" id="docreview">Forward for review</button>
               <button class="btn small" type="button" id="docdownload">Download .md</button>
               <button class="btn small" type="button" id="docdraft">Draft with Copilot</button>
-              <button class="btn small primary" type="button" id="docproto">Prototype this</button>
             </div>
-            <label class="sr" for="doctitle">Title</label>
-            <input
-              class="doctitle"
-              id="doctitle"
-              maxlength="120"
-              placeholder="Untitled PRD"
-              autocomplete="off"
-            />
             <p class="faint doclinked" id="doclinked" hidden></p>
             <details class="docsource" id="docsourcebox">
               <summary>
