@@ -5690,7 +5690,7 @@ async function openImport() {
   const dialog = el(
     "dialog",
     { className: "sheet fwdsheet importsheet", "aria-labelledby": "importtitle" },
-    el("h2", { id: "importtitle", textContent: "Import a document" }),
+    el("h2", { id: "importtitle", textContent: "Import a spec" }),
     el("h3", { className: "importhead", textContent: "From Specifications" }),
     el("p", {
       className: "muted small",
