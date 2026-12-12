@@ -1118,8 +1118,21 @@ function protoProject(s, projects) {
   dialog.showModal()
   input.focus()
 }
+let figmaTemplateList = []
+async function loadFigmaTemplates() {
+  const r = await fetch("api/figma/templates").catch(() => null)
+  figmaTemplateList = r?.ok ? ((await r.json()).templates ?? []) : []
+  return figmaTemplateList
+}
+// A prototype made from a Figma frame borrows the outline of the template it came from.
+function figmaTemplateFor(s) {
+  return (
+    figmaTemplateList.find((t) => t.imageId === s.figma) ??
+    figmaTemplateList.find((t) => t.name === s.title) ?? { imageId: s.figma }
+  )
+}
 async function renderPrototypes() {
-  const sessions = await loadSessions()
+  const [sessions] = await Promise.all([loadSessions(), loadFigmaTemplates()])
   const query = $("protosearch").value.trim().toLowerCase()
   document
     .querySelectorAll("#prototabs [data-box]")
@@ -1146,13 +1159,14 @@ async function renderPrototypes() {
       el(
         "a",
         { className: "card", href: `#/s/${s.id}` },
-        s.figma ? figmaThumb(s.figma, name) : thumbFor(templateBy(s.template)),
+        s.figma ? figmaOutlineThumb(figmaTemplateFor(s)) : thumbFor(templateBy(s.template)),
         el("strong", { textContent: name, title: name }),
         el("small", {
           textContent: built.includes(s.id)
             ? `Built · copilot/${s.id.slice(0, 8)}`
             : "Conversation · not built yet",
         }),
+        s.figma ? figmaTag() : null,
       ),
       el(
         "div",
@@ -6944,8 +6958,7 @@ function setPendingFigma(t) {
   chip.lastChild.innerHTML = X_ICON
 }
 async function figmaTemplatesSection() {
-  const r = await fetch("api/figma/templates").catch(() => null)
-  const templates = r?.ok ? (await r.json()).templates : []
+  const templates = figmaTemplateList.length ? figmaTemplateList : await loadFigmaTemplates()
   if (!templates.length) return null
   return el(
     "section",
@@ -6970,13 +6983,14 @@ async function figmaTemplatesSection() {
               className: "card",
               onclick: () => (location.hash = `#/figma/${t.id}`),
             },
-            figmaThumb(t.imageId, t.name),
+            figmaOutlineThumb(t),
             el("strong", { textContent: t.name, title: t.name }),
             el("small", {
               textContent: t.screen
                 ? "Template · Copilot screen ready"
                 : "Template · open to edit or change it",
             }),
+            figmaTag(),
           ),
           el(
             "div",
