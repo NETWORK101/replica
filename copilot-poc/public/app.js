@@ -6438,6 +6438,7 @@ function popover(id, open) {
     repomenu: "repobtn",
     accountmenu: "accountbtn",
     tplmenu: "tplpick",
+    specmenu: "specpick",
   }[id]
   pop.hidden = !open
   $(button).setAttribute("aria-expanded", String(open))
@@ -6646,6 +6647,7 @@ async function boot() {
     ["repobtn", "repomenu"],
     ["accountbtn", "accountmenu"],
     ["tplpick", "tplmenu"],
+    ["specpick", "specmenu"],
   ]) {
     $(id).addEventListener("click", (e) => {
       e.stopPropagation()
@@ -6653,12 +6655,12 @@ async function boot() {
     })
   }
   document.addEventListener("click", (e) => {
-    for (const pop of ["repomenu", "accountmenu", "tplmenu"])
+    for (const pop of ["repomenu", "accountmenu", "tplmenu", "specmenu"])
       if (!$(pop).hidden && !$(pop).contains(e.target)) popover(pop, false)
   })
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape")
-      for (const pop of ["repomenu", "accountmenu", "tplmenu"])
+      for (const pop of ["repomenu", "accountmenu", "tplmenu", "specmenu"])
         if (!$(pop).hidden) popover(pop, false)
   })
   document
@@ -6762,6 +6764,14 @@ async function boot() {
       { archived: true },
     ),
   )
+  $("specmenu").addEventListener("click", () => popover("specmenu", false), true)
+  $("specmenu").addEventListener("keydown", (e) => {
+    if (!["ArrowDown", "ArrowUp"].includes(e.key)) return
+    e.preventDefault()
+    const items = [...$("specmenu").querySelectorAll(".mi")]
+    const i = items.indexOf(document.activeElement)
+    items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus()
+  })
   $("docupload").addEventListener("click", openImport)
   $("docsupload").addEventListener("click", () => $("docfile").click())
   $("docfile").addEventListener("change", (e) => {

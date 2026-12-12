@@ -3611,7 +3611,10 @@ function figmaKind(name: string, type: string, x: number, y: number, w: number, 
   const n = name.toLowerCase()
   if (/nav|sidebar|side bar|menu|drawer/.test(n)) return "nav"
   if (/header|top ?bar|app ?bar|global|masthead/.test(n)) return "head"
-  if (/chart|graph|donut|pie|trend|plot|spark/.test(n)) return "chart"
+  if (/donut|doughnut|pie|ring|breakdown|share|type/.test(n)) return "donut"
+  if (/trend|line|area|spark|over time|credits|usage|history/.test(n)) return "area"
+  if (/stack|health|status|bar|column/.test(n)) return "stackbar"
+  if (/chart|graph|plot/.test(n)) return "chart"
   if (/table|grid|rows/.test(n)) return "table"
   if (/metric|kpi|stat/.test(n)) return "metrics"
   if (/card|tile/.test(n)) return "cards"

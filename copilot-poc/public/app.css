@@ -7004,3 +7004,34 @@ button.card.figmacard {
   height: 16px;
   accent-color: var(--fgColor-accent, #0969da);
 }
+/* Start with a spec: one button, a menu to upload or create */
+.specpickwrap {
+  position: relative;
+  display: inline-flex;
+}
+.bigtools .specpickwrap .pop {
+  left: 0;
+  width: 300px;
+  padding: 6px;
+}
+.specmi {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  text-align: left;
+  width: 100%;
+  padding: 8px 10px;
+}
+.specmi .ic {
+  margin-top: 2px;
+  flex: none;
+}
+.specmi span {
+  display: grid;
+  gap: 2px;
+}
+.specmi small {
+  color: var(--fgColor-muted, var(--muted));
+  font-size: 12px;
+  font-weight: 400;
+}
