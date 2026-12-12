@@ -88,6 +88,7 @@ GitHub's Primer design system. Reply with ONLY a JSON object, no prose, no code 
  "page": {"title": string, "description": string, "action": string, "secondary": string|null},
  "banner": {"kind": "info"|"warning"|"success", "text": string}|null,
  "metrics": [{"label": string, "value": string, "change": string|null, "trend": "up"|"down"|"flat"|null}],
+ "charts": [{"type": "donut"|"bar"|"stacked"|"line", "title": string, "summary": string, "unit": string|null, "labels": string[], "series": [{"name": string, "values": number[]}]}],
  "filters": [{"label": string, "count": number|null}],
  "table": {"columns": [{"label": string, "kind": "text"|"number"|"money"|"status"|"person"|"date"}], "rows": string[][], "statuses": {"<status word>": "success"|"attention"|"danger"|"done"|"accent"|"secondary"}},
  "inspector": {"title": string, "items": [{"label": string, "value": string}], "action": string}}
@@ -97,13 +98,57 @@ ${ICONS.join(", ")}. nav: 4 to 6 items, the first is the current page. page.titl
 action is its one primary action as verb + noun. metrics: 0 to 4 short summary figures for that list, only if useful.
 filters: 2 to 4 saved views with counts. table: 4 to 6 columns and 6 to 8 rows of realistic, specific sample data in the
 brief's domain and one currency/locale; every row has one value per column; status cells use words that appear in
-statuses. inspector describes the first row with 3 to 6 label/value pairs and that record's next action. banner only for
+statuses. charts: only when the brief is about a dashboard, analytics, monitoring, reporting or
+trends, otherwise []. 1 to 4 charts, each answering one question: donut for parts of a whole (1 series, 2 to 5 labels),
+bar for comparing categories (3 to 8 labels, 1 to 3 series), stacked for composition across categories (3 to 8 labels,
+2 to 3 series), line for change over time (6 to 12 time labels, 1 to 2 series). summary is the one-sentence takeaway a
+reader should get (with the key number), not a description of the chart. unit is "%", a currency symbol, a short unit
+word, or null. values are plain non-negative numbers consistent with the table and metrics. inspector describes the first row with 3 to 6 label/value pairs and that record's next action. banner only for
 a real condition in the data, otherwise null. Never use people's real names of public figures, placeholder text,
 lorem ipsum, kids or savings data unless the brief is about that, or sentences from the brief as labels.`
 
 const str = (v, max) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "")
 const num = (v) => (Number.isFinite(v) && v >= 0 && v < 1e7 ? Math.round(v) : null)
 const icon = (v, fallback) => (ICONS.includes(v) ? v : fallback)
+const CHART_TYPES = ["donut", "bar", "stacked", "line"]
+const value = (v) => {
+  const n = typeof v === "string" ? Number(v.replace(/[^0-9.]/g, "")) : v
+  return Number.isFinite(n) && n >= 0 && n < 1e12 ? Math.round(n * 100) / 100 : 0
+}
+function cleanCharts(list) {
+  return (Array.isArray(list) ? list : [])
+    .slice(0, 4)
+    .map((c) => {
+      const type = CHART_TYPES.includes(c?.type) ? c.type : null
+      const labels = (Array.isArray(c?.labels) ? c.labels : [])
+        .slice(0, type === "donut" ? 5 : 12)
+        .map((l) => str(String(l ?? ""), 24))
+        .filter(Boolean)
+      const series = (Array.isArray(c?.series) ? c.series : [])
+        .slice(0, type === "donut" ? 1 : 3)
+        .map((se, i) => ({
+          name: str(se?.name, 28) || `Series ${i + 1}`,
+          values: labels.map((_, k) => value(Array.isArray(se?.values) ? se.values[k] : 0)),
+        }))
+      const unit = str(c?.unit, 8) || null
+      return {
+        type,
+        title: str(c?.title, 48),
+        summary: str(c?.summary, 160),
+        unit,
+        labels,
+        series,
+      }
+    })
+    .filter(
+      (c) =>
+        c.type &&
+        c.title &&
+        c.labels.length >= 2 &&
+        c.series.length &&
+        c.series.some((se) => se.values.some((v) => v > 0)),
+    )
+}
 function cleanScreen(j) {
   const columns = (Array.isArray(j?.table?.columns) ? j.table.columns : [])
     .slice(0, 6)
@@ -159,6 +204,7 @@ function cleanScreen(j) {
       .map((f) => ({ label: str(f?.label, 20), count: num(f?.count) }))
       .filter((f) => f.label),
     table: { columns, rows, statuses },
+    charts: cleanCharts(j?.charts),
     inspector: j?.inspector
       ? {
           title: str(j.inspector.title, 40),

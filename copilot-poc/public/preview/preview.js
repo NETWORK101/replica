@@ -325,12 +325,19 @@
   }
   select(0)
 
+  // Dashboard charts, when the brief asked for them: a responsive grid of accessible charts above the list.
+  const charts =
+    screen.charts?.length && window.replicaCharts
+      ? h("section", "chartgrid", ...screen.charts.map((c) => window.replicaCharts.render(c)))
+      : null
+  if (charts) charts.setAttribute("aria-label", "Charts")
   const main = h(
     "main",
     "content",
     head,
     banner,
     summary,
+    charts,
     filterbar,
     tablewrap,
     h("p", "foot", `Sample data · ${state.branch || "copilot/prototype"}`),
@@ -353,7 +360,7 @@
   layer.className = "pp-pins"
   document.body.append(outline, layer)
   const PICKABLE =
-    "button, a, input, h1, h2, tr, th, .wf-b, .banner, .summary .fig, .seg, .filterbar, .inspector, .appbar, .navlist, .lede, .art, .bar"
+    "button, a, input, h1, h2, tr, th, .chart, .wf-b, .banner, .summary .fig, .seg, .filterbar, .inspector, .appbar, .navlist, .lede, .art, .bar"
   const targetOf = (node) =>
     (node instanceof Element && (node.closest(PICKABLE) || node.closest("main, .content"))) || null
   function describe(t) {
@@ -366,6 +373,7 @@
     if (t.matches("th")) return `${text(t)} column`
     if (t.matches("tr")) return `${text(t.firstElementChild)} row`
     if (t.matches(".fig")) return `${text(t.querySelector("dt"))} figure`
+    if (t.matches(".chart")) return `${text(t.querySelector(".ch-title"))} chart`
     if (t.classList.contains("wf-b")) return `${t.dataset.cap} block`
     return (
       {
