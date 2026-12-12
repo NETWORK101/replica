@@ -999,6 +999,24 @@ function previewState() {
       branch: branchName(),
       screen: current.baseScreen,
     }
+  // Not built yet, from a Figma frame: the starter is that frame's outline.
+  if (!built && current?.figma) {
+    if (!figmaTemplateList.length && !figmaTemplatesLoading)
+      figmaTemplatesLoading = loadFigmaTemplates().then(() => current && setPreview(previewState()))
+    const f = figmaTemplateFor({ figma: current.figma.imageId, title: current.figma.name })
+    if (f.outline?.length)
+      return {
+        built: false,
+        template: {
+          slug: "figma",
+          name: f.name ?? current.figma.name,
+          blurb:
+            f.description || `The layout of the Figma frame "${f.name ?? current.figma.name}".`,
+          outline: f.outline,
+          ratio: f.ratio,
+        },
+      }
+  }
   if (!built) {
     const t = templateBy(current?.template)
     return {
@@ -1119,6 +1137,7 @@ function protoProject(s, projects) {
   input.focus()
 }
 let figmaTemplateList = []
+let figmaTemplatesLoading = null
 async function loadFigmaTemplates() {
   const r = await fetch("api/figma/templates").catch(() => null)
   figmaTemplateList = r?.ok ? ((await r.json()).templates ?? []) : []
