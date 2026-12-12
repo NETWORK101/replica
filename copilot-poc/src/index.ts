@@ -1018,7 +1018,7 @@ export class CopilotSeat extends Container<Env> {
   }
   // Everything except the sealed GitHub sign-in, which is never copied.
   async adminExport(): Promise<[string, unknown][]> {
-    return [...(await this.ctx.storage.list()).entries()].filter(([k]) => k !== "token")
+    return [...(await this.ctx.storage.list()).entries()].filter(([k]) => !CREDENTIAL_KEYS.has(k))
   }
   async adminImport(entries: [string, unknown][]) {
     if ((await this.ctx.storage.list({ limit: 1 })).size)
@@ -1038,7 +1038,14 @@ export class CopilotSeat extends Container<Env> {
         reason: confirmed === null ? "unverified" : "different-account",
       }
     this.localCancel()
-    await this.ctx.storage.delete(["token", "signed-in-until", "agent-tokens", "held-signin"])
+    await this.ctx.storage.delete([
+      "token",
+      "signed-in-until",
+      "agent-tokens",
+      "held-signin",
+      "figma-token",
+      "figma-user",
+    ])
     await this.stop().catch(() => {})
     await this.ctx.storage.put("github-id", githubId)
     return { adopted: true }
@@ -1188,7 +1195,7 @@ export class CopilotSeat extends Container<Env> {
   }
 
   async forget() {
-    await this.ctx.storage.delete("token")
+    await this.ctx.storage.delete(["token", "figma-token", "figma-user"])
     await this.ctx.storage.delete("signed-in-until")
     await this.stop().catch(() => {})
   }
@@ -3500,6 +3507,8 @@ interface FigmaTemplate extends FigmaRef {
   refreshedAt?: number
 }
 const FIGMA_API = "https://api.figma.com/v1"
+// Seat keys that hold credentials: never exported, cleared on sign-out (figma) and on adoption.
+const CREDENTIAL_KEYS = new Set(["token", "figma-token", "agent-tokens"])
 const FIGMA_TOKEN_RE = /^figd_[A-Za-z0-9_-]{20,200}$/
 // A frame link from the Figma editor: /design (or /file, /proto) /<fileKey>/...?node-id=12-34
 function parseFigmaLink(raw: string): { url: string; fileKey: string; nodeId: string } | null {
