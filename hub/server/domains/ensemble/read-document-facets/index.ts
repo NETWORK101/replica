@@ -42,7 +42,7 @@ export function readDocumentFacets(html: string): ReadDocumentFacetsResult {
     tags: [],
     styleSheets: [],
   }
-  visitChildren(document, "", 0, facets)
+  visitChildren(document, "", 0, facets, /white-space\s*:/i.test(html))
   return { ok: true, facets }
 }
 
@@ -51,10 +51,11 @@ function visitChildren(
   path: string,
   depth: number,
   facets: EnsembleDocumentFacets,
+  preserveWhitespace: boolean,
 ) {
   let elementIndex = 0
   for (const node of parent.childNodes) {
-    visitNode(node, path, depth, facets, () => `${path}/${elementIndex++}`)
+    visitNode(node, path, depth, facets, preserveWhitespace, () => `${path}/${elementIndex++}`)
   }
 }
 
@@ -63,6 +64,7 @@ function visitNode(
   parentPath: string,
   depth: number,
   facets: EnsembleDocumentFacets,
+  preserveWhitespace: boolean,
   nextPath: () => string,
 ) {
   if (node.nodeName === "#documentType") {
@@ -72,8 +74,11 @@ function visitNode(
   if (node.nodeName === "#comment") return
   if (node.nodeName === "#text") {
     // Preserve significant whitespace; a presentation-only seat must not rewrite visible text.
-    const text = (node as { value: string }).value
-    if (!text.trim() && !isWhitespaceSensitive(node.parentNode)) return
+    const raw = (node as { value: string }).value
+    const text = preserveWhitespace || isWhitespaceSensitive(node.parentNode)
+      ? raw
+      : raw.replace(/\s+/g, " ").trim()
+    if (!text) return
     if (isRawTextParent(node.parentNode)) return
     facets.content.push(`${parentPath}|${text}`)
     return
@@ -124,14 +129,13 @@ function visitNode(
   }
 
   const template = (element as { content?: ParentNode }).content
-  visitChildren(element, path, depth + 1, facets)
-  if (template) visitChildren(template, `${path}#content`, depth + 1, facets)
+  visitChildren(element, path, depth + 1, facets, preserveWhitespace)
+  if (template) visitChildren(template, `${path}#content`, depth + 1, facets, preserveWhitespace)
 }
 
 function isWhitespaceSensitive(parent: ParentNode | null): boolean {
   while (parent && "tagName" in parent) {
     if (["pre", "textarea"].includes(parent.tagName)) return true
-    if (parent.attrs.some((attribute) => attribute.name === "style" && /white-space\s*:/i.test(attribute.value))) return true
     parent = parent.parentNode
   }
   return false
