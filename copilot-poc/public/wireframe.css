@@ -345,3 +345,91 @@
   position: absolute;
   box-sizing: border-box;
 }
+/* Chart primitives: donut, stacked bars, line with area. */
+.wf-svg,
+.wf-legend {
+  --wf-c1: var(--wf-a-strong);
+  --wf-c2: color-mix(in srgb, var(--wf-a-strong) 62%, var(--wf-a));
+  --wf-c3: var(--wf-a);
+}
+.wf-svg {
+  flex: 1;
+  min-height: 3em;
+  width: 100%;
+  display: block;
+  overflow: visible;
+}
+.wf-svg-donut {
+  max-height: 100%;
+  aspect-ratio: 1;
+  align-self: center;
+  width: auto;
+}
+.wf-svg circle.wf-s1 {
+  stroke: var(--wf-c1);
+}
+.wf-svg circle.wf-s2 {
+  stroke: var(--wf-c2);
+}
+.wf-svg circle.wf-s3 {
+  stroke: var(--wf-c3);
+}
+.wf-svg rect.wf-s1 {
+  fill: var(--wf-c1);
+}
+.wf-svg rect.wf-s2 {
+  fill: var(--wf-c2);
+}
+.wf-svg rect.wf-s3 {
+  fill: var(--wf-c3);
+}
+.wf-svg .wf-grid {
+  stroke: var(--wf-line);
+  stroke-width: 0.5;
+  vector-effect: non-scaling-stroke;
+}
+.wf-svg .wf-fill {
+  fill: var(--wf-c3);
+  opacity: 0.7;
+}
+.wf-svg .wf-stroke {
+  stroke: var(--wf-c2);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.wf-svg .wf-target {
+  stroke: var(--wf-c1);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.wf-legend {
+  display: flex;
+  gap: 1em;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.wf-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  width: 22%;
+  min-width: 3em;
+}
+.wf-key .wf-l {
+  flex: 1;
+}
+.wf-sw {
+  width: 0.7em;
+  height: 0.7em;
+  border-radius: 50%;
+  flex: none;
+}
+.wf-sw.wf-s1 {
+  background: var(--wf-c1);
+}
+.wf-sw.wf-s2 {
+  background: var(--wf-c2);
+}
+.wf-sw.wf-s3 {
+  background: var(--wf-c3);
+}

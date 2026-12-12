@@ -19,6 +19,85 @@
   const lines = (...ws) => ws.map((w) => line(w))
   const repeat = (n, make) => Array.from({ length: n }, (_, i) => make(i))
 
+  const NS = "http://www.w3.org/2000/svg"
+  const sv = (tag, attrs) => {
+    const n = document.createElementNS(NS, tag)
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v))
+    return n
+  }
+  const legend = (n) =>
+    h(
+      "div",
+      "wf-legend",
+      ...repeat(n, (i) =>
+        h("span", "wf-key", h("i", `wf-sw wf-s${i + 1}`), line([46, 52, 40][i % 3])),
+      ),
+    )
+  function chartSvg(type) {
+    const svg = sv("svg", { class: `wf-svg wf-svg-${type}`, "aria-hidden": "true" })
+    if (type === "donut") {
+      // Three arcs on one ring: 22%, 48%, 30% of the circle.
+      svg.setAttribute("viewBox", "0 0 100 100")
+      const C = 2 * Math.PI * 38
+      let at = 0
+      for (const [share, cls] of [
+        [0.22, "wf-s1"],
+        [0.48, "wf-s2"],
+        [0.3, "wf-s3"],
+      ]) {
+        svg.append(
+          sv("circle", {
+            cx: 50,
+            cy: 50,
+            r: 38,
+            fill: "none",
+            class: cls,
+            "stroke-width": 13,
+            "stroke-dasharray": `${share * C} ${C}`,
+            "stroke-dashoffset": -at * C,
+            transform: "rotate(-90 50 50)",
+          }),
+        )
+        at += share
+      }
+    } else if (type === "stackbar") {
+      svg.setAttribute("viewBox", "0 0 120 80")
+      svg.setAttribute("preserveAspectRatio", "none")
+      for (const y of [10, 30, 50, 70])
+        svg.append(sv("line", { x1: 0, x2: 120, y1: y, y2: y, class: "wf-grid" }))
+      const stacks = [
+        [10, 5, 8],
+        [19, 10, 16],
+        [22, 12, 18],
+        [7, 3, 5],
+      ]
+      stacks.forEach((parts, i) => {
+        let top = 70
+        parts.forEach((v, j) => {
+          top -= v
+          svg.append(
+            sv("rect", { x: 10 + i * 28, y: top, width: 16, height: v, class: `wf-s${j + 1}` }),
+          )
+        })
+      })
+    } else {
+      // A rising line with points, the area under it, and a target line across.
+      svg.setAttribute("viewBox", "0 0 120 80")
+      svg.setAttribute("preserveAspectRatio", "none")
+      for (const y of [12, 30, 48, 66])
+        svg.append(sv("line", { x1: 0, x2: 120, y1: y, y2: y, class: "wf-grid" }))
+      const ys = [70, 62, 62, 54, 49, 43, 41, 40, 30, 27, 24, 22, 22, 15, 17, 10, 10]
+      const pts = ys.map((y, i) => [(i * 120) / (ys.length - 1), y])
+      const path = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y}`).join(" ")
+      svg.append(
+        sv("path", { d: `${path} L120 78 L0 78 Z`, class: "wf-fill" }),
+        sv("line", { x1: 0, x2: 120, y1: 20, y2: 20, class: "wf-target" }),
+        sv("path", { d: path, class: "wf-stroke", fill: "none" }),
+      )
+    }
+    return svg
+  }
+
   const KINDS = {
     head: () => [
       h(
@@ -53,6 +132,10 @@
         }),
       ),
     ],
+    // Chart primitives: a title, the shape, and a legend of dots with label bars. SVG so they scale with the block.
+    donut: () => [line(30), chartSvg("donut"), legend(3)],
+    stackbar: () => [line(30), chartSvg("stackbar"), legend(3)],
+    area: () => [line(34), chartSvg("area"), legend(1)],
     table: (n) => [
       h("div", "wf-tr wf-th", ...lines(60, 40, 50, 30)),
       ...repeat(n, (i) => h("div", "wf-tr", ...lines([80, 70, 85, 75][i % 4], 45, 55, 35))),
