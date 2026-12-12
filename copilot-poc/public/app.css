@@ -1095,3 +1095,48 @@ dialog.confirmsheet { width: min(32rem, calc(100% - 2rem)); padding: 20px; displ
 .viewhead h1 { flex: 1 }
 #v-docs .viewhead .grow { display: none }
 .setnav h1 { line-height: 1.25; margin-top: 2px }
+
+/* ---- Memories: real, private, with a disabled Team beta ---- */
+.mscope button[disabled]{color:var(--fgColor-muted);opacity:.6;cursor:not-allowed;display:inline-flex;align-items:center;gap:6px}
+.mscope .beta{font-size:11px;line-height:16px;padding:0 6px;border:1px solid var(--borderColor-default,#d0d7de);border-radius:999px;color:var(--fgColor-muted)}
+.memactions{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;margin:4px 0 12px}
+.memactions .memedit{flex:1 1 100%}
+.memedit{display:flex;flex-direction:column;gap:8px}
+.memedit textarea,.memedit input{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--borderColor-default,#d0d7de);border-radius:6px;background:var(--bgColor-default);color:var(--fgColor-default)}
+.memedit .row{display:flex;gap:8px;justify-content:flex-end}
+.memsection{font-size:12px;font-weight:600;color:var(--fgColor-muted);text-transform:none;margin:16px 0 6px}
+.mem.suggested{border-style:dashed;border-color:var(--fgColor-accent)}
+.memtopics{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0 2px}
+.memtopic{font-size:12px;line-height:18px;padding:0 8px;border-radius:999px;background:var(--bgColor-muted,#f6f8fa);color:var(--fgColor-muted)}
+.memempty{display:flex;flex-direction:column;gap:6px;padding:24px;border:1px dashed var(--borderColor-default,#d0d7de);border-radius:8px;max-width:60ch}
+.memnudge{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px;padding:10px 12px;border:1px solid var(--borderColor-default,#d0d7de);border-radius:8px;background:var(--bgColor-muted,#f6f8fa)}
+.memnudge span{flex:1 1 240px}
+
+/* ---- Primer Dialog: every modal uses the design system's Dialog, not glass ----
+   Solid overlay surface, 12px radius, Primer's floating shadow, a plain backdrop, a 16px semibold
+   title with the close button in its row, Cancel then the primary action at the bottom right. */
+.sheet, dialog.sheet {
+  background: var(--bgColor-default, var(--bg)); border: 0; border-radius: 12px; padding: 16px;
+  box-shadow: 0 0 0 1px var(--borderColor-default, #d1d9e0), 0 40px 80px 0 rgba(37,41,46,.24);
+  -webkit-backdrop-filter: none; backdrop-filter: none
+}
+.sheet:not(dialog) { position: relative }
+.scrim, dialog.sheet::backdrop { background: rgba(31,35,40,.5); -webkit-backdrop-filter: none; backdrop-filter: none }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .scrim, :root:not([data-theme="light"]) dialog.sheet::backdrop { background: rgba(1,4,9,.8) } }
+:root[data-theme="dark"] .scrim, :root[data-theme="dark"] dialog.sheet::backdrop { background: rgba(1,4,9,.8) }
+:root[data-theme="dark"] .sheet, :root[data-theme="dark"] dialog.sheet { box-shadow: 0 0 0 1px var(--borderColor-default, #3d444d), 0 24px 48px 0 rgba(1,4,9,.8) }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sheet, :root:not([data-theme="light"]) dialog.sheet { box-shadow: 0 0 0 1px var(--borderColor-default, #3d444d), 0 24px 48px 0 rgba(1,4,9,.8) } }
+.sheet h2 { font-size: 16px; font-weight: 600; line-height: 1.5 }
+.sheet:has(> .dlgclose) h2:first-of-type { padding-right: 36px }
+.dlgclose { position: absolute; top: 12px; right: 12px; z-index: 1 }
+.sheet .actions { justify-content: flex-end }
+/* Feedback type: Primer RadioGroup (inline radios), not pills. */
+.fbkinds { gap: 16px }
+.fbkinds label { padding: 0; border: 0; border-radius: 0; background: none; font-size: 14px }
+.fbkinds label:has(input:checked) { background: none }
+/* Create: Copilot's mark at the top of the composer. */
+.bigtop { display: flex; align-items: center; padding: 0 6px 6px }
+.bigtop .cpmark { width: 20px; height: 20px; color: var(--fgColor-default) }
+.fbstatus:empty { display: none }
+.sheet .iconbtn { border-color: transparent; background: transparent; box-shadow: none }
+.sheet .iconbtn:hover { background: var(--bgColor-neutral-muted, rgba(129,139,152,.15)) }

@@ -18,15 +18,47 @@ const REFUSALS = {
   "local-timeout": ["Your Local agent didn't answer in time.", "Check the replica-local window on your computer, then try again."],
 }
 
-// Demo memories show the memory pattern (owner, source, expiry, actions). They are not stored anywhere.
-const MEMORIES = [
-  { text: "Guest checkout must stay. Legal confirmed it on 3 Dec.", owner: "Priya", source: "review of prototype #412", days: 60, topics: ["checkout", "legal"] },
-  { text: "Use Primer components only; no custom date pickers.", owner: "Sam", source: "design review", days: 85, topics: ["design system"] },
-  { text: "Returning customers are 64% of desktop orders.", owner: "Alex", source: "analytics note", days: 12, topics: ["checkout", "desktop"] },
-  { text: "Saved cards need a visible way to remove them.", owner: "Priya", source: "design review", days: 40, topics: ["checkout", "accessibility"] },
-  { text: "Focus rings stay visible on every control.", owner: "Sam", source: "accessibility audit", days: 90, topics: ["accessibility", "design system"] },
-  { text: "Kids' accounts need a guardian to approve changes.", owner: "Jordan", source: "review of prototype #398", days: 30, topics: ["legal", "kids"] },
-]
+// Memories: lasting facts and decisions for the current repository, private to you. Copilot reads the saved ones
+// before it plans, builds or drafts a spec. They come from a spec, from a conversation (Copilot suggests, you save) or
+// from you. Loaded per repository; memData holds the current repository's list.
+let memData = [], memRepo = null, memLoading = null
+async function loadMemories(force = false) {
+  if (!force && memRepo === currentRepo) return memData
+  if (memLoading && !force) return memLoading
+  const repo = currentRepo
+  memLoading = fetch(`api/memories?repo=${encodeURIComponent(repo)}`).then((r) => (r.ok ? r.json() : { memories: [] })).catch(() => ({ memories: [] }))
+    .then((body) => { if (repo === currentRepo) { memData = body.memories ?? []; memRepo = repo } memLoading = null; return memData })
+  return memLoading
+}
+const savedMemories = () => memData.filter((m) => m.status === "saved")
+const memDays = (m) => Math.max(0, Math.ceil(((m.expiresAt ?? Date.now()) - Date.now()) / 86_400_000))
+const memSource = (m) => m.source === "manual" ? "added by you" : `${m.source === "spec" ? "spec" : "conversation"} “${m.from?.title || "Untitled"}”`
+async function memApi(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body ?? {}) }).catch(() => null)
+  const out = r ? await r.json().catch(() => ({})) : {}
+  return r?.ok ? out : { error: out.error || "unavailable" }
+}
+const MEM_ERRORS = { capped: "You've used your 20 Copilot asks this hour. Try again later.", "no-evidence": "There isn't enough written yet for Copilot to find anything to remember.",
+  "memory-busy": "Copilot is already looking for memories. Wait for it to finish.", "signed-out": "Sign in again to use Copilot.", unreadable: "Copilot's answer didn't come through. Try again.",
+  "local-offline": "Your Local agent isn't running. Start replica-local, or switch to the Cloud agent.", "local-timeout": "Your Local agent didn't answer in time. Try again." }
+// One Copilot ask: suggest memories from a spec or a conversation. Suggestions wait in the Memories tab to be saved.
+async function suggestMemoriesFrom(kind, id, title) {
+  if (!agent() && !(await connect())) return null
+  const ok = await confirmDialog({ title: "Suggest memories?", body: `Copilot reads the ${kind === "spec" ? "spec" : "conversation"} “${title || "Untitled"}” and suggests up to three lasting facts or decisions for ${currentRepo}. It uses one Copilot ask. Nothing is saved until you choose Save.`,
+    confirmLabel: "Suggest memories", closeLabel: "Close memory suggestions", tone: "primary" })
+  if (!ok) return null
+  toast("Copilot is looking for memories…")
+  const out = await memApi("api/memories/suggest", { repo: currentRepo, kind, id })
+  if (out.error) { toast(MEM_ERRORS[out.error] ?? "Copilot couldn't suggest memories just now. Try again."); return null }
+  memData = out.memories; memRepo = currentRepo
+  toast(out.added ? `${out.added} memor${out.added === 1 ? "y" : "ies"} suggested. Review ${out.added === 1 ? "it" : "them"} in Memories.` : "Copilot found nothing new to remember.")
+  refreshMemoryViews()
+  return out
+}
+function refreshMemoryViews() {
+  $("memcount").textContent = savedMemories().length ? String(savedMemories().length) : ""
+  if (!$("memoriespanel").hidden) renderMemoriesPanel()
+}
 
 // The templates that ship with the standard version, drawn as low-fidelity blocks (templates.js, wireframe.css).
 const TEMPLATES = window.REPLICA_TEMPLATES
@@ -111,56 +143,129 @@ function followThread() {
 // The team memories Copilot read, shown inside the "Read team memories" row. Demo data.
 // Team memories as a list (default) or as a graph of how they connect. The choice is remembered on this device.
 const MEMORY_VIEW_KEY = "replica-poc-memory-view"
-function memoryList({ prefer = "list", size = { width: 400, height: 300 }, onChange, fill = false } = {}) {
+function memoryList({ prefer = "list", size = { width: 400, height: 300 }, onChange, fill = false, actions = false } = {}) {
   const box = el("div", { className: `mems${fill ? " fill" : ""}` })
   let view = prefer; try { view = localStorage.getItem(MEMORY_VIEW_KEY) || prefer } catch {}
+  const set = async (m, body, redraw) => { const out = await memApi(`api/memories/${m.id}`, body); if (out.error) { toast("That didn't save. Try again."); return } Object.assign(m, out); refreshMemoryViews(); redraw() }
   const memoryCard = (memory, redraw) => {
-    const meta = el("small", { textContent: memory.gone ? "Forgotten. Copilot won't use this." : `${memory.owner} · from ${memory.source} · expires in ${memory.days} days` })
-    const item = el("div", { className: `mem${memory.gone ? " gone" : ""}` }, el("div", { textContent: memory.text }), meta)
-    item.append(el("div", { className: "row" }, ...(memory.gone
-      ? [el("button", { type: "button", className: "link", textContent: "Undo", onclick: () => { memory.gone = false; redraw() } })]
-      : [el("button", { type: "button", className: "link", textContent: "Keep 90 more days", onclick: () => { memory.days = 90; redraw() } }),
-         el("button", { type: "button", className: "link", textContent: "Forget", onclick: () => { memory.gone = true; redraw() } })])))
+    const meta = el("small", { textContent: memory.status === "forgotten" ? "Forgotten. Copilot won't use this."
+      : memory.status === "suggested" ? `Suggested by Copilot from ${memSource(memory)}. Not used until you save it.`
+      : `You · from ${memSource(memory)} · expires in ${memDays(memory)} days` })
+    const topics = memory.topics?.length ? el("div", { className: "memtopics" }, ...memory.topics.map((t) => el("span", { className: "memtopic", textContent: t }))) : ""
+    const item = el("div", { className: `mem${memory.status === "forgotten" ? " gone" : ""}${memory.status === "suggested" ? " suggested" : ""}` }, el("div", { textContent: memory.text }), topics, meta)
+    const edit = () => {
+      const input = el("textarea", { rows: 2, maxLength: 200, value: memory.text, "aria-label": "Memory" })
+      const tags = el("input", { type: "text", value: (memory.topics ?? []).join(", "), placeholder: "Topics, comma separated", "aria-label": "Topics" })
+      item.replaceChildren(el("div", { className: "memedit" }, input, tags, el("div", { className: "row" },
+        el("button", { type: "button", className: "link", textContent: "Cancel", onclick: redraw }),
+        el("button", { type: "button", className: "link", textContent: memory.status === "suggested" ? "Save to memory" : "Save", onclick: () => set(memory, { text: input.value, topics: tags.value.split(","), ...(memory.status === "suggested" ? { status: "saved" } : {}) }, redraw) }))))
+      input.focus()
+    }
+    const b = (label, fn) => el("button", { type: "button", className: "link", textContent: label, onclick: fn })
+    item.append(el("div", { className: "row" }, ...(memory.status === "forgotten"
+      ? [b("Restore", () => set(memory, { status: "saved" }, redraw)), b("Delete", async () => {
+          if (!(await confirmDialog({ title: "Delete this memory?", body: "This can't be undone.", confirmLabel: "Delete memory" }))) return
+          await memApi(`api/memories/${memory.id}/delete`); memData = memData.filter((x) => x.id !== memory.id); refreshMemoryViews(); redraw() })]
+      : memory.status === "suggested"
+      ? [b("Save to memory", () => set(memory, { status: "saved" }, redraw)), b("Edit", edit), b("Dismiss", () => set(memory, { status: "forgotten" }, redraw))]
+      : [b("Keep 90 more days", () => set(memory, { keep: true }, redraw)), b("Edit", edit), b("Forget", () => set(memory, { status: "forgotten" }, redraw))])))
     return item
   }
   const toggle = el("div", { className: "mview", role: "group", "ariaLabel": "Memory view" })
   const draw = () => {
     toggle.replaceChildren(...["list", "graph"].map((v) => {
-      const b = el("button", { type: "button", textContent: v === "list" ? "List" : "Graph", onclick: () => { view = v; try { localStorage.setItem(MEMORY_VIEW_KEY, v) } catch {}; draw() } })
-      b.setAttribute("aria-pressed", String(view === v))
-      return b
+      const btn = el("button", { type: "button", textContent: v === "list" ? "List" : "Graph", onclick: () => { view = v; try { localStorage.setItem(MEMORY_VIEW_KEY, v) } catch {}; draw() } })
+      btn.setAttribute("aria-pressed", String(view === v))
+      return btn
     }))
-    const expand = el("button", { type: "button", className: "link mexpand", textContent: "Expand", onclick: () => openMemoryGraph(memoryCard, draw) })
-    const head = el("div", { className: "mhead" }, el("span", { className: "demo", textContent: "demo data" }), el("span", { className: "grow" }), view === "graph" ? expand : null, toggle)
-    if (view === "list") { box.replaceChildren(head, ...MEMORIES.map((m) => memoryCard(m, draw))); onChange?.(); return }
+    // Private now; Team is a visible, disabled beta so people know it's coming.
+    const scope = el("div", { className: "mview mscope", role: "group", "ariaLabel": "Who can see these memories" },
+      el("button", { type: "button", textContent: "Private", "aria-pressed": "true", title: "Only you can see and use these memories" }),
+      el("button", { type: "button", disabled: true, "aria-disabled": "true", title: "Team memories are in beta and not available yet" }, "Team", el("span", { className: "beta", textContent: "Beta" })))
+    const shown = memData.filter((m) => m.status !== "forgotten")
+    const forgotten = memData.filter((m) => m.status === "forgotten")
+    const suggested = shown.filter((m) => m.status === "suggested")
+    const head = el("div", { className: "mhead" }, scope, el("span", { className: "grow" }),
+      view === "graph" && shown.length ? el("button", { type: "button", className: "link mexpand", textContent: "Expand", onclick: () => openMemoryGraph(memoryCard, draw) }) : null, toggle)
+    const bar = actions ? memoryActions(draw) : ""
+    if (!memData.length) {
+      box.replaceChildren(head, bar, el("div", { className: "memempty" }, el("b", { textContent: "No memories yet" }),
+        el("span", { className: "muted", textContent: `Memories are lasting facts and decisions for ${currentRepo} that Copilot reads before it plans, builds or drafts a spec. Add one, or ask Copilot to suggest some from this conversation or a spec.` })))
+      onChange?.(); return
+    }
+    if (view === "list" || !shown.length) {
+      const section = (label, list) => list.length ? [el("h3", { className: "memsection", textContent: `${label} · ${list.length}` }), ...list.map((m) => memoryCard(m, draw))] : []
+      box.replaceChildren(head, bar, ...section("Suggested", suggested), ...section("Saved", shown.filter((m) => m.status === "saved")), ...section("Forgotten", forgotten))
+      onChange?.(); return
+    }
     const { graph, detail } = graphWithDetail(memoryCard, draw, size)
-    box.replaceChildren(head, ...(fill ? [el("div", { className: "gstage" }, graph, detail)] : [graph, detail]))
+    box.replaceChildren(head, bar, ...(fill ? [el("div", { className: "gstage" }, graph, detail)] : [graph, detail]))
     onChange?.()
   }
   draw()
   return box
 }
+// Add a memory by hand, or ask Copilot to suggest some from the open conversation.
+function memoryActions(redraw) {
+  const bar = el("div", { className: "memactions" })
+  const add = el("button", { type: "button", className: "btn small", textContent: "Add memory", onclick: () => {
+    const input = el("textarea", { rows: 2, maxLength: 200, placeholder: "A lasting fact or decision, e.g. “Guest checkout must stay; legal confirmed it.”", "aria-label": "New memory" })
+    const tags = el("input", { type: "text", placeholder: "Topics, comma separated (optional)", "aria-label": "Topics" })
+    const save = el("button", { type: "button", className: "btn small primary", textContent: "Save memory", onclick: async () => {
+      if (input.value.trim().length < 3) { input.focus(); return }
+      const out = await memApi("api/memories", { repo: currentRepo, text: input.value, topics: tags.value.split(",") })
+      if (out.error) { toast("That didn't save. Try again."); return }
+      memData.unshift(out); refreshMemoryViews(); redraw()
+    } })
+    bar.replaceChildren(el("div", { className: "memedit" }, input, tags, el("div", { className: "row" }, el("button", { type: "button", className: "btn small", textContent: "Cancel", onclick: redraw }), save)))
+    input.focus()
+  } })
+  const suggest = current?.id ? el("button", { type: "button", className: "btn small", textContent: "Suggest from this conversation", onclick: () => suggestMemoriesFrom("session", current.id, current.title) }) : null
+  bar.append(add, suggest ?? "")
+  return bar
+}
 function graphWithDetail(memoryCard, redraw, size) {
   const detail = el("div", { className: "mdetail" }, el("p", { className: "faint", textContent: "Select a dot to see the memory, or what links to it." }))
-  const graph = memoryGraph(MEMORIES, { ...size, onSelect: (n) => {
-    if (n.kind === "memory") detail.replaceChildren(memoryCard(n.data, redraw))
+  // The graph links each memory to who owns it, where it came from and its topics.
+  const shown = memData.filter((m) => m.status !== "forgotten").map((m) => ({ ...m, owner: "You", source: memSource(m), ref: m }))
+  const graph = memoryGraph(shown, { ...size, onSelect: (n) => {
+    if (n.kind === "memory") detail.replaceChildren(memoryCard(n.data.ref, redraw))
     else {
-      const linked = MEMORIES.filter((m) => m.owner === n.label || m.source === n.label || m.topics?.includes(n.label))
-      detail.replaceChildren(el("small", { className: "faint", textContent: `${linked.length} ${linked.length === 1 ? "memory links" : "memories link"} to ${n.label}` }), ...linked.map((m) => memoryCard(m, redraw)))
+      const linked = shown.filter((m) => m.owner === n.label || m.source === n.label || m.topics?.includes(n.label))
+      detail.replaceChildren(el("small", { className: "faint", textContent: `${linked.length} ${linked.length === 1 ? "memory links" : "memories link"} to ${n.label}` }), ...linked.map((m) => memoryCard(m.ref, redraw)))
     }
   } })
   return { graph, detail }
 }
+// Primer Dialog: every dialog has a close button in its title row (like the Hub's CanvasDialog). Dialogs built
+// before this existed get one added: it presses the dialog's own Cancel/Close, so each dialog keeps its cleanup.
+const X_ICON = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3.72 3.72a.75.75 0 0 1 1.06 0L8 6.94l3.22-3.22a.749.749 0 0 1 1.275.326.749.749 0 0 1-.215.734L9.06 8l3.22 3.22a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215L8 9.06l-3.22 3.22a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042L6.94 8 3.72 4.78a.75.75 0 0 1 0-1.06Z"/></svg>'
+function addDialogClose(sheet) {
+  if (sheet.querySelector(":scope > .dlgclose, .confirmhead")) return
+  const title = sheet.querySelector("h2")
+  if (!title || title.querySelector("button")) return
+  const btn = el("button", { type: "button", className: "iconbtn dlgclose", "aria-label": "Close", onclick: () => {
+    const own = [...sheet.querySelectorAll("button")].find((b) => b !== btn && /^(cancel|close|not now|done|skip for now)$/i.test(b.textContent.trim()))
+    if (own) return own.click()
+    if (sheet.tagName === "DIALOG") return sheet.close()
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+  } })
+  btn.innerHTML = X_ICON
+  sheet.prepend(btn)
+}
+new MutationObserver(() => document.querySelectorAll(".sheet").forEach(addDialogClose)).observe(document.body, { childList: true, subtree: true })
+document.querySelectorAll(".sheet").forEach(addDialogClose)
+
 // The full graph opens over the page, like Obsidian's graph view, and closes back to the conversation.
 function openMemoryGraph(memoryCard, redrawInline) {
   const back = document.activeElement
   const scrim = el("div", { className: "scrim" })
   const close = () => { scrim.remove(); document.removeEventListener("keydown", onKey); redrawInline(); back?.focus?.() }
   const onKey = (e) => { if (e.key === "Escape") close() }
-  const sheet = el("div", { className: "sheet gsheet", role: "dialog", "ariaModal": "true", "ariaLabel": "Team memory graph" })
+  const sheet = el("div", { className: "sheet gsheet", role: "dialog", "ariaModal": "true", "ariaLabel": "Memory graph" })
   const draw = () => {
     const { graph, detail } = graphWithDetail(memoryCard, draw, { width: 820, height: 560 })
-    sheet.replaceChildren(el("h2", {}, el("span", { textContent: "Team memory graph" }), el("span", { className: "demo", textContent: "demo data" }),
+    sheet.replaceChildren(el("h2", {}, el("span", { textContent: `Memories for ${currentRepo}` }),
       el("button", { type: "button", className: "btn small", textContent: "Close", onclick: close })), graph, detail)
   }
   draw()
@@ -173,7 +278,8 @@ function openMemoryGraph(memoryCard, redrawInline) {
 }
 const lensText = (lenses) => (lenses?.length ? lenses : ["Product"]).join(", ")
 function memoryTool(running) {
-  return parts.tool({ icon: "memory", title: "Read team memories", detail: `${MEMORIES.length} found`, running, ms: 120, body: memoryList() })
+  const n = savedMemories().length
+  return parts.tool({ icon: "memory", title: "Read your memories", detail: n ? `${n} saved` : "none saved yet", running, ms: 120, body: memoryList() })
 }
 function briefTool(lenses, running, ms) {
   return parts.tool({ icon: "check", title: "Check the brief", detail: lensText(lenses), running, ms })
@@ -409,6 +515,7 @@ async function openSession(id) {
   const response = await fetch(`api/sessions/${encodeURIComponent(id)}`)
   if (!response.ok) { location.hash = "#/create"; return }
   current = await response.json()
+  loadMemories(true).then(refreshMemoryViews)
   if (current.screen && !builtSessions().includes(current.id)) markBuilt(current.id)
   renderSession()
 }
@@ -456,7 +563,7 @@ async function send(event) {
     if (first || replan) {
       // Copilot's steps run in front of you: read memories, then check the brief through the lenses.
       const lenses = lensesNow()
-      const request = post("api/message", { sessionId: current.id, message: text, layout: window.replicaLayoutLine(templateBy(current.template)), lenses, replan, ...(current.docId ? { docId: current.docId } : {}) })
+      const request = post("api/message", { sessionId: current.id, repo: currentRepo, message: text, layout: window.replicaLayoutLine(templateBy(current.template)), lenses, replan, ...(current.docId ? { docId: current.docId } : {}) })
       await new Promise((r) => setTimeout(r, 350))
       await thinking.stop()
       const team = await customization()
@@ -496,7 +603,7 @@ async function send(event) {
       const picker = suggestionPicker(plan, true)
       if (picker) { turn.append(picker); motion.enter(picker, { from: 6 }); picker.querySelectorAll(".sugg").forEach((b, i) => motion.enter(b, { from: 4, delay: i * 40 })) }
     } else {
-      const response = await post("api/message", { sessionId: current.id, message: text, layout: window.replicaLayoutLine(templateBy(current.template)), lenses: lensesNow() })
+      const response = await post("api/message", { sessionId: current.id, repo: currentRepo, message: text, layout: window.replicaLayoutLine(templateBy(current.template)), lenses: lensesNow() })
       await stream(response, turn, thinking)
     }
   } catch (error) {
@@ -723,17 +830,18 @@ function setCanvas(which) {
   motion.enter($({ preview: "previewpanel", changes: "changes", memories: "memoriespanel" }[which]), { from: 6 })
 }
 const setChanges = (open) => setCanvas(open ? "changes" : "preview")
-function memoryCount() { return MEMORIES.filter((m) => !m.gone).length }
+function memoryCount() { return savedMemories().length }
 // The Memories tab is the graph, filling the pane: search, zoom and pan in place, details float over it.
 let memoriesResize = null
 function renderMemoriesPanel() {
   const panel = $("memoriespanel")
+  if (memRepo !== currentRepo) { loadMemories().then(() => { if (!panel.hidden) renderMemoriesPanel(); $("memcount").textContent = memoryCount() ? String(memoryCount()) : "" }) }
   const draw = () => {
     const width = Math.max(320, panel.clientWidth - 32)
     const height = Math.max(320, panel.clientHeight - 120)
     panel.replaceChildren(
-      el("p", { className: "memhead", textContent: `What Copilot remembers for ${currentRepo}. Search, zoom, or select a dot to see a memory and what links to it.` }),
-      memoryList({ prefer: "graph", fill: true, size: { width, height }, onChange: () => { $("memcount").textContent = String(memoryCount()) } }))
+      el("p", { className: "memhead", textContent: `Lasting facts and decisions Copilot reads for ${currentRepo} before it plans, builds or drafts a spec. Save Copilot's suggestions, add your own, or forget what no longer holds.` }),
+      memoryList({ prefer: "graph", fill: true, actions: true, size: { width, height }, onChange: () => { $("memcount").textContent = memoryCount() ? String(memoryCount()) : "" } }))
   }
   draw()
   memoriesResize?.disconnect()
@@ -810,6 +918,14 @@ async function fixNotes(notes) {
     markBuilt(current.id)
     setPreview(previewState(), { flash: true })
     refreshBuild()
+    // After each build, offer to keep what was decided. One Copilot ask, only if the person chooses it.
+    const sid = current.id, stitle = current.title
+    const nudge = el("div", { className: "memnudge" },
+      el("span", { textContent: "Anything from this conversation worth remembering for next time?" }),
+      el("button", { type: "button", className: "btn small", textContent: "Suggest memories", onclick: async () => { if (await suggestMemoriesFrom("session", sid, stitle)) { nudge.remove(); setCanvas("memories") } } }),
+      el("button", { type: "button", className: "link", textContent: "Not now", onclick: () => nudge.remove() }))
+    turn.append(nudge)
+    scrollDown()
   } catch (error) {
     await thinking.stop()
     turn.append(refusalTurn(error.message).firstChild)
@@ -1968,6 +2084,7 @@ async function renderDocs() {
         el("small", { className: "faint", textContent: `${d.kind === "upload" ? "Uploaded spec" : "PRD"} · edited ${when(d.updatedAt)}${sent ? ` · sent to @${sent.to} for review` : ""}` })),
       d.sessionId ? el("a", { className: "btn small", href: `#/s/${d.sessionId}`, textContent: "Open prototype" }) : null,
       specBox === "active" ? el("button", { type: "button", className: "btn small", textContent: "Forward for review", onclick: () => specReview(d, renderDocs) }) : null,
+      specBox === "active" ? el("button", { type: "button", className: "btn small", textContent: "Suggest memories", title: `Copilot suggests lasting facts from this spec for ${currentRepo}`, onclick: () => suggestMemoriesFrom("spec", d.id, d.title) }) : null,
       specBox === "active" ? el("button", { type: "button", className: "btn small", textContent: d.project ? "Move" : "Group", title: "Group into a project", onclick: () => specProject(d, projects, renderDocs) }) : null,
       el("button", { type: "button", className: "btn small", textContent: d.archived ? "Restore" : "Archive", onclick: async () => { await docApi(`api/docs/${d.id}`, { archived: !d.archived }); renderDocs() } }),
       d.archived ? el("button", { type: "button", className: "btn small danger", textContent: "Delete", onclick: async () => {
@@ -2255,7 +2372,8 @@ function setRepo(name) {
   document.querySelectorAll("[data-repo]").forEach((n) => { n.textContent = name })
   document.querySelectorAll("[data-repo-title]").forEach((n) => { n.title = name })
   if (current) setPreview(previewState())
-  if (!$("memoriespanel").hidden) renderMemoriesPanel()
+  memRepo = null; memData = []
+  loadMemories().then(refreshMemoryViews)
 }
 let repoCache = null, repoTimer, repoSeq = 0
 async function loadRepos(q) {
