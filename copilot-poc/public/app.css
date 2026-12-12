@@ -7037,3 +7037,26 @@ button.card.figmacard {
   font-size: 12px;
   font-weight: 400;
 }
+/* Every page's column is centred in the content area, like Welcome and Create; the width stays --page-max. */
+.viewhead,
+#v-analytics .viewhead,
+.protogroups,
+.doclist,
+.notecenter,
+.custombody,
+.anwrap,
+.lnwrap,
+.pagebody,
+.settings,
+#v-doc .docwrap {
+  margin-left: auto;
+  margin-right: auto;
+}
+.pagebody > .doclist {
+  margin-left: 0;
+  margin-right: 0;
+}
+/* Intros keep their reading width but start on the centred column's text edge. */
+.view > .pageintro {
+  margin-left: max(var(--page-gutter), calc((100% - var(--page-max)) / 2 + var(--page-gutter)));
+}
