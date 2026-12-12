@@ -3172,34 +3172,29 @@ function drawNotes() {
       : noteProject === "none"
         ? inBox.filter((n) => !n.project)
         : inBox.filter((n) => n.project?.id === noteProject)
-  const proj = (id, title, count, unread) => {
-    const b = el(
-      "button",
-      {
-        type: "button",
-        className: "nproj",
-        onclick: () => {
-          noteProject = id
-          drawNotes()
-        },
-      },
-      el("span", { textContent: title }),
-      unread
-        ? el("span", { className: "badge", textContent: String(unread) })
-        : el("span", { className: "faint", textContent: String(count) }),
-    )
-    b.setAttribute("aria-current", String(noteProject === id))
-    return el("li", {}, b)
-  }
+  // Projects are a dropdown in the bar, so the list keeps the same width as every other page.
+  const opt = (id, title, count, unread) =>
+    el("option", {
+      value: id,
+      selected: noteProject === id,
+      textContent: `${title} · ${unread ? `${unread} unread` : count}`,
+    })
   const unreadAll = noteData.notes.filter((n) => !n.archived && !n.read).length
   const loose = noteData.notes.filter((n) => !n.archived && !n.project)
-  $("noteprojects").replaceChildren(
-    proj("all", "All", noteData.notes.filter((n) => !n.archived).length, unreadAll),
-    ...noteData.projects.map((p) => proj(p.id, p.title || "Untitled", p.count, p.unread)),
+  const select = $("noteproject")
+  select.replaceChildren(
+    opt("all", "All projects", noteData.notes.filter((n) => !n.archived).length, unreadAll),
+    ...noteData.projects.map((p) =>
+      opt(p.id, (p.title || "Untitled").slice(0, 60), p.count, p.unread),
+    ),
     ...(loose.length
-      ? [proj("none", "From your team", loose.length, loose.filter((n) => !n.read).length)]
+      ? [opt("none", "From your team", loose.length, loose.filter((n) => !n.read).length)]
       : []),
   )
+  select.onchange = () => {
+    noteProject = select.value
+    drawNotes()
+  }
   $("notecount").textContent =
     `${shown.length} ${noteBox === "archived" ? "archived" : "notification"}${shown.length === 1 ? "" : "s"}`
   $("notesread").hidden = noteBox === "archived" || !shown.some((n) => !n.read)
@@ -5035,6 +5030,29 @@ function renderCreate() {
       return card
     }),
   )
+  // Frames imported from Figma as templates lead the grid, marked with the Figma logo.
+  fetch("api/figma/templates")
+    .then((r) => (r.ok ? r.json() : { templates: [] }))
+    .then(({ templates }) => {
+      const mine = (templates ?? []).filter((t) => `${t.name} figma`.toLowerCase().includes(q))
+      $("tplgrid")
+        .querySelectorAll(".figmacard")
+        .forEach((n) => n.remove())
+      if (!mine.length) return
+      $("tplcount").textContent = `${shown.length + mine.length} templates`
+      $("tplgrid").prepend(
+        ...mine.map((t) =>
+          el(
+            "button",
+            { type: "button", className: "card figmacard", onclick: () => startFromFigma(t) },
+            figmaThumb(t.imageId, t.name),
+            el("strong", { textContent: t.name }),
+            el("small", { textContent: "Imported from Figma. Start a prototype from this frame." }),
+          ),
+        ),
+      )
+    })
+    .catch(() => {})
   $("tplname").textContent = templateBy(createTemplate).name
   $("tplmenu").replaceChildren(
     el("div", { className: "poph", textContent: "Template" }),
@@ -6576,7 +6594,7 @@ function startFromFigma(t) {
   }, 50)
 }
 const FIGMA_PROMPT =
-  "Use the Figma MCP to read the frame I have selected in Figma (its screenshot and its structure), then call Replica's import_figma_frame tool with them. Import it as a prototype."
+  "Use the Figma MCP to read the frame I have selected in Figma (its screenshot and its structure), then call Replica's import_figma_frame tool with them. Import it to the Templates section."
 function openFigmaImport() {
   const titleId = "figmaimporttitle"
   const dialog = el("dialog", { className: "sheet figmasheet", "aria-labelledby": titleId })
@@ -6634,7 +6652,7 @@ function openFigmaImport() {
     el("p", {
       className: "faint small",
       textContent:
-        "Say “as a template” instead to keep it under Prototypes → From Figma for anyone to start from. One frame at a time; Copilot checks it like a brief before building.",
+        "It appears under Templates on Create, and under Prototypes → From Figma, with the Figma mark. To start working on it straight away, say “import it as a prototype” instead. One frame at a time; Copilot checks it like a brief before building.",
     }),
     el(
       "div",

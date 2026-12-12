@@ -6496,3 +6496,73 @@ dialog.sheet::backdrop {
 :root[data-color-mode="dark"] .btn.danger:not(:hover) {
   color: #ff7b72;
 }
+/* Create: start-from tools sit under the composer, right-aligned below the send arrow */
+.bigtools {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+.bigtools .pop {
+  right: auto;
+  width: 280px;
+}
+.bigbar {
+  justify-content: flex-end;
+}
+@media (max-width: 640px) {
+  .bigtools {
+    justify-content: flex-start;
+  }
+}
+.bigtools {
+  max-width: 700px;
+  margin: 10px auto 0;
+}
+.bigtools .outline {
+  background: var(--bgColor-default, var(--bg));
+}
+/* Unread badge: white on Primer's emphasis blue meets 4.5:1 in both themes (the dark accent fg is 3.09:1). */
+.nav .badge {
+  background: var(--bgColor-accent-emphasis, #0969da);
+}
+button.card.figmacard {
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+/* Notifications: one column at the shared page width; projects are a select in the bar. */
+.notecenter {
+  grid-template-columns: minmax(0, 1fr);
+}
+.noteselect {
+  font: inherit;
+  font-size: 13px;
+  max-width: min(320px, 60vw);
+  height: 28px;
+  padding: 0 28px 0 10px;
+  border: 1px solid var(--borderColor-default, var(--border));
+  border-radius: 6px;
+  background: var(--bgColor-default, var(--bg));
+  color: var(--fgColor-default, var(--fg));
+  text-overflow: ellipsis;
+}
+/* Customize follows the page grid: content starts on the title's line and runs to the shared right edge. */
+.custombody .cwrap {
+  max-width: none;
+  margin: 0;
+}
+/* Segmented controls size to however many options they hold (2 or 3), each label centred. */
+.seg {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+}
+/* The composer and its start-from row span the same column as the Templates grid. */
+.bigcomposer,
+.bigtools {
+  max-width: none;
+}
