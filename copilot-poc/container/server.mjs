@@ -107,7 +107,10 @@ const icon = (v, fallback) => (ICONS.includes(v) ? v : fallback)
 function cleanScreen(j) {
   const columns = (Array.isArray(j?.table?.columns) ? j.table.columns : [])
     .slice(0, 6)
-    .map((c) => ({ label: str(c?.label, 24), kind: KINDS.includes(c?.kind) ? c.kind : "text" }))
+    .map((c) => ({
+      label: str(c?.label, 24),
+      kind: KINDS.includes(c?.kind) ? c.kind : "text",
+    }))
     .filter((c) => c.label)
   const rows = (Array.isArray(j?.table?.rows) ? j.table.rows : [])
     .slice(0, 8)
@@ -122,7 +125,11 @@ function cleanScreen(j) {
   }
   const nav = (Array.isArray(j?.nav) ? j.nav : [])
     .slice(0, 7)
-    .map((n) => ({ label: str(n?.label, 24), icon: icon(n?.icon, "note"), count: num(n?.count) }))
+    .map((n) => ({
+      label: str(n?.label, 24),
+      icon: icon(n?.icon, "note"),
+      count: num(n?.count),
+    }))
     .filter((n) => n.label)
   const screen = {
     app: str(j?.app, 32),
@@ -158,7 +165,10 @@ function cleanScreen(j) {
           action: str(j.inspector.action, 28),
           items: (Array.isArray(j.inspector.items) ? j.inspector.items : [])
             .slice(0, 6)
-            .map((i) => ({ label: str(i?.label, 24), value: str(i?.value, 60) }))
+            .map((i) => ({
+              label: str(i?.label, 24),
+              value: str(i?.value, 60),
+            }))
             .filter((i) => i.label && i.value),
         }
       : null,
@@ -168,7 +178,17 @@ function cleanScreen(j) {
   return screen
 }
 async function writeScreen(req) {
-  const { brief, plan } = await readJson(req)
+  const { brief, plan, current, change } = await readJson(req)
+  // Revising: the current screen (validated again here) plus one requested change.
+  let base = null
+  if (current && typeof current === "object") {
+    try {
+      base = cleanScreen(current)
+    } catch {
+      base = null
+    }
+  }
+  const ask = typeof change === "string" ? change.trim().slice(0, 1000) : ""
   if (typeof brief !== "string" || brief.trim().length < 3 || brief.length > 8000)
     throw Object.assign(new Error("bad-brief"), { status: 400 })
   const willBuild = Array.isArray(plan?.willBuild)
@@ -190,7 +210,14 @@ async function writeScreen(req) {
   })
   try {
     const reply = await session.sendAndWait(
-      { prompt: `Brief:\n<<<\n${brief}\n>>>\nAgreed scope: ${willBuild || "(none)"}` },
+      {
+        prompt:
+          `Brief:\n<<<\n${brief}\n>>>\nAgreed scope: ${willBuild || "(none)"}` +
+          (base
+            ? `\n\nCurrent screen (JSON). Keep everything the change doesn't touch:\n<<<\n${JSON.stringify(base)}\n>>>`
+            : "") +
+          (ask ? `\n\nRequested change:\n<<<\n${ask}\n>>>` : ""),
+      },
       90_000,
     )
     const text = String(reply?.data?.content ?? "")
@@ -243,7 +270,10 @@ async function checkCopilot() {
   try {
     c = await client()
   } catch (error) {
-    return { ok: false, reason: error?.message === "no-copilot" ? "no-copilot" : "unavailable" }
+    return {
+      ok: false,
+      reason: error?.message === "no-copilot" ? "no-copilot" : "unavailable",
+    }
   }
   try {
     const models = await c.listModels()
@@ -321,7 +351,10 @@ async function streamChat(req, res) {
     throw Object.assign(new Error("bad-message"), { status: 400 })
   const { session, fresh } = await conversation(conversationId)
   const prompt = fresh ? primed(history, message) : message
-  res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" })
+  res.writeHead(200, {
+    "content-type": "text/event-stream",
+    "cache-control": "no-store",
+  })
   const write = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
   await new Promise((resolve) => {
     const timer = setTimeout(() => {
@@ -631,7 +664,9 @@ createServer(async (req, res) => {
       "request failed:",
       error?.message === "no-token" ? "no-token" : (error?.name ?? "error"),
     )
-    send(error?.status ?? 500, { error: error?.status ? error.message : "failed" })
+    send(error?.status ?? 500, {
+      error: error?.status ? error.message : "failed",
+    })
   }
 }).listen(Number(process.env.PORT) || 8080, LOCAL ? "127.0.0.1" : undefined, () =>
   console.log(`copilot ${LOCAL ? "local agent" : "seat"} on :${Number(process.env.PORT) || 8080}`),

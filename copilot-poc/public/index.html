@@ -28,7 +28,8 @@
       <div class="signfield" id="signfield" aria-hidden="true"></div>
       <header class="signtop">
         <p class="lockup" aria-label="GitHub Replica × Agents and Humans">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><use href="#mark-github" /></svg
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <use href="#mark-github" /></svg
           ><span aria-hidden="true">Replica</span
           ><span class="lockwith" aria-hidden="true"
             ><span class="lockx">×</span><span class="lockpartner">Agents and Humans</span></span
@@ -49,16 +50,18 @@
         <p class="notice" id="signin-notice" hidden></p>
         <div class="row">
           <a class="btn primary large" id="signin" href="auth/login" hidden
-            ><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#mark-github" /></svg
+            ><svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
+              <use href="#mark-github" /></svg
             >Sign in with GitHub</a
           >
           <a class="btn large" id="devsignin" href="auth/dev" hidden>Local sign-in (dev)</a>
         </div>
       </section>
       <footer class="signfoot">
-        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#copilot" /></svg>Powered
-        by GitHub Copilot · Replica is an open-source project from a GitHub team · enhanced by
-        Agents and Humans
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true">
+          <use href="#copilot" /></svg
+        >Powered by GitHub Copilot · Replica is an open-source project from a GitHub team · enhanced
+        by Agents and Humans
       </footer>
     </main>
 
@@ -315,82 +318,83 @@
                   </svg>
                 </button>
               </div>
+              <div class="bigtools" role="group" aria-label="Start from">
+                <button
+                  class="outline"
+                  id="tplpick"
+                  type="button"
+                  aria-haspopup="menu"
+                  aria-expanded="false"
+                >
+                  <svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
+                    <path
+                      fill="currentColor"
+                      d="M5.75 7.5a.75.75 0 0 1 .75.75v1.5h7.75a.75.75 0 0 1 0 1.5H6.5v1.5a.75.75 0 0 1-1.5 0v-1.5H1.75a.75.75 0 0 1 0-1.5H5v-1.5a.75.75 0 0 1 .75-.75Zm4.5-6a.75.75 0 0 1 .75.75v1.5h3.25a.75.75 0 0 1 0 1.5H11v1.5a.75.75 0 0 1-1.5 0v-1.5H1.75a.75.75 0 0 1 0-1.5H9.5v-1.5a.75.75 0 0 1 .75-.75Z"
+                    />
+                  </svg>
+                  Template: <span id="tplname">Default</span>
+                  <svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
+                    <path
+                      fill="currentColor"
+                      d="M12.78 5.22a.749.749 0 0 1 0 1.06l-4.25 4.25a.749.749 0 0 1-1.06 0L3.22 6.28a.749.749 0 1 1 1.06-1.06L8 8.94l3.72-3.72a.749.749 0 0 1 1.06 0Z"
+                    />
+                  </svg>
+                </button>
+                <div class="pop below" id="tplmenu" role="menu" hidden></div>
+                <button
+                  class="outline"
+                  id="docupload"
+                  type="button"
+                  aria-haspopup="dialog"
+                  title="Start from one of your Specifications, or a document from your computer"
+                >
+                  <svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
+                    <path
+                      fill="currentColor"
+                      d="M2.75 14A1.75 1.75 0 0 1 1 12.25v-2.5a.75.75 0 0 1 1.5 0v2.5c0 .138.112.25.25.25h10.5a.25.25 0 0 0 .25-.25v-2.5a.75.75 0 0 1 1.5 0v2.5A1.75 1.75 0 0 1 13.25 14Zm-1.97-8.03 4.25-4.25a.75.75 0 0 1 1.06 0l4.25 4.25a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215L8.75 4.31v5.94a.75.75 0 0 1-1.5 0V4.31L4.72 7.03a.749.749 0 0 1-1.275-.326.749.749 0 0 1 .215-.734Z"
+                      transform="translate(0 0)"
+                    />
+                  </svg>
+                  Import a spec
+                </button>
+                <input
+                  type="file"
+                  id="docfile"
+                  accept=".md,.markdown,.txt,text/markdown,text/plain"
+                  hidden
+                />
+                <button
+                  class="outline"
+                  id="docnew"
+                  type="button"
+                  title="Build a spec from the PRD template, with Copilot's help"
+                >
+                  <svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
+                    <path
+                      fill="currentColor"
+                      d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914-.013-.011Z"
+                    />
+                  </svg>
+                  Build a spec
+                </button>
+                <button
+                  class="outline"
+                  id="figmaimport"
+                  type="button"
+                  aria-haspopup="dialog"
+                  title="Bring in a single screen or wireframe from Figma through your agent's Figma MCP"
+                >
+                  <svg class="ic" viewBox="0 0 38 57" aria-hidden="true">
+                    <path
+                      fill="currentColor"
+                      d="M19 28.5a9.5 9.5 0 1 1 19 0 9.5 9.5 0 0 1-19 0zM0 47.5A9.5 9.5 0 0 1 9.5 38H19v9.5a9.5 9.5 0 1 1-19 0zM19 0v19h9.5a9.5 9.5 0 1 0 0-19H19zM0 9.5A9.5 9.5 0 0 0 9.5 19H19V0H9.5A9.5 9.5 0 0 0 0 9.5zM0 28.5A9.5 9.5 0 0 0 9.5 38H19V19H9.5A9.5 9.5 0 0 0 0 28.5z"
+                    />
+                  </svg>
+                  Import from Figma
+                </button>
+              </div>
             </form>
-            <div class="bigtools" role="group" aria-label="Start from">
-              <button
-                class="outline"
-                id="tplpick"
-                type="button"
-                aria-haspopup="menu"
-                aria-expanded="false"
-              >
-                <svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
-                  <path
-                    fill="currentColor"
-                    d="M5.75 7.5a.75.75 0 0 1 .75.75v1.5h7.75a.75.75 0 0 1 0 1.5H6.5v1.5a.75.75 0 0 1-1.5 0v-1.5H1.75a.75.75 0 0 1 0-1.5H5v-1.5a.75.75 0 0 1 .75-.75Zm4.5-6a.75.75 0 0 1 .75.75v1.5h3.25a.75.75 0 0 1 0 1.5H11v1.5a.75.75 0 0 1-1.5 0v-1.5H1.75a.75.75 0 0 1 0-1.5H9.5v-1.5a.75.75 0 0 1 .75-.75Z"
-                  />
-                </svg>
-                Template: <span id="tplname">Default</span>
-                <svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
-                  <path
-                    fill="currentColor"
-                    d="M12.78 5.22a.749.749 0 0 1 0 1.06l-4.25 4.25a.749.749 0 0 1-1.06 0L3.22 6.28a.749.749 0 1 1 1.06-1.06L8 8.94l3.72-3.72a.749.749 0 0 1 1.06 0Z"
-                  />
-                </svg>
-              </button>
-              <div class="pop below" id="tplmenu" role="menu" hidden></div>
-              <button
-                class="outline"
-                id="docupload"
-                type="button"
-                aria-haspopup="dialog"
-                title="Start from one of your Specifications, or a document from your computer"
-              >
-                <svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
-                  <path
-                    fill="currentColor"
-                    d="M2.75 14A1.75 1.75 0 0 1 1 12.25v-2.5a.75.75 0 0 1 1.5 0v2.5c0 .138.112.25.25.25h10.5a.25.25 0 0 0 .25-.25v-2.5a.75.75 0 0 1 1.5 0v2.5A1.75 1.75 0 0 1 13.25 14Zm-1.97-8.03 4.25-4.25a.75.75 0 0 1 1.06 0l4.25 4.25a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215L8.75 4.31v5.94a.75.75 0 0 1-1.5 0V4.31L4.72 7.03a.749.749 0 0 1-1.275-.326.749.749 0 0 1 .215-.734Z"
-                    transform="translate(0 0)"
-                  />
-                </svg>
-                Import a document
-              </button>
-              <input
-                type="file"
-                id="docfile"
-                accept=".md,.markdown,.txt,text/markdown,text/plain"
-                hidden
-              />
-              <button
-                class="outline"
-                id="docnew"
-                type="button"
-                title="Build a spec from the PRD template, with Copilot's help"
-              >
-                <svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
-                  <path
-                    fill="currentColor"
-                    d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914-.013-.011Z"
-                  />
-                </svg>
-                Build a spec
-              </button>
-              <button
-                class="outline"
-                id="figmaimport"
-                type="button"
-                aria-haspopup="dialog"
-                title="Bring in a single screen or wireframe from Figma through your agent's Figma MCP"
-              >
-                <svg class="ic" viewBox="0 0 38 57" aria-hidden="true">
-                  <path
-                    fill="currentColor"
-                    d="M19 28.5a9.5 9.5 0 1 1 19 0 9.5 9.5 0 0 1-19 0zM0 47.5A9.5 9.5 0 0 1 9.5 38H19v9.5a9.5 9.5 0 1 1-19 0zM19 0v19h9.5a9.5 9.5 0 1 0 0-19H19zM0 9.5A9.5 9.5 0 0 0 9.5 19H19V0H9.5A9.5 9.5 0 0 0 0 9.5zM0 28.5A9.5 9.5 0 0 0 9.5 38H19V19H9.5A9.5 9.5 0 0 0 0 28.5z"
-                  />
-                </svg>
-                Import from Figma
-              </button>
-            </div>
+
             <div class="sechead">
               <h2>Templates</h2>
               <span class="faint" id="tplcount"></span
@@ -484,7 +488,8 @@
             <p class="faint doclinked" id="doclinked" hidden></p>
             <details class="docsource" id="docsourcebox">
               <summary>
-                Notes and uploaded text <span class="faint" id="docsourcecount"></span>
+                Notes and uploaded text
+                <span class="faint" id="docsourcecount"></span>
               </summary>
               <p class="muted small">
                 Copilot drafts from these. Paste research, a brief, meeting notes or an existing
@@ -530,6 +535,9 @@
               </p>
             </section>
           </div>
+        </section>
+        <section class="view" id="v-figma" aria-labelledby="fgtitle" hidden>
+          <div id="figmapage"></div>
         </section>
         <section class="view" id="v-learnings" aria-labelledby="lntitle" hidden>
           <header class="viewhead"><h1 id="lntitle">Learnings</h1></header>
@@ -643,6 +651,15 @@
               </svg>
               Agent access (MCP)</a
             >
+            <a class="snav" href="#/settings/figma" data-set="figma"
+              ><svg class="ic figmaic" viewBox="0 0 38 57" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  d="M19 28.5a9.5 9.5 0 1 1 19 0 9.5 9.5 0 0 1-19 0ZM0 47.5A9.5 9.5 0 0 1 9.5 38H19v9.5a9.5 9.5 0 1 1-19 0ZM19 0v19h9.5a9.5 9.5 0 1 0 0-19H19ZM0 9.5A9.5 9.5 0 0 0 9.5 19H19V0H9.5A9.5 9.5 0 0 0 0 9.5ZM0 28.5A9.5 9.5 0 0 0 9.5 38H19V19H9.5A9.5 9.5 0 0 0 0 28.5Z"
+                />
+              </svg>
+              Figma</a
+            >
             <h2>Administration</h2>
             <a class="snav" aria-disabled="true" title="Not in this proof of concept"
               ><svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
@@ -729,17 +746,26 @@
               <div class="localsetup" id="localsetup" hidden></div>
               <div id="agentsetup"></div>
             </section>
+            <section id="set-figma" hidden>
+              <h2 class="sh">Figma</h2>
+              <p class="muted">
+                Connect your Figma account to paste a frame link on Create and bring that frame in
+                as a template. Replica reads only the frames you link to, with a read-only personal
+                access token that is stored encrypted in your private seat and never shown again.
+              </p>
+              <div id="figmaconn"></div>
+            </section>
             <section id="set-agents" hidden>
               <h2 class="sh">Agent access (MCP)</h2>
               <p class="muted">
                 Let any agent that speaks MCP (Claude Code, Codex, Kiro and others) work with
-                Copilot here. <strong>Your agent supplies the conversation</strong>: the brief,
-                answers to Copilot's questions and feedback.
-                <strong>GitHub Copilot does the work</strong>: planning, designing and building, on
-                your Copilot seat and on the agent you chose (cloud or local, under Copilot
-                connection). Messages an agent sends show "via" the token's name, and Copilot's
-                replies show which Copilot agent answered. Each Copilot step counts toward your 20
-                asks an hour.
+                Copilot here.
+                <strong>Your agent supplies the conversation</strong>: the brief, answers to
+                Copilot's questions and feedback. <strong>GitHub Copilot does the work</strong>:
+                planning, designing and building, on your Copilot seat and on the agent you chose
+                (cloud or local, under Copilot connection). Messages an agent sends show "via" the
+                token's name, and Copilot's replies show which Copilot agent answered. Each Copilot
+                step counts toward your 20 asks an hour.
               </p>
               <div class="mcpblock">
                 <h3>Server</h3>
@@ -792,8 +818,8 @@
               <div class="mcpblock">
                 <h3>Connect your agent</h3>
                 <p class="muted small">
-                  Keep the token in an environment variable, <code>REPLICA_TOKEN</code>, rather than
-                  in a config file you might commit.
+                  Keep the token in an environment variable,
+                  <code>REPLICA_TOKEN</code>, rather than in a config file you might commit.
                 </p>
                 <div class="ktabs" role="tablist" id="mcptabs"></div>
                 <pre class="tcode mcpsnippet" id="mcpsnippet"></pre>
@@ -1214,7 +1240,8 @@
                     <svg class="mini" viewBox="0 0 24 24" aria-hidden="true">
                       <use href="#copilot" />
                     </svg>
-                    <span id="lens-label">Product</span> <span class="faint">lens</span>
+                    <span id="lens-label">Product</span>
+                    <span class="faint">lens</span>
                   </summary>
                   <div class="menu lensmenu" role="group" aria-label="Lenses">
                     <label

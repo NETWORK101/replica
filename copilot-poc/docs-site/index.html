@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Replica Copilot docs</title>
+    <title>Replica × Agents and Humans docs</title>
     <meta
       name="description"
       content="Everything Replica's Copilot harness can do, and how to use each part."
@@ -134,6 +134,19 @@
       .top b {
         font-size: 15px;
         white-space: nowrap;
+      }
+      .top .lockx {
+        color: var(--muted);
+        margin: 0 2px;
+      }
+      .top .partner {
+        white-space: nowrap;
+      }
+      .hero .kicker {
+        margin: 0 0 6px;
+        color: var(--muted);
+        font-size: 14px;
+        font-weight: 600;
       }
       .top .crumb {
         color: var(--muted);
@@ -383,6 +396,8 @@
           padding: 24px 16px 72px;
         }
         .top .crumb,
+        .top .lockx,
+        .top .partner,
         .top .hide-sm {
           display: none;
         }
@@ -422,8 +437,11 @@
       <button class="btn menu" type="button" aria-expanded="false" aria-controls="toc" id="menu">
         Contents
       </button>
-      <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><use href="#copilot" /></svg>
-      <b>Replica Copilot</b><span class="crumb">/ Documentation</span>
+      <svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
+        <use href="#copilot" />
+      </svg>
+      <b>Replica</b><span class="lockx" aria-hidden="true">×</span
+      ><b class="partner">Agents and Humans</b><span class="crumb hide-sm">/ Copilot docs</span>
       <span class="grow"></span>
       <a class="btn hide-sm" href="https://network101.github.io/replica/">Storybook</a>
       <a class="btn primary" href="https://replica.agentsandhumans.ai/copilot/">Open Replica</a>
@@ -464,6 +482,7 @@
       <main id="main">
         <div class="doc">
           <section id="overview" class="hero">
+            <p class="kicker">Replica × Agents and Humans</p>
             <h1>Replica Copilot</h1>
             <p class="lede">
               Describe a product idea, and GitHub Copilot turns it into a working prototype built
@@ -535,8 +554,8 @@
               </tr>
             </table>
             <p>
-              The guided connect dialog walks through it in three steps: <b>Choose</b>,
-              <b>Set up</b>, <b>Ready</b>. You can switch agents later in Settings.
+              The guided connect dialog walks through it in three steps:
+              <b>Choose</b>, <b>Set up</b>, <b>Ready</b>. You can switch agents later in Settings.
             </p>
           </section>
 
@@ -557,8 +576,9 @@
             ></a>
             <ol>
               <li>
-                Describe what you want in the box under <b>What should we create?</b> Plain language
-                is fine: who it's for and what they need to do.
+                Describe what you want in the box under
+                <b>What should we create?</b> Plain language is fine: who it's for and what they
+                need to do.
               </li>
               <li>
                 Optional: pick a <b>Template</b>. There are 12 low-fidelity starting layouts
@@ -566,12 +586,13 @@
                 from a blank canvas.
               </li>
               <li>
-                Optional: <b>Import a document</b> (a <code>.md</code> or <code>.txt</code> file, or
-                one of your Specifications), or <b>Build a spec</b> from the PRD template first.
+                Optional: <b>Import a spec</b> (a <code>.md</code> or <code>.txt</code> file, or one
+                of your Specifications), or <b>Build a spec</b> from the PRD template first.
               </li>
               <li>
-                Press the arrow button, or <kbd>Enter</kbd> (<kbd>Shift</kbd>+<kbd>Enter</kbd> adds
-                a new line). Copilot checks your brief and replies with a plan.
+                Press the arrow button, or
+                <kbd>Enter</kbd> (<kbd>Shift</kbd>+<kbd>Enter</kbd> adds a new line). Copilot checks
+                your brief and replies with a plan.
               </li>
             </ol>
           </section>
@@ -579,9 +600,9 @@
           <section id="lenses">
             <h2>Lenses</h2>
             <p>
-              Copilot reviews every brief through up to four lenses: <b>Product</b>,
-              <b>Engineering</b>, <b>Design</b> and <b>Content</b>. Choose them from the lens button
-              under the message box. Each lens is backed by an editable file
+              Copilot reviews every brief through up to four lenses:
+              <b>Product</b>, <b>Engineering</b>, <b>Design</b> and <b>Content</b>. Choose them from
+              the lens button under the message box. Each lens is backed by an editable file
               (<code>product.md</code>, <code>engineering.md</code>, <code>design.md</code>,
               <code>content.md</code>) in <a href="#customize">Customize</a>, so the team's
               standards shape every plan.
@@ -674,7 +695,8 @@
               <tr>
                 <td>Memories</td>
                 <td>
-                  What Copilot remembers for this repository. See <a href="#memories">Memories</a>.
+                  What Copilot remembers for this repository. See
+                  <a href="#memories">Memories</a>.
                 </td>
               </tr>
             </table>
@@ -988,8 +1010,9 @@ bearer_token_env_var = "REPLICA_TOKEN"</code></pre>
               </tr>
             </table>
             <p>
-              Messages an agent sends appear in the conversation as "via <i>token name</i> (MCP)".
-              Tokens last 90 days, you can hold five, and revoking one stops it at once.
+              Messages an agent sends appear in the conversation as "via
+              <i>token name</i> (MCP)". Tokens last 90 days, you can hold five, and revoking one
+              stops it at once.
             </p>
           </section>
 
@@ -1052,7 +1075,8 @@ node connector/replica-local.mjs</code></pre>
 
           <footer>
             Replica Copilot proof of concept ·
-            <a href="https://github.com/NETWORK101/replica/tree/main/copilot-poc">Source</a> ·
+            <a href="https://github.com/NETWORK101/replica/tree/main/copilot-poc">Source</a>
+            ·
             <a href="https://github.com/NETWORK101/replica/blob/main/copilot-poc/README.md"
               >README</a
             >

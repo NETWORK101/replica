@@ -63,7 +63,13 @@ async function aesKey(env: Env) {
 // before a login changed hands can't reach the new owner's seat.
 async function makeSession(env: Env, login: string, id: number) {
   const body = b64url(
-    encoder.encode(JSON.stringify({ l: login, i: id, e: Date.now() + SESSION_HOURS * 3600_000 })),
+    encoder.encode(
+      JSON.stringify({
+        l: login,
+        i: id,
+        e: Date.now() + SESSION_HOURS * 3600_000,
+      }),
+    ),
   )
   return `${body}.${await hmac(env.SESSION_SECRET, body)}`
 }
@@ -113,7 +119,11 @@ function setCookie(name: string, value: string, maxAge: number, secure: boolean,
 const json = (status: number, value: unknown, headers: HeadersInit = {}) =>
   new Response(JSON.stringify(value), {
     status,
-    headers: { "content-type": "application/json", "cache-control": "no-store", ...headers },
+    headers: {
+      "content-type": "application/json",
+      "cache-control": "no-store",
+      ...headers,
+    },
   })
 const redirect = (location: string, cookies: string[] = []) => {
   const headers = new Headers({ location, "cache-control": "no-store" })
@@ -160,7 +170,9 @@ import puppeteer from "@cloudflare/puppeteer"
 import { appCanPush, appReposFor, openPullRequest, type AppConfig, type PrFile } from "./github-app"
 import "../public/prd-template.js"
 const PRD = (
-  globalThis as unknown as { REPLICA_PRD: { key: string; title: string; hint: string }[] }
+  globalThis as unknown as {
+    REPLICA_PRD: { key: string; title: string; hint: string }[]
+  }
 ).REPLICA_PRD
 
 function seat(env: Env, login: string) {
@@ -290,11 +302,18 @@ export default {
         const entries = await target.adminExport()
         const copied = await getContainer(env.COPILOT_SEAT, name).adminImport(entries)
         const check = await getContainer(env.COPILOT_SEAT, name).adminAudit()
-        return json(200, { backup: name, copied, conversations: check.conversations })
+        return json(200, {
+          backup: name,
+          copied,
+          conversations: check.conversations,
+        })
       }
       if (path === "/admin/adopt" && typeof body.githubId === "number") {
         const r = await target.adminAdopt(body.githubId)
-        return json(r.adopted ? 200 : 409, { ...r, audit: await target.adminAudit() })
+        return json(r.adopted ? 200 : 409, {
+          ...r,
+          audit: await target.adminAudit(),
+        })
       }
       return json(400, { error: "action" })
     }
@@ -351,7 +370,12 @@ export default {
       }
       const text = await request.text()
       if (text.length > 1_100_000) return json(413, { error: "too-large" })
-      let body: { id?: unknown; status?: unknown; contentType?: unknown; body?: unknown } = {}
+      let body: {
+        id?: unknown
+        status?: unknown
+        contentType?: unknown
+        body?: unknown
+      } = {}
       try {
         body = JSON.parse(text)
       } catch {
@@ -366,7 +390,10 @@ export default {
       const login = await readSession(env, request)
       if (!login) return json(401, { error: "signed-out" })
       if (path === "/api/me")
-        return json(200, { login, devLogin: env.DEV_LOGIN === "true" && local })
+        return json(200, {
+          login,
+          devLogin: env.DEV_LOGIN === "true" && local,
+        })
       if (request.method === "GET" && path === "/api/sessions")
         return json(200, { sessions: await seat(env, login).listSessions() })
       const meta = /^\/api\/sessions\/([\w-]{8,64})\/(meta|delete)$/.exec(path)
@@ -398,7 +425,38 @@ export default {
         })
       }
       if (request.method === "GET" && path === "/api/figma/templates")
-        return json(200, { templates: await seat(env, login).listFigmaTemplates() })
+        return json(200, {
+          templates: await seat(env, login).listFigmaTemplates(),
+        })
+      // Figma connection (personal access token, sealed in the seat) and link imports.
+      if (path === "/api/figma/connection" && request.method === "GET")
+        return json(200, await seat(env, login).figmaConnection())
+      const figPost =
+        /^\/api\/figma\/(connect|disconnect|import)$|^\/api\/figma\/templates\/([\w-]{8,64})\/(edit|refresh|change|undo)$/.exec(
+          path,
+        )
+      if (figPost) {
+        if (request.method !== "POST") return json(405, { error: "method" })
+        if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
+        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+        const s = seat(env, login)
+        const out = (r: { error: string; status?: number } | object) =>
+          "error" in r
+            ? json((r as { status?: number }).status ?? 400, { error: r.error })
+            : json(200, r)
+        const [, act, id, op] = figPost
+        if (act === "connect") return out(await s.connectFigma(body.token))
+        if (act === "disconnect") return (await s.disconnectFigma(), json(200, { ok: true }))
+        if (act === "import") return out(await s.importFigmaLink(body.link))
+        if (op === "edit") {
+          const t = await s.updateFigmaTemplate(id, body)
+          return t ? out(t) : json(404, { error: "not-found" })
+        }
+        if (op === "refresh") return out(await s.refreshFigmaTemplate(id))
+        if (op === "change") return await s.changeFigmaTemplate(id, body.change)
+        const t = await s.undoFigmaTemplate(id)
+        return t ? json(200, { template: t }) : json(400, { error: "nothing-to-undo" })
+      }
       const figDel = /^\/api\/figma\/templates\/([\w-]{8,64})\/delete$/.exec(path)
       if (figDel) {
         if (request.method !== "POST") return json(405, { error: "method" })
@@ -522,7 +580,9 @@ export default {
           return d ? json(200, d) : json(400, { error: "bad-doc" })
         }
         if (docPath[2] === "delete")
-          return json(200, { deleted: await seat(env, login).deleteDoc(docPath[1]) })
+          return json(200, {
+            deleted: await seat(env, login).deleteDoc(docPath[1]),
+          })
         if (docPath[2] === "review") {
           const to = await forwardTarget(env, login, body.to)
           if ("error" in to) return json(to.status, { error: to.error })
@@ -621,9 +681,17 @@ export default {
             title: `Pull request #${result.number} opened`,
             text: `In ${repo}. Review and merge it on GitHub.`,
             href: result.url,
-            project: { id: sessionId, title: String((session as { title?: string }).title ?? "") },
+            project: {
+              id: sessionId,
+              title: String((session as { title?: string }).title ?? ""),
+            },
           })
-        return json(200, { repo, url: result.url, number: result.number, reused: result.reused })
+        return json(200, {
+          repo,
+          url: result.url,
+          number: result.number,
+          reused: result.reused,
+        })
       }
       if (request.method === "GET" && path === "/api/repo-context")
         return json(
@@ -659,7 +727,10 @@ export default {
             typeof input.kind === "string" ? input.kind : "",
             typeof input.id === "string" ? input.id : "",
           )
-        if (mem[2]) return json(200, { deleted: await seat(env, login).deleteMemory(mem[1]) })
+        if (mem[2])
+          return json(200, {
+            deleted: await seat(env, login).deleteMemory(mem[1]),
+          })
         const hit = await seat(env, login).updateMemory(mem[1], input)
         return hit ? json(200, hit) : json(404, { error: "not-found" })
       }
@@ -671,7 +742,10 @@ export default {
         if (request.method !== "POST") return json(405, { error: "method" })
         if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
         if (learn[1] === "run") return seat(env, login).runLearnings()
-        if (learn[2]) return json(200, { deleted: await seat(env, login).deleteLearning(learn[1]) })
+        if (learn[2])
+          return json(200, {
+            deleted: await seat(env, login).deleteLearning(learn[1]),
+          })
         const input = ((await request.json().catch(() => null)) ?? {}) as {
           status?: unknown
           title?: unknown
@@ -687,7 +761,9 @@ export default {
           return json(200, { mode: await seat(env, login).getAgentMode() })
         if (request.method !== "POST") return json(405, { error: "method" })
         if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
-        const body = (await request.json().catch(() => ({}))) as { mode?: unknown }
+        const body = (await request.json().catch(() => ({}))) as {
+          mode?: unknown
+        }
         return json(200, await seat(env, login).setAgentMode(body.mode))
       }
       if (request.method === "GET" && path === "/api/repos") {
@@ -790,7 +866,13 @@ export default {
         if (!kind || !text) return json(400, { error: "bad-feedback" })
         // Each person can send a few notes an hour (tracked in their own seat), so nobody can flood the shared inbox.
         if (!(await seat(env, login).takeFeedbackSlot())) return json(429, { error: "capped" })
-        await feedbackInbox(env).saveFeedback({ login, kind, text, page, at: Date.now() })
+        await feedbackInbox(env).saveFeedback({
+          login,
+          kind,
+          text,
+          page,
+          at: Date.now(),
+        })
         console.log("feedback received", kind) // no login or text in logs; readers use GET /api/feedback
         return json(200, { ok: true })
       }
@@ -907,7 +989,9 @@ export class CopilotSeat extends Container<Env> {
   async adminAudit() {
     const all = await this.ctx.storage.list()
     const keys = [...all.keys()]
-    let tokenCheck: { id?: number; login?: string; error?: string } = { error: "no stored sign-in" }
+    let tokenCheck: { id?: number; login?: string; error?: string } = {
+      error: "no stored sign-in",
+    }
     const previous = await this.token().catch(() => null)
     if (previous) {
       const r = await fetch("https://api.github.com/user", {
@@ -934,7 +1018,7 @@ export class CopilotSeat extends Container<Env> {
   }
   // Everything except the sealed GitHub sign-in, which is never copied.
   async adminExport(): Promise<[string, unknown][]> {
-    return [...(await this.ctx.storage.list()).entries()].filter(([k]) => k !== "token")
+    return [...(await this.ctx.storage.list()).entries()].filter(([k]) => !CREDENTIAL_KEYS.has(k))
   }
   async adminImport(entries: [string, unknown][]) {
     if ((await this.ctx.storage.list({ limit: 1 })).size)
@@ -949,9 +1033,19 @@ export class CopilotSeat extends Container<Env> {
     const audit = await this.adminAudit()
     const confirmed = audit.githubId ?? audit.tokenCheck.id ?? null
     if (confirmed !== githubId)
-      return { adopted: false, reason: confirmed === null ? "unverified" : "different-account" }
+      return {
+        adopted: false,
+        reason: confirmed === null ? "unverified" : "different-account",
+      }
     this.localCancel()
-    await this.ctx.storage.delete(["token", "signed-in-until", "agent-tokens", "held-signin"])
+    await this.ctx.storage.delete([
+      "token",
+      "signed-in-until",
+      "agent-tokens",
+      "held-signin",
+      "figma-token",
+      "figma-user",
+    ])
     await this.stop().catch(() => {})
     await this.ctx.storage.put("github-id", githubId)
     return { adopted: true }
@@ -1005,7 +1099,10 @@ export class CopilotSeat extends Container<Env> {
     this.localJobs.push(job)
     this.localWake?.()
     const r = await result
-    return new Response(r.body, { status: r.status, headers: { "content-type": r.contentType } })
+    return new Response(r.body, {
+      status: r.status,
+      headers: { "content-type": r.contentType },
+    })
   }
   async localPoll(via: string, hash: string): Promise<LocalJob | null> {
     this.localSeen = Date.now()
@@ -1098,7 +1195,7 @@ export class CopilotSeat extends Container<Env> {
   }
 
   async forget() {
-    await this.ctx.storage.delete("token")
+    await this.ctx.storage.delete(["token", "figma-token", "figma-user"])
     await this.ctx.storage.delete("signed-in-until")
     await this.stop().catch(() => {})
   }
@@ -1259,7 +1356,12 @@ export class CopilotSeat extends Container<Env> {
   }
   async updateMemory(
     id: string,
-    input: { status?: unknown; text?: unknown; topics?: unknown; keep?: unknown },
+    input: {
+      status?: unknown
+      text?: unknown
+      topics?: unknown
+      keep?: unknown
+    },
   ) {
     const all = await this.readMemories()
     const hit = all.find((m) => m.id === id)
@@ -1330,7 +1432,9 @@ export class CopilotSeat extends Container<Env> {
         8080,
       )
       if (!reply.ok) return new Response(reply.body, reply)
-      const raw = (await reply.json().catch(() => null)) as { suggestions?: unknown[] } | null
+      const raw = (await reply.json().catch(() => null)) as {
+        suggestions?: unknown[]
+      } | null
       // Re-read after the Copilot call so changes made meanwhile are kept; no await between this read and the write.
       const all = await this.readMemories()
       const known = new Set(all.filter((m) => m.repo === repo).map((m) => m.text.toLowerCase()))
@@ -1355,7 +1459,10 @@ export class CopilotSeat extends Container<Env> {
       all.unshift(...added)
       await this.writeMemories(all)
       await this.track("memory_suggestions", from!.id)
-      return json(200, { added: added.length, memories: all.filter((m) => m.repo === repo) })
+      return json(200, {
+        added: added.length,
+        memories: all.filter((m) => m.repo === repo),
+      })
     } finally {
       this.memoryRunning = false
     }
@@ -1389,7 +1496,10 @@ export class CopilotSeat extends Container<Env> {
       session?.messages.forEach((m, i) => {
         if (m.role !== "user" || evidence.length >= 60) return
         const id = `${summary.id.slice(0, 8)}-${i}`
-        evidence.push({ id, text: m.text.split("\n\nAttached ")[0].slice(0, 400) })
+        evidence.push({
+          id,
+          text: m.text.split("\n\nAttached ")[0].slice(0, 400),
+        })
         where.set(id, { session: summary.id, title: summary.title })
       })
       if (evidence.length >= 60) break
@@ -1405,7 +1515,10 @@ export class CopilotSeat extends Container<Env> {
       new Request("https://seat/learn", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ evidence, existing: before.map((l) => l.title) }),
+        body: JSON.stringify({
+          evidence,
+          existing: before.map((l) => l.title),
+        }),
       }),
       8080,
     )
@@ -1466,7 +1579,12 @@ export class CopilotSeat extends Container<Env> {
     )
     const day = new Date().toISOString().slice(0, 10)
     const days = (await this.ctx.storage.get<Record<string, LearningDay>>("learning-days")) ?? {}
-    const d = days[day] ?? { analyzed: 0, categorized: 0, suggestions: 0, runs: 0 }
+    const d = days[day] ?? {
+      analyzed: 0,
+      categorized: 0,
+      suggestions: 0,
+      runs: 0,
+    }
     days[day] = {
       analyzed: d.analyzed + evidence.length,
       categorized: d.categorized + categorized,
@@ -1595,6 +1713,294 @@ export class CopilotSeat extends Container<Env> {
     if (!sessions.some((s) => s.figma === gone.imageId)) await this.dropFigmaImage(gone.imageId)
     return true
   }
+  // ---- Figma connection: a personal access token, sealed with TOKEN_KEY like the GitHub token ----
+  private async figmaToken(): Promise<string | null> {
+    const sealed = (await this.ctx.storage.get<string>("figma-token")) ?? null
+    if (!sealed) return null
+    const [iv, data] = sealed.split(".")
+    const plain = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: fromB64url(iv) },
+      await aesKey(this.env),
+      fromB64url(data),
+    )
+    return new TextDecoder().decode(plain)
+  }
+  async figmaConnection(): Promise<{
+    connected: boolean
+    handle?: string
+    since?: number
+  }> {
+    const who = await this.ctx.storage.get<{ handle: string; since: number }>("figma-user")
+    return who && (await this.ctx.storage.get("figma-token"))
+      ? { connected: true, ...who }
+      : { connected: false }
+  }
+  async connectFigma(token: unknown): Promise<{ ok: true; handle: string } | { error: string }> {
+    if (typeof token !== "string" || !FIGMA_TOKEN_RE.test(token.trim()))
+      return { error: "figma-bad-token" }
+    const r = await fetch(`${FIGMA_API}/me`, {
+      headers: { "X-Figma-Token": token.trim() },
+    }).catch(() => null)
+    if (!r) return { error: "figma-unreachable" }
+    if (r.status === 403 || r.status === 401) return { error: "figma-bad-token" }
+    if (!r.ok) return { error: "figma-unreachable" }
+    const me = (await r.json().catch(() => ({}))) as {
+      handle?: string
+      email?: string
+    }
+    const handle = String(me.handle || "Figma account").slice(0, 60)
+    const iv = crypto.getRandomValues(new Uint8Array(12))
+    const sealed = await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv },
+      await aesKey(this.env),
+      encoder.encode(token.trim()),
+    )
+    await this.ctx.storage.put("figma-token", `${b64url(iv)}.${b64url(sealed)}`)
+    await this.ctx.storage.put("figma-user", { handle, since: Date.now() })
+    return { ok: true, handle }
+  }
+  async disconnectFigma(): Promise<void> {
+    await this.ctx.storage.delete("figma-token")
+    await this.ctx.storage.delete("figma-user")
+  }
+  // Reads one frame by link through Figma's REST API: its outline and a PNG (JPEG if the PNG is too big).
+  private async readFigmaFrame(link: string): Promise<
+    | {
+        url: string
+        name: string
+        structure: string
+        regions: string[]
+        mime: string
+        data: string
+      }
+    | { error: string; status: number }
+  > {
+    const ref = parseFigmaLink(link)
+    if (!ref) return { error: "figma-bad-link", status: 400 }
+    const token = await this.figmaToken()
+    if (!token) return { error: "figma-not-connected", status: 400 }
+    const get = async (path: string) => {
+      const r = await fetch(`${FIGMA_API}${path}`, {
+        headers: { "X-Figma-Token": token },
+      }).catch(() => null)
+      if (!r) throw { error: "figma-unreachable", status: 502 }
+      if (r.status === 401 || r.status === 403) throw { error: "figma-no-access", status: 403 }
+      if (r.status === 404) throw { error: "figma-not-found", status: 404 }
+      if (r.status === 429) throw { error: "figma-rate", status: 429 }
+      if (!r.ok) throw { error: "figma-unreachable", status: 502 }
+      return r.json() as Promise<Record<string, unknown>>
+    }
+    try {
+      const ids = encodeURIComponent(ref.nodeId)
+      const nodes = (await get(`/files/${ref.fileKey}/nodes?ids=${ids}&depth=5`)) as {
+        nodes?: Record<string, { document?: FigmaNode } | null>
+      }
+      const doc = nodes.nodes?.[ref.nodeId]?.document
+      if (!doc) return { error: "figma-not-found", status: 404 }
+      if (!FIGMA_FRAME_TYPES.includes(String(doc.type)))
+        return { error: "figma-not-frame", status: 400 }
+      let mime = "image/png",
+        data = ""
+      for (const [format, scale] of [
+        ["png", 1],
+        ["png", 0.5],
+        ["jpg", 0.5],
+      ] as const) {
+        const imgs = (await get(
+          `/images/${ref.fileKey}?ids=${ids}&format=${format}&scale=${scale}`,
+        )) as {
+          images?: Record<string, string | null>
+        }
+        const src = imgs.images?.[ref.nodeId]
+        if (!src || !/^https:\/\//.test(src)) return { error: "figma-no-image", status: 502 }
+        const img = await fetch(src).catch(() => null)
+        if (!img?.ok) return { error: "figma-no-image", status: 502 }
+        const b64 = bytesToB64(new Uint8Array(await img.arrayBuffer()))
+        if (b64.length <= FIGMA_IMAGE_MAX) {
+          mime = format === "png" ? "image/png" : "image/jpeg"
+          data = b64
+          break
+        }
+      }
+      if (!data) return { error: "figma-too-big", status: 413 }
+      const regions = (doc.children ?? [])
+        .filter((c) => c.visible !== false)
+        .map((c) => String(c.name ?? "").slice(0, 60))
+        .filter(Boolean)
+        .slice(0, 12)
+      return {
+        url: ref.url,
+        name: String(doc.name || "Figma frame")
+          .replace(/[\u0000-\u001f]/g, "")
+          .slice(0, 120),
+        structure: figmaOutline(doc).join("\n").slice(0, 6000),
+        regions,
+        mime,
+        data,
+      }
+    } catch (e) {
+      const err = e as { error?: string; status?: number }
+      return {
+        error: err.error ?? "figma-unreachable",
+        status: err.status ?? 502,
+      }
+    }
+  }
+  async importFigmaLink(
+    link: unknown,
+  ): Promise<{ template: FigmaTemplate } | { error: string; status: number }> {
+    if (typeof link !== "string") return { error: "figma-bad-link", status: 400 }
+    const frame = await this.readFigmaFrame(link)
+    if ("error" in frame) return frame
+    const imageId = await this.putFigmaImage(frame.mime, frame.data)
+    if (!imageId) return { error: "figma-too-big", status: 413 }
+    const t = await this.addFigmaTemplate(
+      { name: frame.name, url: frame.url, imageId, importedAt: Date.now() },
+      "",
+    )
+    return {
+      template: (await this.patchFigmaTemplate(t.id, (x) => {
+        x.source = "link"
+        x.structure = frame.structure
+        x.regions = frame.regions
+        x.brief = templateBrief(x)
+      })) as FigmaTemplate,
+    }
+  }
+  async getFigmaTemplate(id: string): Promise<FigmaTemplate | null> {
+    return (await this.listFigmaTemplates()).find((t) => t.id === id) ?? null
+  }
+  private async patchFigmaTemplate(
+    id: string,
+    change: (t: FigmaTemplate) => void,
+  ): Promise<FigmaTemplate | null> {
+    const list = await this.listFigmaTemplates()
+    const t = list.find((x) => x.id === id)
+    if (!t) return null
+    change(t)
+    await this.ctx.storage.put("figma-templates", list)
+    return t
+  }
+  async updateFigmaTemplate(
+    id: string,
+    input: unknown,
+  ): Promise<FigmaTemplate | null | { error: string }> {
+    const v = (input ?? {}) as {
+      name?: unknown
+      description?: unknown
+      brief?: unknown
+      regions?: unknown
+    }
+    const clean = (x: unknown, n: number) =>
+      typeof x === "string"
+        ? x
+            .replace(/[\u0000-\u0008\u000b-\u001f]/g, "")
+            .trim()
+            .slice(0, n)
+        : undefined
+    const name = clean(v.name, 120)
+    if (name !== undefined && !name) return { error: "bad-name" }
+    return this.patchFigmaTemplate(id, (t) => {
+      if (name) t.name = name
+      const description = clean(v.description, 600)
+      if (description !== undefined) t.description = description
+      if (Array.isArray(v.regions)) {
+        t.regions = v.regions
+          .map((r) => clean(r, 60))
+          .filter((r): r is string => Boolean(r))
+          .slice(0, 12)
+        t.regionsEdited = true
+      }
+      // A brief someone wrote themselves is kept; otherwise it follows the details.
+      const brief = clean(v.brief, 3000)
+      if (brief) t.briefEdited = true
+      t.brief = brief || (t.briefEdited ? t.brief : templateBrief(t))
+    })
+  }
+  // Re-reads the same link. Edits (name, description, brief, edited regions) and Copilot's screen are kept.
+  async refreshFigmaTemplate(
+    id: string,
+  ): Promise<{ template: FigmaTemplate } | { error: string; status: number }> {
+    const before = await this.getFigmaTemplate(id)
+    if (!before) return { error: "not-found", status: 404 }
+    const frame = await this.readFigmaFrame(before.url)
+    if ("error" in frame) return frame
+    const imageId = await this.putFigmaImage(frame.mime, frame.data)
+    if (!imageId) return { error: "figma-too-big", status: 413 }
+    const oldImage = before.imageId
+    const t = (await this.patchFigmaTemplate(id, (x) => {
+      x.imageId = imageId
+      x.structure = frame.structure
+      if (!x.regionsEdited) x.regions = frame.regions
+      x.refreshedAt = Date.now()
+    })) as FigmaTemplate
+    const sessions = await this.listSessions()
+    if (!sessions.some((s) => s.figma === oldImage)) await this.dropFigmaImage(oldImage)
+    return { template: t }
+  }
+  // Copilot builds the template's screen from the frame, or changes the current one; earlier screens are kept for undo.
+  async changeFigmaTemplate(id: string, instruction: unknown): Promise<Response> {
+    const t = await this.getFigmaTemplate(id)
+    if (!t) return json(404, { error: "not-found" })
+    const change = typeof instruction === "string" ? instruction.trim().slice(0, 1000) : ""
+    if (t.screen && !change) return json(400, { error: "bad-change" })
+    const token = await this.token()
+    if (!token) return json(401, { error: "signed-out" })
+    if (!(await this.takeAsk())) return json(429, { error: "capped" })
+    await this.startAndWaitForPorts({
+      ports: 8080,
+      startOptions: { envVars: { COPILOT_GITHUB_TOKEN: token } },
+    })
+    const brief =
+      (t.brief || templateBrief(t)) +
+      defaultsPrompt(await this.getCustom()) +
+      (await this.learningsPrompt())
+    const reply = await this.copilotFetch(
+      new Request("https://seat/screen", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          brief: brief.slice(0, 7500),
+          plan: null,
+          ...(t.screen ? { current: t.screen, change } : change ? { change } : {}),
+        }),
+      }),
+      8080,
+    )
+    if (!reply.ok) return new Response(reply.body, reply)
+    const screen = (await reply.json()) as Record<string, unknown>
+    const saved = await this.patchFigmaTemplate(id, (x) => {
+      if (x.screen)
+        x.history = [
+          {
+            screen: x.screen,
+            change: x.changes?.[0]?.text ?? "First screen",
+            at: Date.now(),
+          },
+          ...(x.history ?? []),
+        ].slice(0, 5)
+      x.screen = screen
+      x.changes = [
+        { text: change || "Built from the Figma frame", at: Date.now() },
+        ...(x.changes ?? []),
+      ].slice(0, 20)
+    })
+    await this.track("figma_template_changed", id)
+    return json(200, { template: saved })
+  }
+  async undoFigmaTemplate(id: string): Promise<FigmaTemplate | null> {
+    const t = await this.getFigmaTemplate(id)
+    if (!t?.history?.length) return null
+    return this.patchFigmaTemplate(id, (x) => {
+      const [prev, ...rest] = x.history ?? []
+      x.screen = prev.screen
+      x.history = rest
+      x.changes = [{ text: "Undid the last change", at: Date.now() }, ...(x.changes ?? [])].slice(
+        0,
+        20,
+      )
+    })
+  }
   async deleteSession(id: string) {
     const index = await this.listSessions()
     if (!index.some((s) => s.id === id)) return false
@@ -1636,7 +2042,10 @@ export class CopilotSeat extends Container<Env> {
         text: input.text.slice(0, 600),
         href,
         project: input.project
-          ? { id: input.project.id.slice(0, 64), title: input.project.title.slice(0, 140) }
+          ? {
+              id: input.project.id.slice(0, 64),
+              title: input.project.title.slice(0, 140),
+            }
           : null,
       })
       const evicted = notes.slice(NOTE_LIMIT)
@@ -1734,9 +2143,10 @@ export class CopilotSeat extends Container<Env> {
     const waiting = await this.ctx.storage.list({ prefix: "fwd:" })
     if (waiting.size >= 50) return "full"
     const day = Math.floor(Date.now() / 86_400_000)
-    const counts = (await this.ctx.storage.get<{ day: number; by: Record<string, number> }>(
-      "forward-counts",
-    )) ?? { day, by: {} }
+    const counts = (await this.ctx.storage.get<{
+      day: number
+      by: Record<string, number>
+    }>("forward-counts")) ?? { day, by: {} }
     const by = counts.day === day ? counts.by : {}
     if ((by[from.toLowerCase()] ?? 0) >= 10) return "full"
     const id = crypto.randomUUID().slice(0, 16)
@@ -1806,7 +2216,13 @@ export class CopilotSeat extends Container<Env> {
     id: string,
     _appBase: string,
   ): Promise<
-    | { title: string; text: string; href: string | null; preview?: unknown; doc?: ForwardDoc }
+    | {
+        title: string
+        text: string
+        href: string | null
+        preview?: unknown
+        doc?: ForwardDoc
+      }
     | { error: string }
   > {
     const note = (await this.notes()).find((n) => n.id === id)
@@ -1998,7 +2414,9 @@ export class CopilotSeat extends Container<Env> {
       8080,
     )
     if (!reply.ok) return new Response(reply.body, reply)
-    const { sections } = (await reply.json()) as { sections: Record<string, string> }
+    const { sections } = (await reply.json()) as {
+      sections: Record<string, string>
+    }
     // Copilot takes a while: merge into the document as it is now, so edits and links made meanwhile survive.
     const latest = await this.getDoc(id)
     if (!latest) return json(404, { error: "not-found" })
@@ -2100,7 +2518,11 @@ export class CopilotSeat extends Container<Env> {
     })
     return [...newest.values()]
   }
-  async checkCopilot(): Promise<{ ok: boolean; reason?: string; models?: number }> {
+  async checkCopilot(): Promise<{
+    ok: boolean
+    reason?: string
+    models?: number
+  }> {
     const token = await this.token()
     if (!token) return { ok: false, reason: "signed-out" }
     try {
@@ -2110,7 +2532,11 @@ export class CopilotSeat extends Container<Env> {
       })
       const reply = await this.copilotFetch(new Request("https://seat/check"), 8080)
       return reply.ok
-        ? ((await reply.json()) as { ok: boolean; reason?: string; models?: number })
+        ? ((await reply.json()) as {
+            ok: boolean
+            reason?: string
+            models?: number
+          })
         : { ok: false, reason: "unavailable" }
     } catch {
       return { ok: false, reason: "unavailable" }
@@ -2233,9 +2659,10 @@ export class CopilotSeat extends Container<Env> {
         })),
     }
   }
-  async listRepos(
-    q: string,
-  ): Promise<{ repos: { name: string; description: string }[]; error?: string }> {
+  async listRepos(q: string): Promise<{
+    repos: { name: string; description: string }[]
+    error?: string
+  }> {
     const token = await this.token()
     if (!token) return { repos: [], error: "signed-out" }
     const query = q
@@ -2281,7 +2708,10 @@ export class CopilotSeat extends Container<Env> {
   // ---------- agent access (MCP) tokens: stored as SHA-256 hashes, at most five ----------
   async listAgentTokens(): Promise<(Omit<AgentToken, "hash"> & { expires: number })[]> {
     return ((await this.ctx.storage.get<AgentToken[]>("agent-tokens")) ?? []).map(
-      ({ hash: _h, ...t }) => ({ ...t, expires: t.created + AGENT_TOKEN_DAYS * 86_400_000 }),
+      ({ hash: _h, ...t }) => ({
+        ...t,
+        expires: t.created + AGENT_TOKEN_DAYS * 86_400_000,
+      }),
     )
   }
   async createAgentToken(
@@ -2336,7 +2766,10 @@ export class CopilotSeat extends Container<Env> {
     return hit.name
   }
   async getLenses(): Promise<LensFiles> {
-    return { ...DEFAULT_LENSES, ...((await this.ctx.storage.get<LensFiles>("lenses")) ?? {}) }
+    return {
+      ...DEFAULT_LENSES,
+      ...((await this.ctx.storage.get<LensFiles>("lenses")) ?? {}),
+    }
   }
   async saveLenses(value: unknown): Promise<LensFiles | null> {
     if (!value || typeof value !== "object") return null
@@ -2466,7 +2899,16 @@ export class CopilotSeat extends Container<Env> {
         new Request("https://seat/screen", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ brief: screenBrief, plan }),
+          body: JSON.stringify({
+            brief: screenBrief,
+            plan,
+            ...((session as { baseScreen?: unknown }).baseScreen
+              ? {
+                  current: (session as { baseScreen?: unknown }).baseScreen,
+                  change: "Adapt this screen to the brief and the agreed scope.",
+                }
+              : {}),
+          }),
         }),
         8080,
       )
@@ -2509,6 +2951,8 @@ export class CopilotSeat extends Container<Env> {
         const ref = await this.figmaRef(input.figma)
         if (ref) {
           session.figma = ref
+          const from = (await this.listFigmaTemplates()).find((t) => t.imageId === ref.imageId)
+          if (from?.screen) (session as { baseScreen?: unknown }).baseScreen = from.screen
           await this.track("figma_imported", session.id)
         }
       }
@@ -2521,7 +2965,11 @@ export class CopilotSeat extends Container<Env> {
         }
       }
       if (firstMessage || replan)
-        session.messages.push({ role: "user", text: message, ...(via ? { via } : {}) })
+        session.messages.push({
+          role: "user",
+          text: message,
+          ...(via ? { via } : {}),
+        })
       if (firstMessage && via)
         await this.addNote({
           kind: "agent",
@@ -2576,8 +3024,15 @@ export class CopilotSeat extends Container<Env> {
       return json(200, { kind: "plan", plan, lenses, ms })
     }
 
-    const history = session.messages.map((m) => ({ role: m.role, text: m.text }))
-    session.messages.push({ role: "user", text: message, ...(via ? { via } : {}) })
+    const history = session.messages.map((m) => ({
+      role: m.role,
+      text: m.text,
+    }))
+    session.messages.push({
+      role: "user",
+      text: message,
+      ...(via ? { via } : {}),
+    })
     const reply = await this.copilotFetch(
       new Request("https://seat/chat", {
         method: "POST",
@@ -2622,7 +3077,10 @@ export class CopilotSeat extends Container<Env> {
       },
     })
     return new Response(reply.body.pipeThrough(keep), {
-      headers: { "content-type": "text/event-stream", "cache-control": "no-store" },
+      headers: {
+        "content-type": "text/event-stream",
+        "cache-control": "no-store",
+      },
     })
   }
 }
@@ -2708,6 +3166,7 @@ const EVENT_NAMES = [
   "memory_forgotten",
   "memory_suggestions",
   "figma_imported",
+  "figma_template_changed",
 ] as const
 type EventName = (typeof EVENT_NAMES)[number]
 // Memories: lasting facts and decisions about one repository. Private to this seat for now (team sharing is a
@@ -2920,7 +3379,13 @@ const DEFAULT_CUSTOM: CustomItem[] = [
     name: "Attach screenshots",
     text: "Add before and after screenshots of every changed page to the pull request.",
   },
-  { id: "e-ds", kind: "env", on: true, name: "DESIGN_SYSTEM", text: "primer-react@37" },
+  {
+    id: "e-ds",
+    kind: "env",
+    on: true,
+    name: "DESIGN_SYSTEM",
+    text: "primer-react@37",
+  },
   { id: "e-locale", kind: "env", on: true, name: "LOCALE", text: "en-US" },
   {
     id: "e-audience",
@@ -3030,6 +3495,77 @@ interface FigmaTemplate extends FigmaRef {
   id: string
   brief: string
   repo?: string
+  description?: string
+  regions?: string[] // top-level layers read from the frame; editable
+  regionsEdited?: boolean
+  briefEdited?: boolean
+  structure?: string // outline read from Figma (names, text), refreshed with the frame
+  source?: "link" | "agent"
+  screen?: unknown // Copilot's screen for this template; prototypes started from it begin here
+  history?: { screen: unknown; change: string; at: number }[] // earlier screens, newest first (undo)
+  changes?: { text: string; at: number }[] // what was asked of Copilot, newest first
+  refreshedAt?: number
+}
+const FIGMA_API = "https://api.figma.com/v1"
+// Seat keys that hold credentials: never exported, cleared on sign-out (figma) and on adoption.
+const CREDENTIAL_KEYS = new Set(["token", "figma-token", "agent-tokens"])
+const FIGMA_TOKEN_RE = /^figd_[A-Za-z0-9_-]{20,200}$/
+// A frame link from the Figma editor: /design (or /file, /proto) /<fileKey>/...?node-id=12-34
+function parseFigmaLink(raw: string): { url: string; fileKey: string; nodeId: string } | null {
+  let u: URL
+  try {
+    u = new URL(raw.trim())
+  } catch {
+    return null
+  }
+  if (u.protocol !== "https:" || !/^(www\.)?figma\.com$/.test(u.hostname)) return null
+  const m = /^\/(design|file|proto)\/([A-Za-z0-9]{10,64})(\/|$)/.exec(u.pathname)
+  const node = u.searchParams.get("node-id") ?? ""
+  if (!m || !/^\d+[-:]\d+$/.test(node)) return null
+  return {
+    url: u.toString().slice(0, 400),
+    fileKey: m[2],
+    nodeId: node.replace("-", ":"),
+  }
+}
+// An outline of the frame for Copilot: layer names and types, and the text people would read.
+function figmaOutline(node: FigmaNode, depth = 0, lines: string[] = []): string[] {
+  if (lines.length >= 140 || node.visible === false) return lines
+  const pad = "  ".repeat(depth)
+  const text =
+    node.type === "TEXT" && node.characters
+      ? `: "${node.characters.replace(/\s+/g, " ").slice(0, 90)}"`
+      : ""
+  lines.push(
+    `${pad}- ${String(node.name ?? "").slice(0, 60)} (${String(node.type ?? "").toLowerCase()})${text}`,
+  )
+  if (depth < 4) for (const child of node.children ?? []) figmaOutline(child, depth + 1, lines)
+  return lines
+}
+interface FigmaNode {
+  name?: string
+  type?: string
+  visible?: boolean
+  characters?: string
+  children?: FigmaNode[]
+}
+const FIGMA_FRAME_TYPES = ["FRAME", "COMPONENT", "COMPONENT_SET", "INSTANCE", "SECTION", "GROUP"]
+function bytesToB64(bytes: Uint8Array): string {
+  let bin = ""
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(bin)
+}
+function templateBrief(t: FigmaTemplate): string {
+  return [
+    `${t.name.replace(/[.:!?]+/g, " ").trim()}: start from the Figma frame "${t.name}" (${t.url}).`,
+    t.description && `About it: ${t.description}`,
+    t.regions?.length && `Regions: ${t.regions.join(", ")}`,
+    t.structure && `What the frame contains:\n${t.structure}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n")
+    .slice(0, 3000)
 }
 const FIGMA_URL_RE =
   /^https:\/\/(www\.)?figma\.com\/(design|file|proto|board)\/[A-Za-z0-9]{10,64}(\/[^\s]*)?$/
@@ -3044,6 +3580,7 @@ const KEPT_SESSION_FIELDS = [
   "template",
   "layout",
   "docId",
+  "baseScreen",
   "figma",
 ] as const
 interface SessionSummary {
@@ -3115,7 +3652,10 @@ function prContent(
   const readme = `# ${quiet(session.title)}\n\nA prototype made with GitHub Copilot in Replica.\n\n[Open the prototype](${preview}) (view-only)\n\n## Brief\n\n${brief}\n\n## Copilot's plan\n\nWill build:\n${list(planned?.willBuild)}\n\nWon't touch:\n${list(planned?.wontTouch)}\n\n## Files\n\n- \`screen.json\`: the first screen Copilot designed, as structured data the Replica preview renders.\n${doc ? "- `PRD.md`: the product requirements this prototype was made from.\n" : ""}`
   const files: PrFile[] = [
     { path: `${folder}/README.md`, content: readme },
-    { path: `${folder}/screen.json`, content: JSON.stringify(screen, null, 2) + "\n" },
+    {
+      path: `${folder}/screen.json`,
+      content: JSON.stringify(screen, null, 2) + "\n",
+    },
     ...(doc ? [{ path: `${folder}/PRD.md`, content: quiet(docMarkdown(doc)) }] : []),
   ]
   const body = `Prototype from Replica, requested by @${login}.\n\n**${quiet(session.title)}**\n\n[Open the prototype](${preview}) (view-only)\n\nAdds \`${folder}/\` with the brief, Copilot's plan and the designed screen. Review it here; merging is up to the repository's maintainers.\n\n_Opened by the Replica Copilot GitHub App after an explicit Create PR click._`
@@ -3277,13 +3817,23 @@ async function renderPng(env: Env, pageUrl: string, width: number): Promise<Uint
   )
   try {
     const page = await browser.newPage()
-    await page.setViewport({ width, height: width < 600 ? 844 : 900, deviceScaleFactor: 1 })
+    await page.setViewport({
+      width,
+      height: width < 600 ? 844 : 900,
+      deviceScaleFactor: 1,
+    })
     await page.goto(pageUrl, { waitUntil: "networkidle0", timeout: 20_000 })
-    const png = (await page.screenshot({ type: "png", fullPage: false })) as Uint8Array
+    const png = (await page.screenshot({
+      type: "png",
+      fullPage: false,
+    })) as Uint8Array
     await cache.put(
       key,
       new Response(png, {
-        headers: { "content-type": "image/png", "cache-control": "max-age=600" },
+        headers: {
+          "content-type": "image/png",
+          "cache-control": "max-age=600",
+        },
       }),
     )
     return png
