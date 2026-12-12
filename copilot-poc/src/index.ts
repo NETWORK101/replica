@@ -347,7 +347,7 @@ export default {
         if (!result.ok) { console.log("create-pr:", result.error, result.detail ?? ""); return json(result.error === "not-installed" ? 409 : 502, result) }
         await seat(env, login).setSessionPr(sessionId, { repo, url: result.url, number: result.number })
         if (!result.reused) await seat(env, login).track("pull_request_opened", sessionId)
-        if (!result.reused) await seat(env, login).addNote({ kind: "pr", title: `Pull request #${result.number} opened`, text: `In ${repo}. Review and merge it on GitHub.`, href: result.url, project: { id: sessionId, title: session.title } })
+        if (!result.reused) await seat(env, login).addNote({ kind: "pr", title: `Pull request #${result.number} opened`, text: `In ${repo}. Review and merge it on GitHub.`, href: result.url, project: { id: sessionId, title: String((session as { title?: string }).title ?? "") } })
         return json(200, { repo, url: result.url, number: result.number, reused: result.reused })
       }
       if (request.method === "GET" && path === "/api/repo-context") return json(200, await seat(env, login).repoContext(url.searchParams.get("repo") ?? "", url.searchParams.get("kind") === "files" ? "files" : "issues", url.searchParams.get("q") ?? ""))
@@ -1116,6 +1116,13 @@ export class CopilotSeat extends Container<Env> {
   }
 
   private async saveSession(session: Session) {
+    // Rule: a write never removes a built screen, its build time or its pull request. Another request may have
+    // saved them while this one waited on Copilot; keep them rather than letting a stale copy erase them.
+    const stored = await this.getSession(session.id)
+    if (stored) for (const key of KEPT_SESSION_FIELDS) {
+      const s = session as unknown as Record<string, unknown>, k = stored as unknown as Record<string, unknown>
+      if (k[key] != null && s[key] == null) s[key] = k[key]
+    }
     session.messages = session.messages.slice(-60)
     session.updatedAt = Date.now()
     await this.ctx.storage.put(`session:${session.id}`, session)
@@ -1291,6 +1298,17 @@ export class CopilotSeat extends Container<Env> {
     if (!sessionId) return json(400, { error: "bad-session" })
     const lenses = Array.isArray(input?.lenses) ? input.lenses.filter((l): l is string => typeof l === "string" && LENSES.includes(l)) : ["Product"]
     const session = (await this.getSession(sessionId)) ?? { id: sessionId, title: "", updatedAt: Date.now(), messages: [] }
+    // Rule: a request that waited on Copilot saves into the LATEST stored copy, adding only what it changed
+    // (its new messages and fields), so it can't overwrite a screen, messages or a PR saved in the meantime.
+    const loadedCount = session.messages.length
+    const commit = async () => {
+      const latest = await this.getSession(sessionId)
+      if (!latest) return this.saveSession(session)
+      latest.messages.push(...session.messages.slice(loadedCount))
+      const mine = session as unknown as Record<string, unknown>, theirs = latest as unknown as Record<string, unknown>
+      for (const key of ["title", ...KEPT_SESSION_FIELDS]) if (mine[key] != null && (theirs[key] == null || key === "screen" || key === "builtAt" || key === "title")) theirs[key] = mine[key]
+      await this.saveSession(latest)
+    }
     // Messages an agent sends over MCP carry the token's name, so people see who wrote them.
     const via = typeof input?.via === "string" ? input.via.replace(/[^\w .()-]/g, "").slice(0, 40) : ""
 
@@ -1317,8 +1335,9 @@ export class CopilotSeat extends Container<Env> {
       const reply = await this.copilotFetch(new Request("https://seat/screen", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brief: screenBrief, plan }) }), 8080)
       if (!reply.ok) return new Response(reply.body, reply)
       const screen = (await reply.json()) as Record<string, unknown>
-      ;(session as { screen?: unknown }).screen = screen
-      await this.saveSession(session)
+      session.screen = screen
+      session.builtAt = Date.now()
+      await commit()
       await this.track("prototype_built", session.id)
       await this.addNote({ kind: "build", title: "Build ready", text: `copilot/${session.id.slice(0, 8)} is ready to review and share.`, href: `#/s/${session.id}`, project: { id: session.id, title: session.title } })
       return json(200, { screen })
@@ -1347,13 +1366,13 @@ export class CopilotSeat extends Container<Env> {
       const started = Date.now()
       const reply = await this.copilotFetch(new Request("https://seat/brief", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brief, lenses }) }), 8080)
       if (!reply.ok) {
-        if (firstMessage || replan) await this.saveSession(session)
+        if (firstMessage || replan) await commit()
         return new Response(reply.body, reply)
       }
       const plan = (await reply.json()) as Plan
       const ms = Date.now() - started
       session.messages.push({ role: "copilot", text: planText(plan), plan, lenses, ms, ...(via ? { agent: await this.getAgentMode() } : {}) })
-      await this.saveSession(session)
+      await commit()
       if (firstMessage) await this.track("prototype_registered", session.id)
       await this.track("plan_checked", session.id)
       return json(200, { kind: "plan", plan, lenses, ms })
@@ -1365,7 +1384,7 @@ export class CopilotSeat extends Container<Env> {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ conversationId: sessionId, message, history }),
     }), 8080)
-    if (!reply.ok || !reply.body) { await this.saveSession(session); return new Response(reply.body, reply) }
+    if (!reply.ok || !reply.body) { await commit(); return new Response(reply.body, reply) }
 
     // Pass the stream straight through, and save Copilot's full answer when it ends.
     let answer = ""
@@ -1387,7 +1406,7 @@ export class CopilotSeat extends Container<Env> {
       },
       async flush() {
         if (answer) session.messages.push({ role: "copilot", text: answer, ...(via ? { agent: await seat.getAgentMode() } : {}) })
-        await seat.saveSession(session)
+        await commit()
       },
     })
     return new Response(reply.body.pipeThrough(keep), { headers: { "content-type": "text/event-stream", "cache-control": "no-store" } })
@@ -1504,7 +1523,9 @@ function customPrompt(items: CustomItem[]): string {
 }
 
 interface SessionMessage { role: "user" | "copilot"; text: string; plan?: Plan; lenses?: string[]; ms?: number; via?: string; agent?: "cloud" | "local" }
-interface Session { id: string; title: string; updatedAt: number; messages: SessionMessage[] }
+interface Session { id: string; title: string; updatedAt: number; messages: SessionMessage[]; screen?: unknown; builtAt?: number; pr?: { repo: string; url: string; number: number } }
+// Fields that, once set, only a deliberate action may change: see docs/prototype-integrity.md.
+const KEPT_SESSION_FIELDS = ["screen", "builtAt", "pr", "repo", "template", "layout", "docId"] as const
 interface SessionSummary { id: string; title: string; updatedAt: number; project?: string; archived?: boolean }
 function planText(plan: Plan) {
   return [`I'll build: ${plan.willBuild.join("; ") || "nothing yet"}.`, `I won't touch: ${plan.wontTouch.join("; ") || "nothing ruled out"}.`,

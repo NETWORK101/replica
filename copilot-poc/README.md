@@ -104,6 +104,11 @@ Messages an agent sends appear in the conversation as "via *token name* (MCP)".
 | `PRODUCT.md` | Product context and design principles |
 | `docs/intro-video-script.md` | Script for the intro video |
 
+## Prototype integrity
+
+A built prototype never reverts to the template. The rules, and why: [docs/prototype-integrity.md](docs/prototype-integrity.md).
+Check them with `node tests/prototype-integrity.mjs` against local dev.
+
 ## Security model
 
 - **Sign-in asks for no repository scope.** The GitHub token is sealed with AES-GCM in the person's own Durable Object.

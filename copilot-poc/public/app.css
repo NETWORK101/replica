@@ -1147,3 +1147,18 @@ dialog.confirmsheet { width: min(32rem, calc(100% - 2rem)); padding: 20px; displ
 .under .lenses summary > * { flex: none }
 .under #lens-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis }
 .under .agentchip { white-space: nowrap; flex: none }
+/* Analytics: both tables use the same fixed columns, sizes and alignment. */
+.antable { table-layout: fixed }
+.antable col.anmid { width: 9.5rem } .antable col.anwhen { width: 12.5rem }
+.antable th, .antable td { padding: 10px 12px; font-size: 14px; vertical-align: baseline; overflow-wrap: anywhere }
+.antable th.num, .antable td.num { text-align: right }
+.antable td.when { font-variant-numeric: tabular-nums; white-space: nowrap }
+.anrecent td:nth-child(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+@media (max-width: 720px) { .antable col.anmid { width: 6.5rem } .antable col.anwhen { width: 9.5rem } .antable td.when { white-space: normal } }
+.antable.anrecent { display: table; list-style: none }
+.anrecent th:nth-child(2) { text-align: left }
+/* Text that sits over the dither art gets a translucent backing (88-92% opaque keeps AA contrast). */
+.viewhead [data-repo] { display: inline-block; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--borderColor-muted, rgba(209,217,224,.7));
+  background: var(--card-glass, color-mix(in srgb, var(--bg) 90%, transparent)); color: var(--fgColor-muted); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px) }
+@media (prefers-reduced-transparency: reduce) { .viewhead [data-repo] { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none } }
+@media (max-width: 720px) { .antable col.anmid { width: 4.5rem } .antable col.anwhen { width: 6.5rem } .antable th, .antable td { padding: 8px 6px } }

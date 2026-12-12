@@ -419,8 +419,11 @@ function renderSession() {
 
 // ---------- canvas preview ----------
 let previewVersion = 0
+// Rule: "built" comes from the server's record (a saved screen or build time), never only from this browser.
+// The local list is a fallback for the moment between Build finishing and the server copy arriving.
+const isBuilt = (s) => Boolean(s?.id) && (Boolean(s.screen || s.builtAt) || builtSessions().includes(s.id))
 function previewState() {
-  const built = Boolean(current?.id) && builtSessions().includes(current.id)
+  const built = isBuilt(current)
   if (!built) { const t = templateBy(current?.template); return { built: false, template: { slug: t.slug, name: t.name, blurb: t.blurb } } }
   return { built: true, title: current.title, items: latestPlan()?.willBuild ?? [], branch: branchName(), screen: current.screen ?? null }
 }
@@ -856,7 +859,7 @@ function renderMemoriesPanel() {
 }
 
 function refreshBuild() {
-  const built = Boolean(current?.id) && builtSessions().includes(current.id)
+  const built = isBuilt(current)
   const button = $("build")
   const label = $("buildlabel")
   const becameBuilt = built && !/PR/.test(label.textContent)
@@ -1116,7 +1119,7 @@ async function createPr() {
 }
 
 async function build() {
-  if (builtSessions().includes(current?.id)) return createPr()
+  if (isBuilt(current)) return createPr()
   if (!current?.messages.length || busy) return
   setBusy(true)
   $("build").disabled = true
@@ -1661,7 +1664,7 @@ function openShare() {
   const scrim = el("div", { className: "scrim" })
   const close = () => { scrim.remove(); document.removeEventListener("keydown", onKey); back?.focus?.() }
   const onKey = (e) => { if (e.key === "Escape") close() }
-  const built = builtSessions().includes(current.id)
+  const built = isBuilt(current)
   const link = shareLink()
   const repo = currentRepo
   const people = el("input", { type: "text", id: "sharepeople", placeholder: "octocat, hubot", autocomplete: "off", spellcheck: false })
@@ -1852,9 +1855,12 @@ function openConnectedApps() {
 }
 
 // ---------- Analytics: 90 days of private activity events ----------
+// Analytics tables share one column layout (event · number or item · time), so both line up.
+const anCols = () => el("colgroup", {}, el("col", {}), el("col", { className: "anmid" }), el("col", { className: "anwhen" }))
 const EVENT_LABELS = { prototype_registered: "Prototype started", plan_checked: "Plan checked", prototype_built: "Prototype built", pull_request_opened: "Pull request opened",
   spec_created: "Spec created", spec_drafted: "Spec drafted by Copilot", spec_forwarded: "Spec sent for review", prototype_forwarded: "Prototype forwarded",
-  prototype_archived: "Prototype archived", prototype_deleted: "Prototype deleted", learning_run: "Learning run", learning_accepted: "Learning accepted", learning_rejected: "Learning rejected" }
+  prototype_archived: "Prototype archived", prototype_deleted: "Prototype deleted", learning_run: "Learning run", learning_accepted: "Learning accepted", learning_rejected: "Learning rejected",
+  memory_added: "Memory added", memory_saved: "Memory saved", memory_forgotten: "Memory forgotten", memory_suggestions: "Memories suggested" }
 let anData = null
 async function renderAnalytics() {
   const r = await fetch("api/analytics").catch(() => null)
@@ -1879,6 +1885,8 @@ async function renderAnalytics() {
     if (!e.o) return el("span", { className: "faint", textContent: "—" })
     if (e.n.startsWith("spec_")) return el("a", { href: `#/docs/${e.o}`, textContent: `spec ${e.o.slice(0, 8)}` })
     if (e.n.startsWith("learning_")) return el("a", { href: "#/learnings", textContent: `learning ${e.o.slice(0, 8)}` })
+    if (e.n === "memory_suggestions") return el("span", { className: "faint", textContent: `from ${e.o.slice(0, 8)}` })
+    if (e.n.startsWith("memory_")) return el("span", { className: "faint", textContent: `memory ${e.o.slice(0, 8)}` })
     if (e.n === "prototype_deleted") return el("span", { className: "faint", textContent: `prototype ${e.o.slice(0, 8)}` })
     return el("a", { href: `#/s/${e.o}`, textContent: `prototype ${e.o.slice(0, 8)}` })
   }
@@ -1887,12 +1895,15 @@ async function renderAnalytics() {
     el("div", { className: "antiles" }, ...tiles.map(([n, label]) => el("div", { className: "antile" }, el("b", { textContent: String(count(n)) }), el("span", { className: "muted small", textContent: label })))),
     el("section", { className: "ancard", "aria-labelledby": "anday" }, el("h2", { id: "anday", textContent: "Activity, last 30 days" }), chart),
     el("section", { className: "ancard", "aria-labelledby": "antypes" }, el("h2", { id: "antypes", textContent: "Events, last 90 days" }),
-      byName.length ? el("table", { className: "antable" },
-        el("thead", {}, el("tr", {}, el("th", { scope: "col", textContent: "Event" }), el("th", { scope: "col", textContent: "Count" }), el("th", { scope: "col", textContent: "Last seen" }))),
-        el("tbody", {}, ...byName.map((x) => el("tr", {}, el("td", {}, el("code", { textContent: x.n }), " ", el("span", { className: "muted", textContent: EVENT_LABELS[x.n] ?? "" })), el("td", { className: "num", textContent: String(x.c) }), el("td", { className: "muted", textContent: when(x.last) })))))
+      byName.length ? el("table", { className: "antable" }, anCols(),
+        el("thead", {}, el("tr", {}, el("th", { scope: "col", textContent: "Event" }), el("th", { scope: "col", className: "num", textContent: "Count" }), el("th", { scope: "col", textContent: "Last seen" }))),
+        el("tbody", {}, ...byName.map((x) => el("tr", {}, el("td", {}, el("code", { textContent: x.n }), " ", el("span", { className: "muted", textContent: EVENT_LABELS[x.n] ?? "" })), el("td", { className: "num", textContent: String(x.c) }), el("td", { className: "muted when", textContent: when(x.last) })))))
         : el("p", { className: "muted", textContent: "No events yet. Start a prototype and they'll appear here." })),
     events.length ? el("section", { className: "ancard", "aria-labelledby": "anrecent" }, el("h2", { id: "anrecent", textContent: "Recent events" }),
-      el("ul", { className: "anrecent" }, ...events.slice(-15).reverse().map((e) => el("li", {}, el("span", { textContent: EVENT_LABELS[e.n] ?? e.n }), objectLink(e), el("time", { className: "muted small", dateTime: new Date(e.at).toISOString(), textContent: when(e.at) }))))) : "")
+      el("table", { className: "antable anrecent" }, anCols(),
+        el("thead", {}, el("tr", {}, el("th", { scope: "col", textContent: "Event" }), el("th", { scope: "col", textContent: "Item" }), el("th", { scope: "col", textContent: "When" }))),
+        el("tbody", {}, ...events.slice(-15).reverse().map((e) => el("tr", {}, el("td", { textContent: EVENT_LABELS[e.n] ?? e.n }), el("td", {}, objectLink(e)),
+          el("td", { className: "muted when" }, el("time", { dateTime: new Date(e.at).toISOString(), textContent: when(e.at) }))))))) : "")
 }
 function downloadEvents() {
   if (!anData) { toast("Analytics haven't loaded yet. Choose Try again first."); return }
@@ -2456,7 +2467,7 @@ async function boot() {
   polish = window.createPolish({
     frame: $("preview"), viewport: document.querySelector(".viewport"), toolbar: document.querySelector(".urlbar"),
     session: () => current, me: () => window.__me, enabled: () => Boolean(current?.messages.length) && !busy,
-    route: () => (current && builtSessions().includes(current.id) ? "/" : `/templates/${templateBy(current?.template).slug}`),
+    route: () => (current && isBuilt(current) ? "/" : `/templates/${templateBy(current?.template).slug}`),
     branch: () => (current ? branchName() : "copilot/prototype"), onFix: fixNotes,
   })
   $("login").textContent = me.name || `@${me.login}`
