@@ -6823,3 +6823,38 @@ button.card.figmacard {
     height: 480px;
   }
 }
+/* Analytics: recent events toolbar, day groups and Show more */
+.anrhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.anrhead h2 {
+  margin: 0;
+}
+.anrfilters {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.anrsummary {
+  margin: 8px 0 4px;
+}
+.antable tr.anday th {
+  padding-top: 14px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--fgColor-muted, var(--muted));
+}
+.anrmore {
+  display: flex;
+  justify-content: center;
+  margin-top: 12px;
+}
+.anrmore:has(button[hidden]) {
+  display: none;
+}

@@ -4728,52 +4728,188 @@ async function renderAnalytics() {
             textContent: "No events yet. Start a prototype and they'll appear here.",
           }),
     ),
-    events.length
-      ? el(
-          "section",
-          { className: "ancard", "aria-labelledby": "anrecent" },
-          el("h2", { id: "anrecent", textContent: "Recent events" }),
+    events.length ? recentEventsCard(events, when, objectLink) : "",
+  )
+}
+// Recent events: newest first, a few at a time, or one day at a time, filtered by event type.
+const RECENT_STEP = 10
+function recentEventsCard(events, when, objectLink) {
+  const dayKey = (at) => {
+    const d = new Date(at)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+  }
+  const dayLabel = (key) => {
+    const [y, m, d] = key.split("-").map(Number)
+    const date = new Date(y, m - 1, d)
+    const today = dayKey(Date.now())
+    const yesterday = dayKey(Date.now() - 86_400_000)
+    return key === today
+      ? "Today"
+      : key === yesterday
+        ? "Yesterday"
+        : date.toLocaleDateString(undefined, {
+            weekday: "short",
+            month: "short",
+            day: "numeric",
+          })
+  }
+  const newest = [...events].sort((a, b) => b.at - a.at)
+  let kind = "all"
+  let day = "recent"
+  let shown = RECENT_STEP
+  const kindSel = el("select", { id: "anrkind", className: "noteselect" })
+  const daySel = el("select", { id: "anrday", className: "noteselect" })
+  const summary = el("p", {
+    className: "muted small anrsummary",
+    role: "status",
+  })
+  const body = el("tbody")
+  const more = el("button", {
+    type: "button",
+    className: "btn small",
+    hidden: true,
+  })
+  const fillSelects = () => {
+    const ofKind = newest.filter((e) => kind === "all" || e.n === kind)
+    const counts = new Map()
+    for (const e of newest) counts.set(e.n, (counts.get(e.n) ?? 0) + 1)
+    kindSel.replaceChildren(
+      el("option", {
+        value: "all",
+        textContent: `All events · ${newest.length}`,
+      }),
+      ...[...counts]
+        .sort((a, b) => b[1] - a[1])
+        .map(([n, c]) =>
+          el("option", {
+            value: n,
+            textContent: `${EVENT_LABELS[n] ?? n} · ${c}`,
+          }),
+        ),
+    )
+    kindSel.value = kind
+    const days = new Map()
+    for (const e of ofKind) days.set(dayKey(e.at), (days.get(dayKey(e.at)) ?? 0) + 1)
+    if (day !== "recent" && !days.has(day)) day = "recent"
+    daySel.replaceChildren(
+      el("option", { value: "recent", textContent: "Most recent" }),
+      ...[...days].map(([k, c]) =>
+        el("option", { value: k, textContent: `${dayLabel(k)} · ${c}` }),
+      ),
+    )
+    daySel.value = day
+  }
+  const draw = () => {
+    fillSelects()
+    const ofKind = newest.filter((e) => kind === "all" || e.n === kind)
+    const list =
+      day === "recent" ? ofKind.slice(0, shown) : ofKind.filter((e) => dayKey(e.at) === day)
+    const rows = []
+    let lastDay = ""
+    for (const e of list) {
+      const k = dayKey(e.at)
+      if (day === "recent" && k !== lastDay) {
+        lastDay = k
+        rows.push(
           el(
-            "table",
-            { className: "antable anrecent" },
-            anCols(),
-            el(
-              "thead",
-              {},
-              el(
-                "tr",
-                {},
-                el("th", { scope: "col", textContent: "Event" }),
-                el("th", { scope: "col", textContent: "Item" }),
-                el("th", { scope: "col", textContent: "When" }),
-              ),
-            ),
-            el(
-              "tbody",
-              {},
-              ...events
-                .slice(-15)
-                .reverse()
-                .map((e) =>
-                  el(
-                    "tr",
-                    {},
-                    el("td", { textContent: EVENT_LABELS[e.n] ?? e.n }),
-                    el("td", {}, objectLink(e)),
-                    el(
-                      "td",
-                      { className: "muted when" },
-                      el("time", {
-                        dateTime: new Date(e.at).toISOString(),
-                        textContent: when(e.at),
-                      }),
-                    ),
-                  ),
-                ),
-            ),
+            "tr",
+            { className: "anday" },
+            el("th", {
+              scope: "rowgroup",
+              colSpan: 3,
+              textContent: dayLabel(k),
+            }),
           ),
         )
-      : "",
+      }
+      rows.push(
+        el(
+          "tr",
+          {},
+          el("td", { textContent: EVENT_LABELS[e.n] ?? e.n }),
+          el("td", {}, objectLink(e)),
+          el(
+            "td",
+            { className: "muted when" },
+            el("time", {
+              dateTime: new Date(e.at).toISOString(),
+              textContent: new Date(e.at).toLocaleTimeString(undefined, {
+                timeStyle: "short",
+              }),
+              title: when(e.at),
+            }),
+          ),
+        ),
+      )
+    }
+    body.replaceChildren(...rows)
+    const total = day === "recent" ? ofKind.length : list.length
+    summary.textContent =
+      day === "recent"
+        ? `Showing the newest ${list.length} of ${total}`
+        : `${list.length} event${list.length === 1 ? "" : "s"} on ${dayLabel(day)}`
+    const left = day === "recent" ? ofKind.length - list.length : 0
+    more.hidden = left <= 0
+    more.textContent = `Show ${Math.min(25, left)} more`
+  }
+  kindSel.addEventListener("change", () => {
+    kind = kindSel.value
+    shown = RECENT_STEP
+    draw()
+  })
+  daySel.addEventListener("change", () => {
+    day = daySel.value
+    shown = RECENT_STEP
+    draw()
+  })
+  more.addEventListener("click", () => {
+    shown += 25
+    draw()
+  })
+  draw()
+  return el(
+    "section",
+    { className: "ancard", "aria-labelledby": "anrecent" },
+    el(
+      "div",
+      { className: "anrhead" },
+      el("h2", { id: "anrecent", textContent: "Recent events" }),
+      el(
+        "div",
+        {
+          className: "anrfilters",
+          role: "group",
+          "aria-label": "Filter events",
+        },
+        el("label", {
+          className: "sr",
+          htmlFor: "anrkind",
+          textContent: "Event type",
+        }),
+        kindSel,
+        el("label", { className: "sr", htmlFor: "anrday", textContent: "Day" }),
+        daySel,
+      ),
+    ),
+    summary,
+    el(
+      "table",
+      { className: "antable anrecent" },
+      anCols(),
+      el(
+        "thead",
+        {},
+        el(
+          "tr",
+          {},
+          el("th", { scope: "col", textContent: "Event" }),
+          el("th", { scope: "col", textContent: "Item" }),
+          el("th", { scope: "col", textContent: "When" }),
+        ),
+      ),
+      body,
+    ),
+    el("div", { className: "anrmore" }, more),
   )
 }
 function downloadEvents() {
