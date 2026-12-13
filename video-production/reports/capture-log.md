@@ -40,8 +40,15 @@ The audio files are on the ElevenLabs flow. Downloading them into this session n
 
 The live page confirms the build's lockup ("GitHub Replica × Agents and Humans") and footer ("Powered by GitHub Copilot · Replica is an open-source project from a GitHub team · enhanced by Agents and Humans"). The page `<title>` reads "Replica Copilot", which doesn't match the lockup. That's a build change for Daniel to decide; the film follows the lockup.
 
+## Slide theme and URL (2026-12-13, at Daniel's request)
+
+- **Slide theme.** The hand-drawn gold squares on the end card are gone. Every slide (scenes 2–6) now sits on Replica's own `AsciiGradient`, recorded from the published Replica Storybook on the `gh-pages` branch (e48e440, built from `main` 79838f6), story `Components/ASCII Gradient`. Palette: purple #8534F3 with #C898FD highlights (the "Animated palette cycle" story) on #121613 (the "Neutral dark" story). Only the story's corner pause button is hidden. Source: `assets/brand/ascii-gradient-purple-dark.source.json`.
+- **Scene 1.** Re-recorded so the live sign-in field is on its purple palette (#7a4fe0, one of the eight it cycles through) for the whole clip. Previous take was yellow and orange.
+- **URL.** The on-screen URL is now `replica.agentsandhumans.ai`. Checked: it returns 302 to `/copilot/`, then 200.
+- **Alternatives** if purple is too strong: Forest mint (dark green) or Lavender light, both stories in the same Storybook. Change `slides.args` in `brand.json` and run `npm run capture:plate`.
+
 ## Brand alignment
 
-- Scene headers and the end card now use the build's lockup and palette instead of a plain "Replica" wordmark on GitHub dark.
+- Scene headers and the end card use the build's lockup instead of a plain "Replica" wordmark.
 - The end card carries the build's footer attribution verbatim, plus "Not an official GitHub product."
 - The narration says "Open-sourced by GitHub Design"; the build says "an open-source project from a GitHub team". Both are accurate (the repository README credits GitHub Design and Microsoft CoreAI Design), so the approved narration stands.

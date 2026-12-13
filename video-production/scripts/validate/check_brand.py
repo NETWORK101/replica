@@ -42,6 +42,20 @@ for comp in sorted((ROOT / "compositions").glob("*/index.html")):
 if brand["url"]["display"] not in (ROOT / "compositions/closing/index.html").read_text(encoding="utf-8"):
     problems.append("compositions/closing/index.html: end card is missing " + brand["url"]["display"])
 
+# Every slide uses the Storybook ASCII Gradient plate, and the plate says where it came from.
+plate = ROOT / brand["slides"]["plate"]
+side = plate.with_suffix(".source.json")
+if not plate.exists() or not side.exists():
+    problems.append(f"{brand['slides']['plate']}: missing plate or its .source.json")
+elif brand["slides"]["story_id"] not in json.loads(side.read_text()).get("url", ""):
+    problems.append(f"{side.relative_to(ROOT)}: url does not name story {brand['slides']['story_id']}")
+for comp in sorted((ROOT / "compositions").glob("*/index.html")):
+    html = comp.read_text(encoding="utf-8")
+    if 'class="scene slide"' in html and brand["slides"]["plate"] not in html:
+        problems.append(f"{comp.relative_to(ROOT)}: slide without the ASCII Gradient plate")
+    if "dither" in html:
+        problems.append(f"{comp.relative_to(ROOT)}: hand-made dither field; use the Storybook plate")
+
 # Footage and screenshots must come from the live site.
 for media in [*(ROOT / "assets/footage").glob("*"), *(ROOT / "assets/screenshots").glob("*")]:
     if media.suffix.lower() not in {".mp4", ".mov", ".webm", ".png", ".jpg", ".jpeg"}:

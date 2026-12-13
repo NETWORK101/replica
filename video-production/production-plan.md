@@ -34,7 +34,7 @@ If Create PR can't be shown for real, replace the first sentence of scene 5 with
 
 - Every screenshot and clip of the product comes from **replica.agentsandhumans.ai/copilot/**: no local builds, upstream Replica Hub, mockups or older recordings.
 - Each file in `assets/footage/` or `assets/screenshots/` needs a sidecar `<name>.source.json` with at least `url` (on replica.agentsandhumans.ai), `captured` (date) and `state`. The build script won't use a clip without one, and `npm run brand` fails on it.
-- Branding follows the NETWORK101 build, recorded in `brand.json`: the "GitHub mark · Replica × Agents and Humans" lockup, Mona Sans, the light ground, gold field and green actions, and the build's footer attribution. `npm run brand` checks the narration, storyboard, captions and composition against it.
+- Branding follows the NETWORK101 build, recorded in `brand.json`: the "GitHub mark · Replica × Agents and Humans" lockup, Mona Sans and the build's footer attribution. Slides use the ASCII Gradient from the Replica Storybook in purple on dark. The on-screen URL is replica.agentsandhumans.ai. `npm run brand` checks the narration, storyboard, captions and composition against it.
 
 ## Capture path
 

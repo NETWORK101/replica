@@ -7,9 +7,11 @@
     <style>
       @font-face { font-family: "Mona Sans"; src: url("../../assets/fonts/mona-sans.woff2") format("woff2");
         font-weight: 200 900; font-stretch: 75% 125%; }
-      :root { --ground: #f4f5f2; --ink: #1f2328; --muted: #59636e; --gold: #c9a400;
+      :root { --ground: #f4f5f2; --ink: #1f2328; --muted: #59636e;
         --green: #1f883d; --accent: #0969da; --line: #d1d9e0;
-        --font: "Mona Sans", -apple-system, "Segoe UI", sans-serif; }
+        --font: "Mona Sans", -apple-system, "Segoe UI", sans-serif;
+        --slide-ground: #121613; --slide-text: #F2F5F3;
+        --slide-muted: #A9B3AC; --slide-accent: #C898FD; }
       * { margin: 0; padding: 0; box-sizing: border-box; }
       html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--ground); }
       body { font-family: var(--font); color: var(--ink); -webkit-font-smoothing: antialiased; }
@@ -18,8 +20,8 @@
         letter-spacing: -0.01em; white-space: nowrap; }
       .lockup svg { flex: none; }
       .lockup .lockx { color: var(--muted); font-weight: 400; }
-      .top { position: absolute; top: 52px; left: 96px; right: 96px; display: flex; align-items: center;
-        justify-content: space-between; }
+      .top { position: absolute; top: 52px; left: 96px; display: flex; align-items: center; gap: 20px; }
+      .top .sep { font-size: 30px; color: var(--slide-muted); }
       .lockup.sm { font-size: 30px; }
       .lockup.sm svg { width: 38px; height: 38px; }
       .top .label { font-size: 28px; color: var(--muted); letter-spacing: 0.02em; }
@@ -27,29 +29,37 @@
         overflow: hidden; border: 1px solid var(--line); background: #fff;
         box-shadow: 0 24px 64px rgba(31, 35, 40, 0.14); }
       .frame .footage { width: 100%; height: 100%; object-fit: contain; }
-      .card { position: absolute; left: 96px; top: 230px; width: 1728px; }
-      .title { font-size: 104px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.05; }
-      .kicker { margin-top: 28px; font-size: 40px; color: var(--muted); font-weight: 450; }
-      .slot { margin-top: 72px; width: 1280px; padding: 32px 40px; border: 2px dashed var(--line);
-        border-radius: 16px; background: rgba(255, 255, 255, 0.6); }
+      .scene { position: absolute; inset: 0; }
+      .plate { z-index: 0; object-fit: cover; }
+      .scrim { z-index: 1; }
+      .top, .card, .endcard, .frame { z-index: 2; }
+      .slide { background: var(--slide-ground); color: var(--slide-text); }
+      .slide .lockup .lockx, .slide .top .label { color: var(--slide-muted); }
+      .scrim { background: linear-gradient(90deg, var(--slide-ground) 0%, var(--slide-ground) 40%,
+        rgba(18, 22, 19, 0.75) 52%, rgba(18, 22, 19, 0) 66%); }
+      .card { position: absolute; left: 96px; top: 230px; width: 1000px; }
+      .title { font-size: 88px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.05; }
+      .kicker { margin-top: 28px; font-size: 38px; color: var(--slide-muted); font-weight: 450; }
+      .slot { margin-top: 64px; width: 960px; padding: 30px 36px; border: 2px dashed rgba(200, 152, 253, 0.45);
+        border-radius: 16px; background: rgba(18, 22, 19, 0.7); }
       .slot-tag { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 28px; text-transform: uppercase;
-        letter-spacing: 0.08em; color: #9a6700; }
-      .slot-shot { margin-top: 16px; font-size: 30px; line-height: 1.4; color: var(--ink); }
-      .dither { position: absolute; left: 1260px; top: 0; width: 720px; height: 1080px; }
-      .dither i { position: absolute; width: 13px; height: 13px; }
-      .endcard { position: absolute; left: 140px; top: 250px; width: 1240px; }
-      .lockup.lg { font-size: 72px; gap: 24px; }
-      .lockup.lg svg { width: 86px; height: 86px; }
-      .end-line { margin-top: 18px; font-size: 48px; font-weight: 450; color: var(--ink); }
-      .end-line.l1 { margin-top: 56px; }
-      .end-url { margin-top: 64px; font-size: 42px; font-weight: 600; color: var(--green); }
-      .end-note { margin-top: 24px; max-width: 1000px; font-size: 28px; line-height: 1.4; color: var(--muted); }
+        letter-spacing: 0.06em; color: var(--slide-accent); }
+      .slot-shot { margin-top: 16px; font-size: 30px; line-height: 1.4; color: var(--slide-text); }
+      .endcard { position: absolute; left: 140px; top: 260px; width: 1100px; }
+      .lockup.lg { font-size: 64px; gap: 22px; }
+      .lockup.lg svg { width: 76px; height: 76px; }
+      .end-line { margin-top: 18px; font-size: 46px; font-weight: 450; }
+      .end-line.l1 { margin-top: 52px; }
+      .end-url { margin-top: 60px; font-size: 44px; font-weight: 600; color: var(--slide-accent); }
+      .end-note { margin-top: 24px; max-width: 880px; font-size: 28px; line-height: 1.4; color: var(--slide-muted); }
     </style>
   </head>
   <body>
     <div id="scene-prototype" data-composition-id="prototype" data-start="0" data-duration="13.482"
       data-width="1920" data-height="1080">
-        <header class="top"><p class="lockup sm" aria-label="GitHub Replica × Agents and Humans"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg><span>Replica</span><span class="lockx">×</span><span>Agents and Humans</span></p><span class="label">02 · Browser workspace</span></header>
+      <div class="scene slide">
+        <header class="top"><p class="lockup sm" aria-label="GitHub Replica × Agents and Humans"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg><span>Replica</span><span class="lockx">×</span><span>Agents and Humans</span></p><span class="sep" aria-hidden="true">/</span><span class="label">02 · Browser workspace</span></header>
+        <video id="plate-1" class="clip plate" src="../../assets/brand/ascii-gradient-purple-dark.mp4" muted playsinline data-start="0" data-duration="13.482" data-media-start="6" data-track-index="0"></video><div class="clip scrim" aria-hidden="true"></div>
         <section class="card" data-hold>
           <h1 class="title">From issue to prototype</h1>
           <p class="kicker">Repository · template · issue · brief · Build it</p>
@@ -58,6 +68,7 @@
             <p class="slot-shot">Pick the demo repository, pick the Issue tracker template, attach donor-notes.md, reference the test issue with #, send the brief, Use all recommended, Build it.</p>
           </div>
         </section>
+      </div>
     </div>
     <script>
       window.__timelines = window.__timelines || {};

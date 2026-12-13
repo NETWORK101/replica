@@ -7,9 +7,11 @@
     <style>
       @font-face { font-family: "Mona Sans"; src: url("../../assets/fonts/mona-sans.woff2") format("woff2");
         font-weight: 200 900; font-stretch: 75% 125%; }
-      :root { --ground: #f4f5f2; --ink: #1f2328; --muted: #59636e; --gold: #c9a400;
+      :root { --ground: #f4f5f2; --ink: #1f2328; --muted: #59636e;
         --green: #1f883d; --accent: #0969da; --line: #d1d9e0;
-        --font: "Mona Sans", -apple-system, "Segoe UI", sans-serif; }
+        --font: "Mona Sans", -apple-system, "Segoe UI", sans-serif;
+        --slide-ground: #121613; --slide-text: #F2F5F3;
+        --slide-muted: #A9B3AC; --slide-accent: #C898FD; }
       * { margin: 0; padding: 0; box-sizing: border-box; }
       html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--ground); }
       body { font-family: var(--font); color: var(--ink); -webkit-font-smoothing: antialiased; }
@@ -18,8 +20,8 @@
         letter-spacing: -0.01em; white-space: nowrap; }
       .lockup svg { flex: none; }
       .lockup .lockx { color: var(--muted); font-weight: 400; }
-      .top { position: absolute; top: 52px; left: 96px; right: 96px; display: flex; align-items: center;
-        justify-content: space-between; }
+      .top { position: absolute; top: 52px; left: 96px; display: flex; align-items: center; gap: 20px; }
+      .top .sep { font-size: 30px; color: var(--slide-muted); }
       .lockup.sm { font-size: 30px; }
       .lockup.sm svg { width: 38px; height: 38px; }
       .top .label { font-size: 28px; color: var(--muted); letter-spacing: 0.02em; }
@@ -27,29 +29,37 @@
         overflow: hidden; border: 1px solid var(--line); background: #fff;
         box-shadow: 0 24px 64px rgba(31, 35, 40, 0.14); }
       .frame .footage { width: 100%; height: 100%; object-fit: contain; }
-      .card { position: absolute; left: 96px; top: 230px; width: 1728px; }
-      .title { font-size: 104px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.05; }
-      .kicker { margin-top: 28px; font-size: 40px; color: var(--muted); font-weight: 450; }
-      .slot { margin-top: 72px; width: 1280px; padding: 32px 40px; border: 2px dashed var(--line);
-        border-radius: 16px; background: rgba(255, 255, 255, 0.6); }
+      .scene { position: absolute; inset: 0; }
+      .plate { z-index: 0; object-fit: cover; }
+      .scrim { z-index: 1; }
+      .top, .card, .endcard, .frame { z-index: 2; }
+      .slide { background: var(--slide-ground); color: var(--slide-text); }
+      .slide .lockup .lockx, .slide .top .label { color: var(--slide-muted); }
+      .scrim { background: linear-gradient(90deg, var(--slide-ground) 0%, var(--slide-ground) 40%,
+        rgba(18, 22, 19, 0.75) 52%, rgba(18, 22, 19, 0) 66%); }
+      .card { position: absolute; left: 96px; top: 230px; width: 1000px; }
+      .title { font-size: 88px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.05; }
+      .kicker { margin-top: 28px; font-size: 38px; color: var(--slide-muted); font-weight: 450; }
+      .slot { margin-top: 64px; width: 960px; padding: 30px 36px; border: 2px dashed rgba(200, 152, 253, 0.45);
+        border-radius: 16px; background: rgba(18, 22, 19, 0.7); }
       .slot-tag { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 28px; text-transform: uppercase;
-        letter-spacing: 0.08em; color: #9a6700; }
-      .slot-shot { margin-top: 16px; font-size: 30px; line-height: 1.4; color: var(--ink); }
-      .dither { position: absolute; left: 1260px; top: 0; width: 720px; height: 1080px; }
-      .dither i { position: absolute; width: 13px; height: 13px; }
-      .endcard { position: absolute; left: 140px; top: 250px; width: 1240px; }
-      .lockup.lg { font-size: 72px; gap: 24px; }
-      .lockup.lg svg { width: 86px; height: 86px; }
-      .end-line { margin-top: 18px; font-size: 48px; font-weight: 450; color: var(--ink); }
-      .end-line.l1 { margin-top: 56px; }
-      .end-url { margin-top: 64px; font-size: 42px; font-weight: 600; color: var(--green); }
-      .end-note { margin-top: 24px; max-width: 1000px; font-size: 28px; line-height: 1.4; color: var(--muted); }
+        letter-spacing: 0.06em; color: var(--slide-accent); }
+      .slot-shot { margin-top: 16px; font-size: 30px; line-height: 1.4; color: var(--slide-text); }
+      .endcard { position: absolute; left: 140px; top: 260px; width: 1100px; }
+      .lockup.lg { font-size: 64px; gap: 22px; }
+      .lockup.lg svg { width: 76px; height: 76px; }
+      .end-line { margin-top: 18px; font-size: 46px; font-weight: 450; }
+      .end-line.l1 { margin-top: 52px; }
+      .end-url { margin-top: 60px; font-size: 44px; font-weight: 600; color: var(--slide-accent); }
+      .end-note { margin-top: 24px; max-width: 880px; font-size: 28px; line-height: 1.4; color: var(--slide-muted); }
     </style>
   </head>
   <body>
     <div id="scene-introduction" data-composition-id="introduction" data-start="0" data-duration="9.259"
       data-width="1920" data-height="1080">
+      <div class="scene">
         <video id="footage-introduction" class="clip footage" src="../../assets/footage/01-introduction.mp4" muted playsinline data-start="0" data-duration="9.259" data-track-index="1"></video>
+      </div>
     </div>
     <script>
       window.__timelines = window.__timelines || {};

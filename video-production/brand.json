@@ -17,15 +17,14 @@
     "not_official": "Not an official GitHub product."
   },
   "url": {
-    "display": "replica.agentsandhumans.ai/copilot/",
+    "display": "replica.agentsandhumans.ai",
+    "redirects_to": "replica.agentsandhumans.ai/copilot/",
     "footage_host": "replica.agentsandhumans.ai"
   },
   "colors": {
     "ground": "#f4f5f2",
     "ink": "#1f2328",
     "muted": "#59636e",
-    "gold": "#c9a400",
-    "gold_pale": "#f5d84a",
     "green": "#1f883d",
     "accent": "#0969da",
     "line": "#d1d9e0"
@@ -72,5 +71,21 @@
       "pattern": "GitHub's Replica",
       "use": "Replica, open-sourced by GitHub Design"
     }
-  ]
+  ],
+  "slides": {
+    "_source": "Replica Storybook published on the gh-pages branch (built from main 79838f6, commit e48e440): Components/ASCII Gradient. Pixel and highlight from the 'Animated palette cycle' story's purple entry; ground from the 'Neutral dark' story.",
+    "plate": "assets/brand/ascii-gradient-purple-dark.mp4",
+    "story_id": "components-ascii-gradient--illustration",
+    "args": {
+      "backgroundColor": "#121613",
+      "pixelColor": "#8534F3",
+      "highlightColor": "#C898FD"
+    },
+    "text": "#F2F5F3",
+    "muted": "#A9B3AC",
+    "alternatives": {
+      "forest-mint": "components-ascii-gradient--forest-mint",
+      "lavender-light": "components-ascii-gradient--lavender-light"
+    }
+  }
 }

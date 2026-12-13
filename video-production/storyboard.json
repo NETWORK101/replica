@@ -1,5 +1,5 @@
 {
-  "url": "replica.agentsandhumans.ai/copilot/",
+  "url": "replica.agentsandhumans.ai",
   "scenes": [
     {
       "id": "introduction",
@@ -7,7 +7,7 @@
       "title": "Replica",
       "kicker": "Open-sourced by GitHub Design",
       "footage": "assets/footage/01-introduction.mp4",
-      "shot": "Live, signed-out entry screen at replica.agentsandhumans.ai/copilot/ with the build's Replica × Agents and Humans lockup, captured by scripts/capture/record_entry.cjs. Cut before sign-in.",
+      "shot": "Live, signed-out entry screen at replica.agentsandhumans.ai (redirects to /copilot/), held while the live ASCII field shows its purple palette. Captured by scripts/capture/record_entry.cjs. Cut before sign-in.",
       "verify": "Public entry screen only. Pause capture through GitHub sign-in and passkey prompts."
     },
     {
@@ -53,7 +53,7 @@
       "kicker": "",
       "footage": null,
       "shot": "End card.",
-      "verify": "Credit GitHub Design and Agents and Humans. Hold long enough to read the URL."
+      "verify": "Credit GitHub Design and Agents and Humans. Hold long enough to read replica.agentsandhumans.ai (it redirects to /copilot/)."
     }
   ]
 }

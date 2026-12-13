@@ -1,0 +1,9 @@
+{
+  "url": "https://network101.github.io/replica/iframe.html?viewMode=story&id=components-ascii-gradient--illustration&args=backgroundColor:!hex(121613);pixelColor:!hex(8534F3);highlightColor:!hex(C898FD)",
+  "build": "gh-pages branch e48e440, served locally",
+  "component": "hub/client/pages/home-index-page/ascii-gradient",
+  "captured": "2026-12-13",
+  "note": "The story's corner pause control is hidden for a clean plate; the field itself is unchanged.",
+  "viewport": "1920x1080",
+  "duration": "29 s"
+}

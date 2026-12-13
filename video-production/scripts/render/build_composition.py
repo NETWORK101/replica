@@ -5,7 +5,8 @@ Usage: build_composition.py [--timeline timeline.json]
 
 Writes index.html (root timeline: scenes, narration, captions) and one sub-composition per scene in
 compositions/<scene>/index.html. The look follows the NETWORK101 build as recorded in brand.json: the
-"GitHub mark · Replica × Agents and Humans" lockup, Mona Sans, and the light ground and gold field.
+"GitHub mark · Replica × Agents and Humans" lockup and Mona Sans. Every slide sits on Replica's ASCII Gradient,
+recorded from the published Replica Storybook (brand.json "slides").
 
 Footage is used only when it was captured from the live site: the clip needs a sidecar
 <clip>.source.json whose url is on brand.json's footage_host. Anything else renders a placeholder card that
@@ -44,18 +45,18 @@ def lockup(cls):
             f'<span>{esc(LOCK["partner"])}</span></p>')
 
 
-def dither_field(cols=33, rows=54, seed=7, step=20):
-    """A deterministic gold square field in the spirit of the build's sign-in dither (no Math.random)."""
-    cells = []
-    x = seed
-    for r in range(rows):
-        for c in range(cols):
-            x = (x * 1103515245 + 12345) & 0x7FFFFFFF
-            density = (c / (cols - 1)) ** 1.3  # sparse on the left, solid on the right
-            if (x % 1000) / 1000 < density:
-                tone = C["gold"] if c < cols - 6 else C["gold_pale"]
-                cells.append(f'<i style="left:{c * step}px;top:{r * step}px;background:{tone}"></i>')
-    return f'<div class="dither" aria-hidden="true" data-layout-allow-overflow>{"".join(cells)}</div>'
+SLIDES = BRAND["slides"]
+PLATE_OFFSETS = [0, 6, 12, 3, 9, 1]  # where each slide starts in the plate, so neighbouring slides don't repeat
+
+
+def plate(index, length):
+    """The slide background: Replica's ASCII Gradient recorded from the published Storybook (see brand.json)."""
+    src = ROOT / SLIDES["plate"]
+    offset = PLATE_OFFSETS[index % len(PLATE_OFFSETS)]
+    run = min(length, media_duration(src) - offset)
+    return (f'<video id="plate-{index}" class="clip plate" src="../../{esc(SLIDES["plate"])}" muted playsinline data-start="0" '
+            f'data-duration="{run:.3f}" data-media-start="{offset}" data-track-index="0"></video>'
+            f'<div class="clip scrim" aria-hidden="true"></div>')
 
 
 FONT_FACE = """
@@ -63,9 +64,11 @@ FONT_FACE = """
         font-weight: 200 900; font-stretch: 75% 125%; }"""
 
 BASE_CSS = f"""
-      :root {{ --ground: {C['ground']}; --ink: {C['ink']}; --muted: {C['muted']}; --gold: {C['gold']};
+      :root {{ --ground: {C['ground']}; --ink: {C['ink']}; --muted: {C['muted']};
         --green: {C['green']}; --accent: {C['accent']}; --line: {C['line']};
-        --font: "Mona Sans", -apple-system, "Segoe UI", sans-serif; }}
+        --font: "Mona Sans", -apple-system, "Segoe UI", sans-serif;
+        --slide-ground: {BRAND['slides']['args']['backgroundColor']}; --slide-text: {BRAND['slides']['text']};
+        --slide-muted: {BRAND['slides']['muted']}; --slide-accent: {BRAND['slides']['args']['highlightColor']}; }}
       * {{ margin: 0; padding: 0; box-sizing: border-box; }}
       html, body {{ width: 1920px; height: 1080px; overflow: hidden; background: var(--ground); }}
       body {{ font-family: var(--font); color: var(--ink); -webkit-font-smoothing: antialiased; }}
@@ -105,7 +108,7 @@ def footage_status(footage):
     return True, url
 
 
-def scene_html(scene, length):
+def scene_html(scene, scene_index, length):
     sid = scene["id"]
     prefix = "../../"
     usable, _ = footage_status(scene.get("footage"))
@@ -115,7 +118,7 @@ def scene_html(scene, length):
     if sid == "closing":
         a = BRAND["attribution"]
         parts.append(f"""
-        {dither_field()}
+        {plate(scene_index, length)}
         <section class="endcard" data-hold>
           {lockup("lg")}
           <p class="end-line l1">{esc(a['narration'][1])}</p>
@@ -124,13 +127,11 @@ def scene_html(scene, length):
           <p class="end-note">{esc(a['build_footer'])}. {esc(a['not_official'])}</p>
         </section>""")
         script += [
-            'tl.from(".dither", { opacity: 0, x: 60, duration: 1.4, ease: "power2.out" }, 0);',
             'tl.from(".lockup.lg", { opacity: 0, y: 24, duration: 0.9, ease: "power3.out" }, 0.2);',
             'tl.from(".end-line.l1", { opacity: 0, y: 16, duration: 0.7, ease: "power2.out" }, 1.4);',
             'tl.from(".end-line.l2", { opacity: 0, y: 16, duration: 0.7, ease: "power2.out" }, 2.6);',
             'tl.from(".end-url", { opacity: 0, duration: 0.8, ease: "power1.out" }, 4.0);',
             'tl.from(".end-note", { opacity: 0, duration: 0.8, ease: "power1.out" }, 4.6);',
-            'tl.to(".dither", { x: -24, duration: 12, ease: "none" }, 1.4);',
         ]
     elif usable:
         path = ROOT / scene["footage"]
@@ -143,11 +144,12 @@ def scene_html(scene, length):
             parts.append(f"\n        {video}")
             script.append('tl.from("#footage-' + sid + '", { opacity: 0, duration: 0.5, ease: "power1.out" }, 0);')
         else:
-            parts.append(f'\n        <div class="frame">{video}</div>')
+            parts.append(f'\n        {plate(scene_index, length)}<div class="frame">{video}</div>')
             script.append('tl.from(".frame", { opacity: 0, scale: 0.985, duration: 0.6, ease: "power2.out" }, 0);')
     else:
         _, reason = footage_status(scene.get("footage"))
         parts.append(f"""
+        {plate(scene_index, length)}
         <section class="card" data-hold>
           <h1 class="title">{esc(scene['title'])}</h1>
           <p class="kicker">{esc(scene['kicker'])}</p>
@@ -164,12 +166,12 @@ def scene_html(scene, length):
 
     if sid != "closing" and not full_bleed:
         parts.insert(0, f"""
-        <header class="top">{lockup("sm")}<span class="label">{esc(scene['label'])}</span></header>""")
+        <header class="top">{lockup("sm")}<span class="sep" aria-hidden="true">/</span><span class="label">{esc(scene['label'])}</span></header>""")
         script.insert(0, 'tl.from(".top", { opacity: 0, y: -12, duration: 0.6, ease: "power2.out" }, 0.1);')
 
     css = FONT_FACE.replace("{prefix}", prefix) + BASE_CSS + """
-      .top { position: absolute; top: 52px; left: 96px; right: 96px; display: flex; align-items: center;
-        justify-content: space-between; }
+      .top { position: absolute; top: 52px; left: 96px; display: flex; align-items: center; gap: 20px; }
+      .top .sep { font-size: 30px; color: var(--slide-muted); }
       .lockup.sm { font-size: 30px; }
       .lockup.sm svg { width: 38px; height: 38px; }
       .top .label { font-size: 28px; color: var(--muted); letter-spacing: 0.02em; }
@@ -177,23 +179,29 @@ def scene_html(scene, length):
         overflow: hidden; border: 1px solid var(--line); background: #fff;
         box-shadow: 0 24px 64px rgba(31, 35, 40, 0.14); }
       .frame .footage { width: 100%; height: 100%; object-fit: contain; }
-      .card { position: absolute; left: 96px; top: 230px; width: 1728px; }
-      .title { font-size: 104px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.05; }
-      .kicker { margin-top: 28px; font-size: 40px; color: var(--muted); font-weight: 450; }
-      .slot { margin-top: 72px; width: 1280px; padding: 32px 40px; border: 2px dashed var(--line);
-        border-radius: 16px; background: rgba(255, 255, 255, 0.6); }
+      .scene { position: absolute; inset: 0; }
+      .plate { z-index: 0; object-fit: cover; }
+      .scrim { z-index: 1; }
+      .top, .card, .endcard, .frame { z-index: 2; }
+      .slide { background: var(--slide-ground); color: var(--slide-text); }
+      .slide .lockup .lockx, .slide .top .label { color: var(--slide-muted); }
+      .scrim { background: linear-gradient(90deg, var(--slide-ground) 0%, var(--slide-ground) 40%,
+        rgba(18, 22, 19, 0.75) 52%, rgba(18, 22, 19, 0) 66%); }
+      .card { position: absolute; left: 96px; top: 230px; width: 1000px; }
+      .title { font-size: 88px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.05; }
+      .kicker { margin-top: 28px; font-size: 38px; color: var(--slide-muted); font-weight: 450; }
+      .slot { margin-top: 64px; width: 960px; padding: 30px 36px; border: 2px dashed rgba(200, 152, 253, 0.45);
+        border-radius: 16px; background: rgba(18, 22, 19, 0.7); }
       .slot-tag { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 28px; text-transform: uppercase;
-        letter-spacing: 0.08em; color: #9a6700; }
-      .slot-shot { margin-top: 16px; font-size: 30px; line-height: 1.4; color: var(--ink); }
-      .dither { position: absolute; left: 1260px; top: 0; width: 720px; height: 1080px; }
-      .dither i { position: absolute; width: 13px; height: 13px; }
-      .endcard { position: absolute; left: 140px; top: 250px; width: 1240px; }
-      .lockup.lg { font-size: 72px; gap: 24px; }
-      .lockup.lg svg { width: 86px; height: 86px; }
-      .end-line { margin-top: 18px; font-size: 48px; font-weight: 450; color: var(--ink); }
-      .end-line.l1 { margin-top: 56px; }
-      .end-url { margin-top: 64px; font-size: 42px; font-weight: 600; color: var(--green); }
-      .end-note { margin-top: 24px; max-width: 1000px; font-size: 28px; line-height: 1.4; color: var(--muted); }"""
+        letter-spacing: 0.06em; color: var(--slide-accent); }
+      .slot-shot { margin-top: 16px; font-size: 30px; line-height: 1.4; color: var(--slide-text); }
+      .endcard { position: absolute; left: 140px; top: 260px; width: 1100px; }
+      .lockup.lg { font-size: 64px; gap: 22px; }
+      .lockup.lg svg { width: 76px; height: 76px; }
+      .end-line { margin-top: 18px; font-size: 46px; font-weight: 450; }
+      .end-line.l1 { margin-top: 52px; }
+      .end-url { margin-top: 60px; font-size: 44px; font-weight: 600; color: var(--slide-accent); }
+      .end-note { margin-top: 24px; max-width: 880px; font-size: 28px; line-height: 1.4; color: var(--slide-muted); }"""
 
     body_js = "\n      ".join(script)
     return f"""<!doctype html>
@@ -207,7 +215,9 @@ def scene_html(scene, length):
   </head>
   <body>
     <div id="scene-{sid}" data-composition-id="{sid}" data-start="0" data-duration="{length:.3f}"
-      data-width="{W}" data-height="{H}">{''.join(parts)}
+      data-width="{W}" data-height="{H}">
+      <div class="{'scene' if full_bleed else 'scene slide'}">{''.join(parts)}
+      </div>
     </div>
     <script>
       window.__timelines = window.__timelines || {{}};
@@ -233,7 +243,7 @@ def root_html(storyboard, timeline):
       <p id="cap-{i}" class="clip cap" data-start="{cue['start']:.3f}" data-duration="{cue['end'] - cue['start']:.3f}"
         data-track-index="3"><span>{esc(cue['text'])}</span></p>""")
     css = FONT_FACE.replace("{prefix}", "") + BASE_CSS + """
-      .cap { top: auto; bottom: 48px; height: auto; display: flex; justify-content: center; pointer-events: none; }
+      .cap { z-index: 10; top: auto; bottom: 48px; height: auto; display: flex; justify-content: center; pointer-events: none; }
       .cap span { max-width: 1400px; padding: 12px 24px; border-radius: 10px; background: rgba(31, 35, 40, 0.88);
         font-size: 38px; line-height: 1.3; text-align: center; color: #ffffff; }"""
     return f"""<!doctype html>
@@ -273,7 +283,7 @@ def main():
     for scene, info in zip(storyboard["scenes"], timeline["scenes"]):
         out = ROOT / "compositions" / scene["id"] / "index.html"
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(scene_html(scene, info["end"] - info["start"]))
+        out.write_text(scene_html(scene, timeline["scenes"].index(info), info["end"] - info["start"]))
         usable, why = footage_status(scene.get("footage"))
         kind = "card" if scene["id"] == "closing" else ("live footage" if usable else f"placeholder ({why})")
         print(f"{scene['id']:22} {info['start']:6.2f}–{info['end']:6.2f}  {kind}")

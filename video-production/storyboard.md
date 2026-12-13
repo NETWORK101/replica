@@ -1,12 +1,12 @@
 # Storyboard
 
-Timings come from `timeline.json` (currently the temporary voiceover) and move with the final narration. Every frame of product footage comes from replica.agentsandhumans.ai; see "Capture rules" in [production-plan.md](production-plan.md).
+Timings come from `timeline.json` (currently the temporary voiceover) and move with the final narration. Every frame of product footage comes from replica.agentsandhumans.ai, and every slide sits on the ASCII Gradient from the Replica Storybook; see "Capture rules" in [production-plan.md](production-plan.md).
 
 ## 01 · Open source: Replica (0.0–9.3 s)
 
 **Narration.** GitHub Design open-sourced Replica, an agentic harness that helps developers turn ideas into interactive prototypes with GitHub Copilot and their team’s design system.
 
-**Shot.** Live, signed-out entry screen at replica.agentsandhumans.ai/copilot/ with the build's Replica × Agents and Humans lockup, captured by scripts/capture/record_entry.cjs. Cut before sign-in.
+**Shot.** Live, signed-out entry screen at replica.agentsandhumans.ai (redirects to /copilot/), held while the live ASCII field shows its purple palette. Captured by scripts/capture/record_entry.cjs. Cut before sign-in.
 
 **Verify.** Public entry screen only. Pause capture through GitHub sign-in and passkey prompts.
 
@@ -50,7 +50,7 @@ Timings come from `timeline.json` (currently the temporary voiceover) and move w
 
 **Verify.** Never show a pull request that didn't open. Card stays labeled as documented.
 
-**Footage file.** None: designed card.
+**Footage file.** None: slide on the ASCII Gradient plate.
 
 ## 06 · Replica: Build, review, iterate (58.1–73.5 s)
 
@@ -58,6 +58,6 @@ Timings come from `timeline.json` (currently the temporary voiceover) and move w
 
 **Shot.** End card.
 
-**Verify.** Credit GitHub Design and Agents and Humans. Hold long enough to read the URL.
+**Verify.** Credit GitHub Design and Agents and Humans. Hold long enough to read replica.agentsandhumans.ai (it redirects to /copilot/).
 
-**Footage file.** None: designed card.
+**Footage file.** None: slide on the ASCII Gradient plate.

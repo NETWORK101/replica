@@ -61,10 +61,11 @@
   "footage": [
     {
       "file": "assets/footage/01-introduction.mp4",
-      "source": "https://replica.agentsandhumans.ai/copilot/",
+      "source": "https://replica.agentsandhumans.ai/ (redirects to /copilot/)",
       "state": "signed out",
       "captured": "2026-12-13",
-      "by": "scripts/capture/record_entry.cjs"
+      "by": "scripts/capture/record_entry.cjs",
+      "note": "held on the live field's purple palette"
     }
   ],
   "outputs": {
@@ -78,5 +79,16 @@
       "captured": "2026-12-13"
     }
   ],
-  "brand": "brand.json (from the NETWORK101/replica build; enforced by scripts/validate/check_brand.py)"
+  "brand": "brand.json (from the NETWORK101/replica build; enforced by scripts/validate/check_brand.py)",
+  "slide_plate": {
+    "file": "assets/brand/ascii-gradient-purple-dark.mp4",
+    "source": "Replica Storybook, gh-pages e48e440, Components/ASCII Gradient",
+    "palette": {
+      "backgroundColor": "#121613",
+      "pixelColor": "#8534F3",
+      "highlightColor": "#C898FD"
+    },
+    "by": "scripts/capture/record_plate.cjs"
+  },
+  "url_on_screen": "replica.agentsandhumans.ai"
 }
