@@ -4,6 +4,7 @@ interface Env {
   COPILOT_SEAT: DurableObjectNamespace<CopilotSeat>
   BROWSER?: Fetcher
   ASSETS: Fetcher
+  PREVIEWS: KVNamespace // short view-only preview links, keyed by content hash
   GITHUB_CLIENT_ID: string
   GITHUB_CLIENT_SECRET: string
   SESSION_SECRET: string
@@ -683,7 +684,7 @@ export default {
         if (done && done.repo === repo) return json(200, { ...done, reused: true })
         const docId = (session as { docId?: string }).docId
         const doc = docId ? await seat(env, login).getDoc(docId) : null
-        const pr = await prContent(session, screen, login, `${url.origin}${base}`, doc)
+        const pr = await prContent(session, screen, login, env, `${url.origin}${base}`, doc)
         const result = await openPullRequest(
           appConfig(env)!,
           repo,
@@ -923,6 +924,32 @@ export default {
         github: Boolean(env.GITHUB_CLIENT_ID),
         dev: env.DEV_LOGIN === "true" && local && Boolean(env.DEV_GITHUB_TOKEN),
       })
+    }
+
+    // A short, durable view-only link. The whole state would otherwise ride in the URL fragment, which is long
+    // and brittle; here it lives in KV, keyed by content hash, and is handed to the preview page as a <meta> tag
+    // (an inline script would need a CSP exception). A miss renders the starter page under a 404.
+    const shortPreview = /^\/preview\/p\/([a-f0-9]{16})$/.exec(path)
+    if (shortPreview && request.method === "GET") {
+      const stored = await env.PREVIEWS.get(shortPreview[1])
+      const index = await env.ASSETS.fetch(new Request(new URL("/preview/", url.origin), request))
+      let html = await index.text()
+      if (stored) {
+        const attr = stored
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+        html = html.replace("</head>", `  <meta name="preview-state" content="${attr}" />\n  </head>`)
+      }
+      const res = new Response(html, { status: stored ? 200 : 404 })
+      res.headers.set("content-type", "text/html; charset=utf-8")
+      for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.headers.set(k, v)
+      res.headers.set(
+        "content-security-policy",
+        SECURITY_HEADERS["content-security-policy"].replace("frame-ancestors 'none'", "frame-ancestors 'self'"),
+      )
+      return res
     }
 
     const asset = await env.ASSETS.fetch(
@@ -3979,11 +4006,27 @@ async function sha256Hex(value: string) {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("")
 }
 
+// Short preview links: store the view-only state in KV, keyed by its content hash, and serve it at
+// /preview/p/<hash>. Falls back to the self-contained fragment link if the write fails, so sharing a
+// prototype never breaks — it only gets shorter. Identical prototypes dedupe to one entry.
+const PREVIEW_TTL = 60 * 60 * 24 * 400 // ~400 days
+async function previewUrl(env: Env, base: string, state: unknown): Promise<string> {
+  const json = JSON.stringify(state)
+  try {
+    const hash = (await sha256Hex(json)).slice(0, 16)
+    await env.PREVIEWS.put(hash, json, { expirationTtl: PREVIEW_TTL })
+    return `${base}/preview/p/${hash}`
+  } catch {
+    return `${base}/preview/#${encodeURIComponent(json)}`
+  }
+}
+
 // What a Create PR commits: the prototype's spec, in a folder of its own. User text can't @-mention anyone.
 async function prContent(
   session: Session,
   screen: unknown,
   login: string,
+  env: Env,
   appBase: string,
   doc: Doc | null = null,
 ) {
@@ -4008,7 +4051,7 @@ async function prContent(
     branch,
     screen,
   }
-  const preview = `${appBase}/preview/#${encodeURIComponent(JSON.stringify(state))}`
+  const preview = await previewUrl(env, appBase, state)
   const list = (xs: string[] | undefined) =>
     xs?.length ? xs.map((x) => `- ${quiet(x)}`).join("\n") : "- (none)"
   const readme = `# ${quiet(session.title)}\n\nA prototype made with GitHub Copilot in Replica.\n\n[Open the prototype](${preview}) (view-only)\n\n## Brief\n\n${brief}\n\n## Copilot's plan\n\nWill build:\n${list(planned?.willBuild)}\n\nWon't touch:\n${list(planned?.wontTouch)}\n\n## Files\n\n- \`screen.json\`: the first screen Copilot designed, as structured data the Replica preview renders.\n${doc ? "- `PRD.md`: the product requirements this prototype was made from.\n" : ""}`
