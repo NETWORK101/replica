@@ -20,8 +20,10 @@ Goal: a narrated demo film under 90 seconds, 1920×1080, built from verified foo
 | Bring in a GitHub issue and repository files | `+` menu: `@` files, `#` issues | Show if it works live |
 | Shape the brief with Copilot · Build it | Brief check, plan, answer chips, Build it | Show live; the build is sample code labeled in the app |
 | Share a prototype for feedback | View-only link, invite issue | Show live |
+| Changes shows what the build did | Changes pane: each Build step is a revision (template, feature, tests) with +/− counts, All changes, and a file diff | Show live after Build it. The app says the preview and diff are a sample build: keep its Sample data label and add a "Sample build" tag |
+| Product lens | Lenses menu: Product first ("Who is this for, what job are they doing, and how will we know it worked?"); Edit lens files opens product.md | Show live with sample lens text |
 | Copilot suggests memories; you choose what to save | Suggested memories with "Save to memory" | Show live with a sample memory |
-| Memory graph links decisions to sources | Memories tab, list or graph view | Show live |
+| Memory graph links decisions to sources | Memories tab, list or graph view (choice kept on the device) | Show live: save a suggested memory, then switch list → graph |
 | Lenses, skills, guardrails, hooks | Four lens files; guardrails, skills and hooks in Customize | Hooks print "Sample result: no issues found". Show only with an on-screen "sample" label, or cut "and hooks" from the narration |
 | Mark an area and ask Copilot | Pick & polish | Show live. The edit after the note is a sample edit in this build: label it |
 | Opens a pull request | Create PR is off unless the GitHub App is configured | Needs a configured app and confirmed demo repository. Otherwise a labeled card and the narration change below |

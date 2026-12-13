@@ -16,9 +16,9 @@ Timings come from `timeline.json` (currently the temporary voiceover) and move w
 
 **Narration.** Agents and Humans, an agent-first design system and pattern library, builds on Replica with a collaborative workspace in the browser. Bring in a GitHub issue and repository files, shape the brief with Copilot, and share a prototype for feedback.
 
-**Shot.** Pick the demo repository, pick the Issue tracker template, attach donor-notes.md, reference the test issue with #, send the brief, Use all recommended, Build it.
+**Shot.** Pick the demo repository and the Issue tracker template, attach donor-notes.md, reference the test issue with #, send the brief, Use all recommended, Build it. Then open Changes: the revision list (Start from the template, Add the feature, Update the tests) with +/− counts, All changes, and one file's diff with added lines highlighted.
 
-**Verify.** Use the build's actual labels. Brief, preview and sharing controls in one browser workflow.
+**Verify.** Use the build's actual labels. The app calls this a sample build (the preview and diff are made up): keep its Sample data label in frame and add an on-screen 'Sample build' tag over the diff.
 
 **Footage file.** `assets/footage/02-prototype.mp4`
 
@@ -26,9 +26,9 @@ Timings come from `timeline.json` (currently the temporary voiceover) and move w
 
 **Narration.** Copilot suggests decisions worth remembering. You choose what to save, and the memory graph links decisions to their sources. Customizable lenses, skills, guardrails, and hooks help uphold your team’s design system and accessibility standards and a high bar for engineering craft.
 
-**Shot.** Lens menu with Product, Engineering, Design and Content. A suggested memory, the developer approving it, then the memory graph linking it to its source. Skills, guardrails and hooks only if verified.
+**Shot.** Lens menu with Product ticked first ("Who is this for, what job are they doing, and how will we know it worked?"), then Design and Content added. Edit lens files opens product.md. Then a Copilot-suggested memory, the developer choosing Save to memory, and the Memories view switched from list to graph, linking the saved decision to its source.
 
-**Verify.** Sample memory only. Keep private memory distinct from team lens files.
+**Verify.** Sample memory and sample lens text only. Keep private memory distinct from team lens files. Skills, guardrails and hooks only if verified; hooks print sample results.
 
 **Footage file.** `assets/footage/03-collective-expertise.mp4`
 
