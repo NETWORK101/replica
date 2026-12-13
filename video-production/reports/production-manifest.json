@@ -1,13 +1,61 @@
 {
   "film": "Replica demo",
   "status": "pipeline proven; awaiting footage and narration",
-  "source_handoff": { "branch": "demo-production-assets", "commit": "5e6eaf0", "sha256": "45f4557672ceae9bf0cd7a69f3b351b699102b70d82ddd3c136a489a0c580f04" },
-  "product_source": { "path": "copilot-poc/", "commit": "7b40c7e" },
+  "source_handoff": {
+    "branch": "demo-production-assets",
+    "commit": "5e6eaf0",
+    "sha256": "45f4557672ceae9bf0cd7a69f3b351b699102b70d82ddd3c136a489a0c580f04"
+  },
+  "product_source": {
+    "path": "copilot-poc/",
+    "commit": "7b40c7e"
+  },
   "deployed_build": null,
-  "tools": { "hyperframes": "0.10.42", "gsap": "3.15.0", "font": "Mona Sans (OFL)" },
-  "narration": { "text": "narration.txt", "words": 206, "voice": null, "model": null, "audio": null },
-  "timeline": { "file": "timeline.json", "derived_from": "temporary voiceover", "duration_s": 73.51 },
-  "scenes": ["introduction", "prototype", "collective-expertise", "pactora-walkthrough", "github-handoff", "closing"],
+  "tools": {
+    "hyperframes": "0.10.42",
+    "gsap": "3.15.0",
+    "font": "Mona Sans (OFL)"
+  },
+  "narration": {
+    "text": "narration.txt",
+    "words": 206,
+    "voice": null,
+    "model": null,
+    "audio": null,
+    "auditions": [
+      {
+        "voice": "Matilda (premade, XrExE9yKIg1WjnnlVkGX)",
+        "model": "eleven_multilingual_v2",
+        "duration_s": 10.73,
+        "credits": 83,
+        "generation": "VI14nam8DsINoT9KD2oB"
+      },
+      {
+        "voice": "Eric (premade, cjVigY5qzO86Huf0OWal)",
+        "model": "eleven_multilingual_v2",
+        "duration_s": 10.77,
+        "credits": 83,
+        "generation": "hnysPCHaMeD77UBOYi8A"
+      }
+    ],
+    "elevenlabs_flow": "GnQlYGUIVFIBJRt6yokr"
+  },
+  "timeline": {
+    "file": "timeline.json",
+    "derived_from": "temporary voiceover",
+    "duration_s": 73.51
+  },
+  "scenes": [
+    "introduction",
+    "prototype",
+    "collective-expertise",
+    "pactora-walkthrough",
+    "github-handoff",
+    "closing"
+  ],
   "footage": [],
-  "outputs": { "draft": "output/replica-draft-placeholder.mp4 (not committed)", "final": null }
+  "outputs": {
+    "draft": "output/replica-draft-placeholder.mp4 (not committed)",
+    "final": null
+  }
 }

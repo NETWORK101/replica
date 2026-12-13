@@ -6,6 +6,6 @@ Copilot suggests decisions worth remembering. You choose what to save, and the m
 
 On Pactora, a developer shares a prototype in a walkthrough. A teammate points out that the overdue call count is obscured. She marks it and asks Copilot to make it prominent. Now coordinators can see the count at a glance.
 
-She opens a pull request in her GitHub repository with the brief, plan, and prototype. Her team can see what changed and why, and give feedback where they already review their work.
+When it’s ready, Create PR sends the brief, plan, and prototype to her GitHub repository. Her team can see what changed and why, and give feedback where they already review their work.
 
 Replica. Open-sourced by GitHub Design. Enhanced by Agents and Humans. Build interactive prototypes with your team’s design system and templates, track what changes, and iterate faster with team feedback in GitHub.

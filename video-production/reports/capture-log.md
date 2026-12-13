@@ -13,3 +13,20 @@
 ## Departures from the storyboard
 
 - End card adds "Agents and Humans' enhancements are not an official GitHub product.", from the copilot-poc README, so the film can't be read as a GitHub endorsement.
+
+## Decisions from Daniel (2026-12-13)
+
+- ElevenLabs spend approved: two auditions, then one full read in the chosen voice.
+- Footage: Daniel records the shots on his Mac after signing in privately.
+- Scene 5: labeled card and narration fix. The first sentence is now "When it’s ready, Create PR sends the brief, plan, and prototype to her GitHub repository." The card reads "Documented flow · not shown live".
+
+## Voice auditions
+
+Opening paragraph, `eleven_multilingual_v2`, one take each, 83 credits each, on ElevenLabs flow "Replica demo narration".
+
+| Voice | Duration | Notes |
+|---|---|---|
+| Matilda (premade, American alto) | 10.73 s | "Replica," and "GitHub" read cleanly in the word timings |
+| Eric (premade, American tenor) | 10.77 s | Slightly longer pause before "with GitHub Copilot" |
+
+The audio files are on the ElevenLabs flow. Downloading them into this session needs Daniel's approval.

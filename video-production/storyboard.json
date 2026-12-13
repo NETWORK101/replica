@@ -41,10 +41,10 @@
       "id": "github-handoff",
       "label": "05 · GitHub review",
       "title": "Review with context",
-      "kicker": "Brief · plan · prototype",
-      "footage": "assets/footage/05-github-handoff.mp4",
-      "shot": "Create PR on a confirmed demo repository and branch, through confirmation, then the pull request with brief, plan and prototype.",
-      "verify": "Only with authorization and a configured GitHub App. Otherwise a labeled card and adjusted narration. Never a staged success."
+      "kicker": "Documented flow · not shown live",
+      "footage": null,
+      "shot": "Labeled card: Create PR sends the brief, plan and prototype to the developer's repository. Shown as documented because the Replica GitHub App isn't configured in the deployed build.",
+      "verify": "Never show a pull request that didn't open. Card stays labeled as documented."
     },
     {
       "id": "closing",
