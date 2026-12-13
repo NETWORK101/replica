@@ -7,7 +7,7 @@
       "title": "Replica",
       "kicker": "Open-sourced by GitHub Design",
       "footage": "assets/footage/01-introduction.mp4",
-      "shot": "Replica entry screen at the public URL, then a cut across sign-in to the signed-in workspace.",
+      "shot": "Live, signed-out entry screen at replica.agentsandhumans.ai/copilot/ with the build's Replica × Agents and Humans lockup, captured by scripts/capture/record_entry.cjs. Cut before sign-in.",
       "verify": "Public entry screen only. Pause capture through GitHub sign-in and passkey prompts."
     },
     {

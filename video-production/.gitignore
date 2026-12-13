@@ -3,9 +3,6 @@ assets/original/*
 !assets/original/.gitkeep
 assets/audio/*.mp3
 assets/audio/*.wav
-assets/footage/*.mp4
-assets/footage/*.mov
-assets/footage/*.webm
 output/*
 !output/.gitkeep
 node_modules/

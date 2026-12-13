@@ -10,7 +10,12 @@
     "path": "copilot-poc/",
     "commit": "7b40c7e"
   },
-  "deployed_build": null,
+  "deployed_build": {
+    "url": "https://replica.agentsandhumans.ai/copilot/",
+    "checked": "2026-12-13",
+    "page_title": "Replica Copilot",
+    "lockup": "GitHub Replica × Agents and Humans"
+  },
   "tools": {
     "hyperframes": "0.10.42",
     "gsap": "3.15.0",
@@ -53,9 +58,25 @@
     "github-handoff",
     "closing"
   ],
-  "footage": [],
+  "footage": [
+    {
+      "file": "assets/footage/01-introduction.mp4",
+      "source": "https://replica.agentsandhumans.ai/copilot/",
+      "state": "signed out",
+      "captured": "2026-12-13",
+      "by": "scripts/capture/record_entry.cjs"
+    }
+  ],
   "outputs": {
     "draft": "output/replica-draft-placeholder.mp4 (not committed)",
     "final": null
-  }
+  },
+  "screenshots": [
+    {
+      "file": "assets/screenshots/live-entry-signed-out@2x.png",
+      "source": "https://replica.agentsandhumans.ai/copilot/",
+      "captured": "2026-12-13"
+    }
+  ],
+  "brand": "brand.json (from the NETWORK101/replica build; enforced by scripts/validate/check_brand.py)"
 }

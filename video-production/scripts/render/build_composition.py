@@ -1,37 +1,79 @@
 #!/usr/bin/env python3
-"""Generate the HyperFrames composition from timeline.json and storyboard.json.
+"""Generate the HyperFrames composition from timeline.json, storyboard.json and brand.json.
 
 Usage: build_composition.py [--timeline timeline.json]
 
-Writes index.html (the root timeline: scenes, narration, captions) and one sub-composition per scene in
-compositions/<scene>/index.html. Each scene plays its footage when the file named in storyboard.json exists.
-Otherwise it shows a placeholder card that is labeled on screen as a placeholder, never as product footage.
-Rerun this after the narration, the timeline or the footage changes.
+Writes index.html (root timeline: scenes, narration, captions) and one sub-composition per scene in
+compositions/<scene>/index.html. The look follows the NETWORK101 build as recorded in brand.json: the
+"GitHub mark · Replica × Agents and Humans" lockup, Mona Sans, and the light ground and gold field.
+
+Footage is used only when it was captured from the live site: the clip needs a sidecar
+<clip>.source.json whose url is on brand.json's footage_host. Anything else renders a placeholder card that
+says so on screen. Rerun this after the narration, the timeline, the footage or the brand changes.
 """
 import html
 import json
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parents[2]
 W, H = 1920, 1080
+BRAND = json.loads((ROOT / "brand.json").read_text())
+C = BRAND["colors"]
+LOCK = BRAND["lockup"]
+
+# Octicons mark-github (MIT), the glyph the build's lockup uses.
+MARK = ("M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 "
+        "1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 "
+        "0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 "
+        "3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 "
+        "1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z")
+
+
+def esc(text):
+    return html.escape(text, quote=True)
+
+
+def lockup(cls):
+    """The build's lockup: GitHub mark, Replica, a muted ×, Agents and Humans."""
+    return (f'<p class="lockup {cls}" aria-label="{esc(LOCK["aria_label"])}">'
+            f'<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="{MARK}"/></svg>'
+            f'<span>{esc(LOCK["product"])}</span><span class="lockx">{esc(LOCK["joiner"])}</span>'
+            f'<span>{esc(LOCK["partner"])}</span></p>')
+
+
+def dither_field(cols=33, rows=54, seed=7, step=20):
+    """A deterministic gold square field in the spirit of the build's sign-in dither (no Math.random)."""
+    cells = []
+    x = seed
+    for r in range(rows):
+        for c in range(cols):
+            x = (x * 1103515245 + 12345) & 0x7FFFFFFF
+            density = (c / (cols - 1)) ** 1.3  # sparse on the left, solid on the right
+            if (x % 1000) / 1000 < density:
+                tone = C["gold"] if c < cols - 6 else C["gold_pale"]
+                cells.append(f'<i style="left:{c * step}px;top:{r * step}px;background:{tone}"></i>')
+    return f'<div class="dither" aria-hidden="true" data-layout-allow-overflow>{"".join(cells)}</div>'
+
 
 FONT_FACE = """
       @font-face { font-family: "Mona Sans"; src: url("{prefix}assets/fonts/mona-sans.woff2") format("woff2");
         font-weight: 200 900; font-stretch: 75% 125%; }"""
 
-BASE_CSS = """
-      :root { --ground: #0d1117; --panel: #161b22; --line: #30363d; --ink: #f0f6fc; --muted: #9198a1;
-        --accent: #4493f8; --mint: #3fb950; --font: "Mona Sans", system-ui, sans-serif; }
-      * { margin: 0; padding: 0; box-sizing: border-box; }
-      html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--ground); }
-      body { font-family: var(--font); color: var(--ink); -webkit-font-smoothing: antialiased; }
-      .clip { position: absolute; inset: 0; }"""
-
-
-def esc(text):
-    return html.escape(text, quote=True)
+BASE_CSS = f"""
+      :root {{ --ground: {C['ground']}; --ink: {C['ink']}; --muted: {C['muted']}; --gold: {C['gold']};
+        --green: {C['green']}; --accent: {C['accent']}; --line: {C['line']};
+        --font: "Mona Sans", -apple-system, "Segoe UI", sans-serif; }}
+      * {{ margin: 0; padding: 0; box-sizing: border-box; }}
+      html, body {{ width: 1920px; height: 1080px; overflow: hidden; background: var(--ground); }}
+      body {{ font-family: var(--font); color: var(--ink); -webkit-font-smoothing: antialiased; }}
+      .clip {{ position: absolute; inset: 0; }}
+      .lockup {{ display: inline-flex; align-items: center; gap: 14px; font-weight: {BRAND['type']['lockup_weight']};
+        letter-spacing: -0.01em; white-space: nowrap; }}
+      .lockup svg {{ flex: none; }}
+      .lockup .lockx {{ color: var(--muted); font-weight: 400; }}"""
 
 
 def media_duration(path):
@@ -40,91 +82,122 @@ def media_duration(path):
     return float(out)
 
 
-def scene_html(scene, info, length, url):
-    """One scene as a standalone sub-composition."""
-    sid = scene["id"]
-    footage = scene.get("footage")
-    has_footage = bool(footage) and (ROOT / footage).exists()
-    prefix = "../../"
-    parts = []
-    script = []
+def media_size(path):
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                          "-of", "csv=p=0", str(path)], check=True, capture_output=True, text=True).stdout
+    return tuple(int(v) for v in out.strip().split(","))
 
-    # Header: wordmark and scene label, on every scene but the closing card.
-    if sid != "closing":
-        parts.append(f"""
-        <header class="top">
-          <span class="mark">Replica</span><span class="sep">/</span><span class="label">{esc(scene['label'])}</span>
-        </header>""")
-        script.append('tl.from(".top", { opacity: 0, y: -12, duration: 0.6, ease: "power2.out" }, 0.1);')
+
+def footage_status(footage):
+    """Return (usable, reason). Footage must exist and carry a sidecar naming a URL on the live site."""
+    if not footage:
+        return False, "none planned"
+    path = ROOT / footage
+    if not path.exists():
+        return False, "missing"
+    sidecar = path.with_suffix(".source.json")
+    if not sidecar.exists():
+        return False, f"no {sidecar.name}: provenance unknown"
+    url = json.loads(sidecar.read_text()).get("url", "")
+    host = urlparse(url).hostname
+    if host != BRAND["url"]["footage_host"]:
+        return False, f"source {host or 'unknown'} is not {BRAND['url']['footage_host']}"
+    return True, url
+
+
+def scene_html(scene, length):
+    sid = scene["id"]
+    prefix = "../../"
+    usable, _ = footage_status(scene.get("footage"))
+    parts, script = [], []
+    full_bleed = False
 
     if sid == "closing":
+        a = BRAND["attribution"]
         parts.append(f"""
+        {dither_field()}
         <section class="endcard" data-hold>
-          <h1 class="end-title">Replica.</h1>
-          <p class="end-line l1">Open-sourced by GitHub Design.</p>
-          <p class="end-line l2">Enhanced by Agents and Humans.</p>
-          <p class="end-url">{esc(url)}</p>
-          <p class="end-note">Agents and Humans' enhancements are not an official GitHub product.</p>
+          {lockup("lg")}
+          <p class="end-line l1">{esc(a['narration'][1])}</p>
+          <p class="end-line l2">{esc(a['narration'][2])}</p>
+          <p class="end-url">{esc(BRAND['url']['display'])}</p>
+          <p class="end-note">{esc(a['build_footer'])}. {esc(a['not_official'])}</p>
         </section>""")
         script += [
-            'tl.from(".end-title", { opacity: 0, y: 24, duration: 0.9, ease: "power3.out" }, 0.2);',
+            'tl.from(".dither", { opacity: 0, x: 60, duration: 1.4, ease: "power2.out" }, 0);',
+            'tl.from(".lockup.lg", { opacity: 0, y: 24, duration: 0.9, ease: "power3.out" }, 0.2);',
             'tl.from(".end-line.l1", { opacity: 0, y: 16, duration: 0.7, ease: "power2.out" }, 1.4);',
             'tl.from(".end-line.l2", { opacity: 0, y: 16, duration: 0.7, ease: "power2.out" }, 2.6);',
             'tl.from(".end-url", { opacity: 0, duration: 0.8, ease: "power1.out" }, 4.0);',
             'tl.from(".end-note", { opacity: 0, duration: 0.8, ease: "power1.out" }, 4.6);',
+            'tl.to(".dither", { x: -24, duration: 12, ease: "none" }, 1.4);',
         ]
-    elif has_footage:
-        clip_len = min(length, media_duration(ROOT / footage))
-        parts.append(f"""
-        <div class="frame">
-          <video id="footage-{sid}" class="clip footage" src="{prefix}{esc(footage)}" muted playsinline
-            data-start="0" data-duration="{clip_len:.3f}" data-track-index="1"></video>
-        </div>""")
-        script.append('tl.from(".frame", { opacity: 0, scale: 0.985, duration: 0.6, ease: "power2.out" }, 0);')
+    elif usable:
+        path = ROOT / scene["footage"]
+        clip_len = min(length, media_duration(path))
+        full_bleed = media_size(path) == (W, H)
+        video = (f'<video id="footage-{sid}" class="clip footage" src="{prefix}{esc(scene["footage"])}" muted playsinline '
+                 f'data-start="0" data-duration="{clip_len:.3f}" data-track-index="1"></video>')
+        if full_bleed:
+            # Native 1920×1080 capture of the live site: show it whole; its own lockup stays on screen.
+            parts.append(f"\n        {video}")
+            script.append('tl.from("#footage-' + sid + '", { opacity: 0, duration: 0.5, ease: "power1.out" }, 0);')
+        else:
+            parts.append(f'\n        <div class="frame">{video}</div>')
+            script.append('tl.from(".frame", { opacity: 0, scale: 0.985, duration: 0.6, ease: "power2.out" }, 0);')
     else:
-        title_extra = ""
-        if sid == "introduction":
-            title_extra = '<p class="kicker k2">Enhanced by Agents and Humans</p>'
+        _, reason = footage_status(scene.get("footage"))
         parts.append(f"""
         <section class="card" data-hold>
           <h1 class="title">{esc(scene['title'])}</h1>
-          <p class="kicker">{esc(scene['kicker'])}</p>{title_extra}
+          <p class="kicker">{esc(scene['kicker'])}</p>
           <div class="slot">
-            <p class="slot-tag">Placeholder · product footage pending</p>
+            <p class="slot-tag">Placeholder · footage from {esc(BRAND['url']['footage_host'])} pending</p>
             <p class="slot-shot">{esc(scene['shot'])}</p>
           </div>
         </section>""")
         script += [
             'tl.from(".title", { opacity: 0, y: 20, duration: 0.8, ease: "power3.out" }, 0.2);',
-            'tl.from(".kicker", { opacity: 0, y: 12, duration: 0.6, ease: "power2.out", stagger: 0.5 }, 0.7);',
+            'tl.from(".kicker", { opacity: 0, y: 12, duration: 0.6, ease: "power2.out" }, 0.7);',
             'tl.from(".slot", { opacity: 0, duration: 0.6, ease: "power1.out" }, 1.2);',
         ]
 
-    css = FONT_FACE.replace("{prefix}", prefix) + BASE_CSS + """
-      .top { position: absolute; top: 56px; left: 96px; display: flex; gap: 16px; align-items: baseline;
-        font-size: 26px; letter-spacing: 0.02em; color: var(--muted); }
-      .top .mark { color: var(--ink); font-weight: 650; }
-      .frame { position: absolute; left: 96px; top: 120px; width: 1728px; height: 820px; border-radius: 16px;
-        overflow: hidden; border: 1px solid var(--line); background: var(--panel);
-        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45); }
-      .frame .footage { width: 100%; height: 100%; object-fit: contain; }
-      .card { position: absolute; left: 96px; top: 200px; width: 1728px; }
-      .title { font-size: 104px; font-weight: 650; letter-spacing: -0.03em; line-height: 1.05; }
-      .kicker { margin-top: 28px; font-size: 40px; color: var(--muted); font-weight: 450; }
-      .kicker.k2 { margin-top: 12px; color: var(--accent); }
-      .slot { margin-top: 72px; width: 1280px; padding: 32px 40px; border: 2px dashed var(--line);
-        border-radius: 16px; }
-      .slot-tag { font-size: 28px; text-transform: uppercase; letter-spacing: 0.12em; color: #d29922;
-        font-weight: 600; }
-      .slot-shot { margin-top: 16px; font-size: 30px; line-height: 1.4; color: #c9d1d9; }
-      .endcard { position: absolute; left: 160px; top: 230px; }
-      .end-title { font-size: 168px; font-weight: 700; letter-spacing: -0.04em; }
-      .end-line { margin-top: 18px; font-size: 52px; font-weight: 450; color: #c9d1d9; }
-      .end-url { margin-top: 72px; font-size: 44px; font-weight: 600; color: var(--accent); }
-      .end-note { margin-top: 20px; font-size: 28px; color: var(--muted); }"""
+    if sid != "closing" and not full_bleed:
+        parts.insert(0, f"""
+        <header class="top">{lockup("sm")}<span class="label">{esc(scene['label'])}</span></header>""")
+        script.insert(0, 'tl.from(".top", { opacity: 0, y: -12, duration: 0.6, ease: "power2.out" }, 0.1);')
 
+    css = FONT_FACE.replace("{prefix}", prefix) + BASE_CSS + """
+      .top { position: absolute; top: 52px; left: 96px; right: 96px; display: flex; align-items: center;
+        justify-content: space-between; }
+      .lockup.sm { font-size: 30px; }
+      .lockup.sm svg { width: 38px; height: 38px; }
+      .top .label { font-size: 28px; color: var(--muted); letter-spacing: 0.02em; }
+      .frame { position: absolute; left: 96px; top: 132px; width: 1728px; height: 820px; border-radius: 16px;
+        overflow: hidden; border: 1px solid var(--line); background: #fff;
+        box-shadow: 0 24px 64px rgba(31, 35, 40, 0.14); }
+      .frame .footage { width: 100%; height: 100%; object-fit: contain; }
+      .card { position: absolute; left: 96px; top: 230px; width: 1728px; }
+      .title { font-size: 104px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.05; }
+      .kicker { margin-top: 28px; font-size: 40px; color: var(--muted); font-weight: 450; }
+      .slot { margin-top: 72px; width: 1280px; padding: 32px 40px; border: 2px dashed var(--line);
+        border-radius: 16px; background: rgba(255, 255, 255, 0.6); }
+      .slot-tag { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 28px; text-transform: uppercase;
+        letter-spacing: 0.08em; color: #9a6700; }
+      .slot-shot { margin-top: 16px; font-size: 30px; line-height: 1.4; color: var(--ink); }
+      .dither { position: absolute; left: 1260px; top: 0; width: 720px; height: 1080px; }
+      .dither i { position: absolute; width: 13px; height: 13px; }
+      .endcard { position: absolute; left: 140px; top: 250px; width: 1240px; }
+      .lockup.lg { font-size: 72px; gap: 24px; }
+      .lockup.lg svg { width: 86px; height: 86px; }
+      .end-line { margin-top: 18px; font-size: 48px; font-weight: 450; color: var(--ink); }
+      .end-line.l1 { margin-top: 56px; }
+      .end-url { margin-top: 64px; font-size: 42px; font-weight: 600; color: var(--green); }
+      .end-note { margin-top: 24px; max-width: 1000px; font-size: 28px; line-height: 1.4; color: var(--muted); }"""
+
+    body_js = "\n      ".join(script)
     return f"""<!doctype html>
-<!-- Generated by scripts/render/build_composition.py. Edit storyboard.json or the script, then rebuild. -->
+<!-- Generated by scripts/render/build_composition.py. Edit storyboard.json, brand.json or the script, then rebuild. -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -139,7 +212,7 @@ def scene_html(scene, info, length, url):
     <script>
       window.__timelines = window.__timelines || {{}};
       const tl = gsap.timeline({{ paused: true }});
-      {chr(10).join('      ' + s if i else s for i, s in enumerate(script))}
+      {body_js}
       window.__timelines["{sid}"] = tl;
     </script>
   </body>
@@ -148,8 +221,7 @@ def scene_html(scene, info, length, url):
 
 
 def root_html(storyboard, timeline):
-    total = timeline["duration"]
-    mounts, caps, script = [], [], []
+    mounts, caps = [], []
     for scene, info in zip(storyboard["scenes"], timeline["scenes"]):
         length = info["end"] - info["start"]
         mounts.append(f"""
@@ -160,13 +232,12 @@ def root_html(storyboard, timeline):
         caps.append(f"""
       <p id="cap-{i}" class="clip cap" data-start="{cue['start']:.3f}" data-duration="{cue['end'] - cue['start']:.3f}"
         data-track-index="3"><span>{esc(cue['text'])}</span></p>""")
-    audio = timeline["audio"]
     css = FONT_FACE.replace("{prefix}", "") + BASE_CSS + """
-      .cap { top: auto; bottom: 56px; height: auto; display: flex; justify-content: center; pointer-events: none; }
-      .cap span { max-width: 1400px; padding: 12px 24px; border-radius: 10px; background: rgba(1, 4, 9, 0.82);
-        font-size: 38px; line-height: 1.3; text-align: center; color: #f0f6fc; }"""
+      .cap { top: auto; bottom: 48px; height: auto; display: flex; justify-content: center; pointer-events: none; }
+      .cap span { max-width: 1400px; padding: 12px 24px; border-radius: 10px; background: rgba(31, 35, 40, 0.88);
+        font-size: 38px; line-height: 1.3; text-align: center; color: #ffffff; }"""
     return f"""<!doctype html>
-<!-- Generated by scripts/render/build_composition.py. Edit storyboard.json or the script, then rebuild. -->
+<!-- Generated by scripts/render/build_composition.py. Edit storyboard.json, brand.json or the script, then rebuild. -->
 <html lang="en" data-resolution="landscape">
   <head>
     <meta charset="UTF-8" />
@@ -176,9 +247,9 @@ def root_html(storyboard, timeline):
     </style>
   </head>
   <body>
-    <div id="root" data-composition-id="main" data-start="0" data-duration="{total:.3f}"
+    <div id="root" data-composition-id="main" data-start="0" data-duration="{timeline['duration']:.3f}"
       data-width="{W}" data-height="{H}">{''.join(mounts)}
-      <audio id="narration" src="{esc(audio)}" data-start="0" data-duration="{timeline['audio_duration']:.3f}"
+      <audio id="narration" src="{esc(timeline['audio'])}" data-start="0" data-duration="{timeline['audio_duration']:.3f}"
         data-track-index="2"></audio>{''.join(caps)}
     </div>
     <script>
@@ -202,9 +273,10 @@ def main():
     for scene, info in zip(storyboard["scenes"], timeline["scenes"]):
         out = ROOT / "compositions" / scene["id"] / "index.html"
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(scene_html(scene, info, info["end"] - info["start"], storyboard["url"]))
-        has = scene.get("footage") and (ROOT / scene["footage"]).exists()
-        print(f"{scene['id']:22} {info['start']:6.2f}–{info['end']:6.2f}  {'footage' if has else 'placeholder' if scene['footage'] else 'card'}")
+        out.write_text(scene_html(scene, info["end"] - info["start"]))
+        usable, why = footage_status(scene.get("footage"))
+        kind = "card" if scene["id"] == "closing" else ("live footage" if usable else f"placeholder ({why})")
+        print(f"{scene['id']:22} {info['start']:6.2f}–{info['end']:6.2f}  {kind}")
     (ROOT / "index.html").write_text(root_html(storyboard, timeline))
     print(f"index.html: {timeline['duration']:.2f}s, {len(timeline['cues'])} captions")
 

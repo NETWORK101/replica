@@ -9,7 +9,7 @@ Goal: a narrated demo film under 90 seconds, 1920×1080, built from verified foo
 | A. Discovery and preflight | Done in the cloud session. Handoff restored from `demo-production-assets` (SHA-256 verified). Rough cut inspected: 70.0 s, 1920×1080, still cards and temporary audio. HyperFrames 0.10.42 works. |
 | B. Editorial | Narration and storyboard locked from the handoff. Capabilities checked against source (below); still to check against the deployed build. |
 | C. Audio | Waiting for approval to spend ElevenLabs credits on two auditions and one final read. |
-| D. Capture | Blocked. The cloud session can't reach the deployed app, and capture needs Daniel's signed-in Chrome with his passkey. |
+| D. Capture | Scene 1 captured from the live site, signed out (`scripts/capture/record_entry.cjs`). Signed-in scenes 2–4 need Daniel's Chrome and passkey. |
 | E. Composition | Pipeline built and proven: placeholder draft renders and passes the delivery checks. |
 | F. QA · G. Delivery | After footage and narration. |
 
@@ -30,10 +30,16 @@ Goal: a narrated demo film under 90 seconds, 1920×1080, built from verified foo
 
 If Create PR can't be shown for real, replace the first sentence of scene 5 with: "When it's ready, Create PR sends the brief, plan, and prototype to her GitHub repository." Show it on a card labeled "Documented flow · not shown live". The film only states that a pull request opened if the footage shows one.
 
+## Capture rules
+
+- Every screenshot and clip of the product comes from **replica.agentsandhumans.ai/copilot/**: no local builds, upstream Replica Hub, mockups or older recordings.
+- Each file in `assets/footage/` or `assets/screenshots/` needs a sidecar `<name>.source.json` with at least `url` (on replica.agentsandhumans.ai), `captured` (date) and `state`. The build script won't use a clip without one, and `npm run brand` fails on it.
+- Branding follows the NETWORK101 build, recorded in `brand.json`: the "GitHub mark · Replica × Agents and Humans" lockup, Mona Sans, the light ground, gold field and green actions, and the build's footer attribution. `npm run brand` checks the narration, storyboard, captions and composition against it.
+
 ## Capture path
 
 1. On the Mac, Daniel signs in to Replica in Chrome himself, with capture paused.
 2. Daniel records each shot in `storyboard.md` with Shift–Command–5 (window capture, 1440×900 or larger), saving clips as the filenames in `storyboard.json`.
 3. The clips go into `assets/footage/` by pushing to this branch or attaching them to the session. Then rebuild, check and render.
 
-Two other routes are possible: allowing `replica.agentsandhumans.ai` in this environment's network settings, or running `copilot-poc` locally with `wrangler dev`. Neither works on its own here. The live app needs the passkey sign-in, and a local run needs a Copilot-enabled GitHub token and shows the source build, not the deployed one.
+The cloud session can reach replica.agentsandhumans.ai (personal "replica" environment) for signed-out captures only. A local `copilot-poc` run is not a footage source: it isn't the live site.

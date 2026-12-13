@@ -1,12 +1,12 @@
 # Storyboard
 
-Timings come from `timeline.json` (currently the temporary voiceover) and move with the final narration.
+Timings come from `timeline.json` (currently the temporary voiceover) and move with the final narration. Every frame of product footage comes from replica.agentsandhumans.ai; see "Capture rules" in [production-plan.md](production-plan.md).
 
 ## 01 · Open source: Replica (0.0–9.3 s)
 
 **Narration.** GitHub Design open-sourced Replica, an agentic harness that helps developers turn ideas into interactive prototypes with GitHub Copilot and their team’s design system.
 
-**Shot.** Replica entry screen at the public URL, then a cut across sign-in to the signed-in workspace.
+**Shot.** Live, signed-out entry screen at replica.agentsandhumans.ai/copilot/ with the build's Replica × Agents and Humans lockup, captured by scripts/capture/record_entry.cjs. Cut before sign-in.
 
 **Verify.** Public entry screen only. Pause capture through GitHub sign-in and passkey prompts.
 
@@ -44,13 +44,13 @@ Timings come from `timeline.json` (currently the temporary voiceover) and move w
 
 ## 05 · GitHub review: Review with context (48.7–58.1 s)
 
-**Narration.** She opens a pull request in her GitHub repository with the brief, plan, and prototype. Her team can see what changed and why, and give feedback where they already review their work.
+**Narration.** When it’s ready, Create PR sends the brief, plan, and prototype to her GitHub repository. Her team can see what changed and why, and give feedback where they already review their work.
 
-**Shot.** Create PR on a confirmed demo repository and branch, through confirmation, then the pull request with brief, plan and prototype.
+**Shot.** Labeled card: Create PR sends the brief, plan and prototype to the developer's repository. Shown as documented because the Replica GitHub App isn't configured in the deployed build.
 
-**Verify.** Only with authorization and a configured GitHub App. Otherwise a labeled card and adjusted narration. Never a staged success.
+**Verify.** Never show a pull request that didn't open. Card stays labeled as documented.
 
-**Footage file.** `assets/footage/05-github-handoff.mp4`
+**Footage file.** None: designed card.
 
 ## 06 · Replica: Build, review, iterate (58.1–73.5 s)
 
@@ -60,4 +60,4 @@ Timings come from `timeline.json` (currently the temporary voiceover) and move w
 
 **Verify.** Credit GitHub Design and Agents and Humans. Hold long enough to read the URL.
 
-**Footage file.** None: designed end card.
+**Footage file.** None: designed card.

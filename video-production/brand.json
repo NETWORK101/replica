@@ -1,0 +1,76 @@
+{
+  "_source": "Taken from the NETWORK101/replica build (copilot-poc/public/index.html, welcome.js, app.css) and checked against the live site on 2026-12-13.",
+  "lockup": {
+    "mark": "GitHub mark (Octicons mark-github, MIT)",
+    "product": "Replica",
+    "joiner": "×",
+    "partner": "Agents and Humans",
+    "aria_label": "GitHub Replica × Agents and Humans"
+  },
+  "attribution": {
+    "build_footer": "Powered by GitHub Copilot · Replica is an open-source project from a GitHub team · enhanced by Agents and Humans",
+    "narration": [
+      "Replica.",
+      "Open-sourced by GitHub Design.",
+      "Enhanced by Agents and Humans."
+    ],
+    "not_official": "Not an official GitHub product."
+  },
+  "url": {
+    "display": "replica.agentsandhumans.ai/copilot/",
+    "footage_host": "replica.agentsandhumans.ai"
+  },
+  "colors": {
+    "ground": "#f4f5f2",
+    "ink": "#1f2328",
+    "muted": "#59636e",
+    "gold": "#c9a400",
+    "gold_pale": "#f5d84a",
+    "green": "#1f883d",
+    "accent": "#0969da",
+    "line": "#d1d9e0"
+  },
+  "type": {
+    "family": "Mona Sans",
+    "lockup_weight": 500,
+    "mono": "ui-monospace"
+  },
+  "banned": [
+    {
+      "pattern": "Agents & Humans",
+      "use": "Agents and Humans"
+    },
+    {
+      "pattern": "Agents\\+Humans",
+      "use": "Agents and Humans"
+    },
+    {
+      "pattern": "AgentsAndHumans",
+      "use": "Agents and Humans",
+      "case_sensitive": true
+    },
+    {
+      "pattern": "Agents and humans",
+      "use": "Agents and Humans",
+      "case_sensitive": true
+    },
+    {
+      "pattern": "Replica x Agents",
+      "use": "Replica × Agents and Humans",
+      "case_sensitive": true
+    },
+    {
+      "pattern": "Replica X Agents",
+      "use": "Replica × Agents and Humans",
+      "case_sensitive": true
+    },
+    {
+      "pattern": "Replica Hub",
+      "use": "Replica (Hub is the separate upstream service)"
+    },
+    {
+      "pattern": "GitHub's Replica",
+      "use": "Replica, open-sourced by GitHub Design"
+    }
+  ]
+}

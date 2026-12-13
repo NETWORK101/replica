@@ -1,0 +1,11 @@
+{
+  "url": "https://replica.agentsandhumans.ai/copilot/",
+  "captured": "2026-12-13",
+  "state": "signed out, public entry screen",
+  "method": "Playwright, new isolated Chromium context: no profile, cookies or storage; capture ends before any sign-in",
+  "page_title": "Replica Copilot",
+  "lockup_aria_label": "GitHub Replica × Agents and Humans",
+  "viewport": "1920x1080",
+  "file": "01-introduction.mp4",
+  "trim": "1.6 s after load, 13.5 s"
+}
