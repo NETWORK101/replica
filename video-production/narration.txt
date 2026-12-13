@@ -1,0 +1,11 @@
+GitHub Design open-sourced Replica, an agentic harness that helps developers turn ideas into interactive prototypes with GitHub Copilot and their team’s design system.
+
+Agents and Humans, an agent-first design system and pattern library, builds on Replica with a collaborative workspace in the browser. Bring in a GitHub issue and repository files, shape the brief with Copilot, and share a prototype for feedback.
+
+Copilot suggests decisions worth remembering. You choose what to save, and the memory graph links decisions to their sources. Customizable lenses, skills, guardrails, and hooks help uphold your team’s design system and accessibility standards and a high bar for engineering craft.
+
+On Pactora, a developer shares a prototype in a walkthrough. A teammate points out that the overdue call count is obscured. She marks it and asks Copilot to make it prominent. Now coordinators can see the count at a glance.
+
+She opens a pull request in her GitHub repository with the brief, plan, and prototype. Her team can see what changed and why, and give feedback where they already review their work.
+
+Replica. Open-sourced by GitHub Design. Enhanced by Agents and Humans. Build interactive prototypes with your team’s design system and templates, track what changes, and iterate faster with team feedback in GitHub.

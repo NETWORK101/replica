@@ -1,0 +1,104 @@
+1
+00:00:00,000 --> 00:00:03,647
+GitHub Design open-sourced Replica, an
+agentic harness that helps
+
+2
+00:00:03,647 --> 00:00:07,519
+developers turn ideas into interactive
+prototypes with GitHub Copilot
+
+3
+00:00:07,519 --> 00:00:09,259
+and their team’s design system.
+
+4
+00:00:09,259 --> 00:00:13,047
+Agents and Humans, an agent-first design
+system and pattern library,
+
+5
+00:00:13,047 --> 00:00:16,947
+builds on Replica with a collaborative
+workspace in the browser. Bring
+
+6
+00:00:16,947 --> 00:00:20,791
+in a GitHub issue and repository files,
+shape the brief with Copilot,
+
+7
+00:00:20,791 --> 00:00:22,741
+and share a prototype for feedback.
+
+8
+00:00:22,741 --> 00:00:26,314
+Copilot suggests decisions worth
+remembering. You choose what to save,
+
+9
+00:00:26,314 --> 00:00:29,733
+and the memory graph links decisions to
+their sources. Customizable
+
+10
+00:00:29,733 --> 00:00:33,204
+lenses, skills, guardrails, and hooks
+help uphold your team’s design
+
+11
+00:00:33,204 --> 00:00:36,878
+system and accessibility standards and a
+high bar for engineering craft.
+
+12
+00:00:36,878 --> 00:00:40,700
+On Pactora, a developer shares a
+prototype in a walkthrough. A teammate
+
+13
+00:00:40,700 --> 00:00:44,361
+points out that the overdue call count
+is obscured. She marks it and
+
+14
+00:00:44,361 --> 00:00:48,236
+asks Copilot to make it prominent. Now
+coordinators can see the count at
+
+15
+00:00:48,236 --> 00:00:48,721
+a glance.
+
+16
+00:00:48,721 --> 00:00:52,434
+She opens a pull request in her GitHub
+repository with the brief, plan,
+
+17
+00:00:52,434 --> 00:00:56,148
+and prototype. Her team can see what
+changed and why, and give feedback
+
+18
+00:00:56,148 --> 00:00:58,083
+where they already review their work.
+
+19
+00:00:58,083 --> 00:01:02,040
+Replica. Open-sourced by GitHub Design.
+Enhanced by Agents and Humans.
+
+20
+00:01:02,040 --> 00:01:05,600
+Build interactive prototypes with your
+team’s design system and
+
+21
+00:01:05,600 --> 00:01:09,613
+templates, track what changes, and
+iterate faster with team feedback in
+
+22
+00:01:09,613 --> 00:01:10,009
+GitHub.

@@ -1,0 +1,59 @@
+{
+  "url": "replica.agentsandhumans.ai/copilot/",
+  "scenes": [
+    {
+      "id": "introduction",
+      "label": "01 · Open source",
+      "title": "Replica",
+      "kicker": "Open-sourced by GitHub Design",
+      "footage": "assets/footage/01-introduction.mp4",
+      "shot": "Replica entry screen at the public URL, then a cut across sign-in to the signed-in workspace.",
+      "verify": "Public entry screen only. Pause capture through GitHub sign-in and passkey prompts."
+    },
+    {
+      "id": "prototype",
+      "label": "02 · Browser workspace",
+      "title": "From issue to prototype",
+      "kicker": "Repository · template · issue · brief · Build it",
+      "footage": "assets/footage/02-prototype.mp4",
+      "shot": "Pick the demo repository, pick the Issue tracker template, attach donor-notes.md, reference the test issue with #, send the brief, Use all recommended, Build it.",
+      "verify": "Use the build's actual labels. Brief, preview and sharing controls in one browser workflow."
+    },
+    {
+      "id": "collective-expertise",
+      "label": "03 · Team guidance",
+      "title": "Keep the decisions that matter",
+      "kicker": "Product · Engineering · Design · Content",
+      "footage": "assets/footage/03-collective-expertise.mp4",
+      "shot": "Lens menu with Product, Engineering, Design and Content. A suggested memory, the developer approving it, then the memory graph linking it to its source. Skills, guardrails and hooks only if verified.",
+      "verify": "Sample memory only. Keep private memory distinct from team lens files."
+    },
+    {
+      "id": "pactora-walkthrough",
+      "label": "04 · Pactora",
+      "title": "Make overdue calls visible",
+      "kicker": "Illustrative walkthrough · sample data",
+      "footage": "assets/footage/04-pactora-walkthrough.mp4",
+      "shot": "Pactora dashboard before. A teammate has to open the list to find the overdue count. Pick & polish on the area with the note. Revised dashboard with the count in view.",
+      "verify": "One session, sample data, same overdue count before and after. Label the walkthrough as illustrative."
+    },
+    {
+      "id": "github-handoff",
+      "label": "05 · GitHub review",
+      "title": "Review with context",
+      "kicker": "Brief · plan · prototype",
+      "footage": "assets/footage/05-github-handoff.mp4",
+      "shot": "Create PR on a confirmed demo repository and branch, through confirmation, then the pull request with brief, plan and prototype.",
+      "verify": "Only with authorization and a configured GitHub App. Otherwise a labeled card and adjusted narration. Never a staged success."
+    },
+    {
+      "id": "closing",
+      "label": "06 · Replica",
+      "title": "Build, review, iterate",
+      "kicker": "",
+      "footage": null,
+      "shot": "End card.",
+      "verify": "Credit GitHub Design and Agents and Humans. Hold long enough to read the URL."
+    }
+  ]
+}

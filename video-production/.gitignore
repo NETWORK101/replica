@@ -1,0 +1,12 @@
+# Restored originals and generated media stay out of git. Rebuild them with the scripts.
+assets/original/*
+!assets/original/.gitkeep
+assets/audio/*.mp3
+assets/audio/*.wav
+assets/footage/*.mp4
+assets/footage/*.mov
+assets/footage/*.webm
+output/*
+!output/.gitkeep
+node_modules/
+.hyperframes/

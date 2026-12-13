@@ -1,0 +1,171 @@
+{
+  "audio": "assets/audio/replica-temp-voiceover.wav",
+  "audio_duration": 70.009,
+  "duration": 73.509,
+  "scenes": [
+    {
+      "index": 0,
+      "start": 0,
+      "end": 9.259
+    },
+    {
+      "index": 1,
+      "start": 9.259,
+      "end": 22.741
+    },
+    {
+      "index": 2,
+      "start": 22.741,
+      "end": 36.878
+    },
+    {
+      "index": 3,
+      "start": 36.878,
+      "end": 48.721
+    },
+    {
+      "index": 4,
+      "start": 48.721,
+      "end": 58.083
+    },
+    {
+      "index": 5,
+      "start": 58.083,
+      "end": 73.509
+    }
+  ],
+  "cues": [
+    {
+      "start": 0.0,
+      "end": 3.6470000000000002,
+      "text": "GitHub Design open-sourced Replica, an agentic harness that helps",
+      "scene": 0
+    },
+    {
+      "start": 3.6470000000000002,
+      "end": 7.519,
+      "text": "developers turn ideas into interactive prototypes with GitHub Copilot",
+      "scene": 0
+    },
+    {
+      "start": 7.519,
+      "end": 9.259,
+      "text": "and their team\u2019s design system.",
+      "scene": 0
+    },
+    {
+      "start": 9.259,
+      "end": 13.047,
+      "text": "Agents and Humans, an agent-first design system and pattern library,",
+      "scene": 1
+    },
+    {
+      "start": 13.047,
+      "end": 16.947,
+      "text": "builds on Replica with a collaborative workspace in the browser. Bring",
+      "scene": 1
+    },
+    {
+      "start": 16.947,
+      "end": 20.791,
+      "text": "in a GitHub issue and repository files, shape the brief with Copilot,",
+      "scene": 1
+    },
+    {
+      "start": 20.791,
+      "end": 22.741,
+      "text": "and share a prototype for feedback.",
+      "scene": 1
+    },
+    {
+      "start": 22.741,
+      "end": 26.314,
+      "text": "Copilot suggests decisions worth remembering. You choose what to save,",
+      "scene": 2
+    },
+    {
+      "start": 26.314,
+      "end": 29.733,
+      "text": "and the memory graph links decisions to their sources. Customizable",
+      "scene": 2
+    },
+    {
+      "start": 29.733,
+      "end": 33.204,
+      "text": "lenses, skills, guardrails, and hooks help uphold your team\u2019s design",
+      "scene": 2
+    },
+    {
+      "start": 33.204,
+      "end": 36.878,
+      "text": "system and accessibility standards and a high bar for engineering craft.",
+      "scene": 2
+    },
+    {
+      "start": 36.878,
+      "end": 40.7,
+      "text": "On Pactora, a developer shares a prototype in a walkthrough. A teammate",
+      "scene": 3
+    },
+    {
+      "start": 40.7,
+      "end": 44.361,
+      "text": "points out that the overdue call count is obscured. She marks it and",
+      "scene": 3
+    },
+    {
+      "start": 44.361,
+      "end": 48.236,
+      "text": "asks Copilot to make it prominent. Now coordinators can see the count at",
+      "scene": 3
+    },
+    {
+      "start": 48.236,
+      "end": 48.721,
+      "text": "a glance.",
+      "scene": 3
+    },
+    {
+      "start": 48.721,
+      "end": 52.434,
+      "text": "She opens a pull request in her GitHub repository with the brief, plan,",
+      "scene": 4
+    },
+    {
+      "start": 52.434,
+      "end": 56.148,
+      "text": "and prototype. Her team can see what changed and why, and give feedback",
+      "scene": 4
+    },
+    {
+      "start": 56.148,
+      "end": 58.083,
+      "text": "where they already review their work.",
+      "scene": 4
+    },
+    {
+      "start": 58.083,
+      "end": 62.04,
+      "text": "Replica. Open-sourced by GitHub Design. Enhanced by Agents and Humans.",
+      "scene": 5
+    },
+    {
+      "start": 62.04,
+      "end": 65.6,
+      "text": "Build interactive prototypes with your team\u2019s design system and",
+      "scene": 5
+    },
+    {
+      "start": 65.6,
+      "end": 69.613,
+      "text": "templates, track what changes, and iterate faster with team feedback in",
+      "scene": 5
+    },
+    {
+      "start": 69.613,
+      "end": 70.009,
+      "text": "GitHub.",
+      "scene": 5
+    }
+  ]
+}

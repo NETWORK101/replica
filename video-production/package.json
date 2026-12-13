@@ -1,0 +1,12 @@
+{
+  "name": "replica-video-production",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "restore": "bash scripts/assets/restore-originals.sh",
+    "build": "python3 scripts/render/build_composition.py",
+    "check": "npx --yes hyperframes@0.10.42 check",
+    "render": "npx --yes hyperframes@0.10.42 render --output output/replica-final.mp4",
+    "verify": "python3 scripts/validate/verify_output.py output/replica-final.mp4"
+  }
+}
