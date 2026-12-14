@@ -22,6 +22,7 @@
     <script src="templates.js" defer></script>
     <script src="prd-template.js" defer></script>
     <script src="app.js" defer></script>
+    <script src="aicreatives.js" defer></script>
   </head>
   <body>
     <main id="signedout" class="signin" hidden>
@@ -688,6 +689,16 @@
               </svg>
               Agent access (MCP)</a
             >
+            <h2>Design system</h2>
+            <a class="snav" href="#/settings/apps" data-set="aicreatives"
+              ><svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  d="M1.5 1.75C1.5.784 2.284 0 3.25 0h3.5C7.716 0 8.5.784 8.5 1.75v3.5A1.75 1.75 0 0 1 6.75 7h-3.5A1.75 1.75 0 0 1 1.5 5.25Zm1.75-.25a.25.25 0 0 0-.25.25v3.5c0 .138.112.25.25.25h3.5A.25.25 0 0 0 7 5.25v-3.5a.25.25 0 0 0-.25-.25Zm6.5 0a.75.75 0 0 0 0 1.5h4.5a.75.75 0 0 0 0-1.5Zm0 3.5a.75.75 0 0 0 0 1.5h4.5a.75.75 0 0 0 0-1.5ZM1.5 10.75C1.5 9.784 2.284 9 3.25 9h9.5c.966 0 1.75.784 1.75 1.75v3.5A1.75 1.75 0 0 1 12.75 16h-9.5a1.75 1.75 0 0 1-1.75-1.75Zm1.75-.25a.25.25 0 0 0-.25.25v3.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25v-3.5a.25.25 0 0 0-.25-.25Z"
+                />
+              </svg>
+              Connected apps</a
+            >
             <h2>Administration</h2>
             <a class="snav" aria-disabled="true" title="Not in this proof of concept"
               ><svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
@@ -783,6 +794,15 @@
               <div class="agents" id="agentcards"></div>
               <div class="localsetup" id="localsetup" hidden></div>
               <div id="agentsetup"></div>
+            </section>
+            <section id="set-aicreatives" hidden>
+              <h2 class="sh">Connected apps</h2>
+              <p class="muted">
+                Bring your team's design system into Replica from the app where it is made and
+                approved. You review what its kit proposes for lenses, guardrails, hooks, memories
+                and templates, and apply what you choose. Nothing is applied for you.
+              </p>
+              <div id="aicbody"></div>
             </section>
             <section id="set-agents" hidden>
               <h2 class="sh">Agent access (MCP)</h2>

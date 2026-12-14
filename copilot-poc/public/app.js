@@ -158,7 +158,9 @@ function thumbFor(t) {
   thumb.setAttribute("aria-hidden", "true")
   return thumb
 }
-const templateBy = (slug) => TEMPLATES.find((t) => t.slug === slug) ?? TEMPLATES[1]
+// Team templates applied from AI Creatives (aicreatives.js) are looked up first; their slugs start "aic-".
+const templateBy = (slug) =>
+  window.aicTemplateBy?.(slug) ?? TEMPLATES.find((t) => t.slug === slug) ?? TEMPLATES[1]
 
 let current = null // { id, title, messages, template }
 let busy = false
@@ -4552,6 +4554,7 @@ function openShare() {
       ),
     ),
     gh,
+    window.aicSharePart?.(current, built),
     el(
       "div",
       { className: "actions" },
@@ -4876,6 +4879,9 @@ const anCols = () =>
 const EVENT_LABELS = {
   figma_imported: "Imported from Figma",
   image_imported: "Imported an image",
+  aicreatives_connected: "AI Creatives connected",
+  aicreatives_applied: "AI Creatives kit applied",
+  aicreatives_build_reported: "Build reported to AI Creatives",
   figma_template_changed: "Figma template changed by Copilot",
   prototype_registered: "Prototype started",
   plan_checked: "Plan checked",
@@ -5869,6 +5875,9 @@ function renderCreate() {
             }),
       ),
     )
+  // Team templates applied from AI Creatives lead the grid (aicreatives.js).
+  const team = window.aicCreateCards?.(q) ?? 0
+  if (team) $("tplcount").textContent = templateCount(shown.length + team)
   // Frames imported from Figma as templates lead the grid, marked with the Figma logo.
   fetch("api/figma/templates")
     .then((r) => (r.ok ? r.json() : { templates: [] }))
@@ -5880,7 +5889,7 @@ function renderCreate() {
       if (!mine.length) return
       $("tplgrid").querySelector(".tplempty")?.remove()
       backfillFigmaOutlines(mine, () => redrawCreate())
-      $("tplcount").textContent = templateCount(shown.length + mine.length)
+      $("tplcount").textContent = templateCount(shown.length + mine.length + team)
       $("tplgrid").prepend(
         ...mine.map((t) => {
           // The card is one button; Delete sits beside it (a button can't hold another button).
@@ -6817,17 +6826,24 @@ async function route() {
     return renderCustom(true)
   }
   if (head === "settings") {
-    const section = ["appearance", "templates", "agents"].includes(arg) ? arg : "copilot"
+    // "apps" is Connected apps; "aicreatives" is its earlier address and still works.
+    const section =
+      arg === "apps"
+        ? "aicreatives"
+        : ["appearance", "templates", "agents", "aicreatives"].includes(arg)
+          ? arg
+          : "copilot"
     routeMarks("settings")
     show("v-settings")
     document
       .querySelectorAll(".snav[data-set]")
       .forEach((a) => a.setAttribute("aria-current", a.dataset.set === section ? "page" : "false"))
-    ;["appearance", "templates", "copilot", "agents"].forEach((k) => {
+    ;["appearance", "templates", "copilot", "agents", "aicreatives"].forEach((k) => {
       $(`set-${k}`).hidden = k !== section
     })
     if (section === "templates") renderTemplateSettings()
     if (section === "agents") renderAgentAccess()
+    if (section === "aicreatives") renderAicSettings()
     if (section === "copilot") renderAgentSettings()
     return
   }
