@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="../.github/assets/replica-agents-and-humans.svg" alt="Replica × Agents and Humans: collaborate to turn an idea into an interactive prototype" width="960">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../.github/assets/replica-agents-and-humans-dark.svg">
+    <img src="../.github/assets/replica-agents-and-humans.svg" alt="Replica × Agents and Humans: collaborate to turn an idea into an interactive prototype" width="960">
+  </picture>
 </p>
 
 # Replica · Copilot proof of concept
