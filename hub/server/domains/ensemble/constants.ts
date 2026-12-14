@@ -74,6 +74,25 @@ export const ensembleContentAttributes: ReadonlySet<string> = new Set([
 
 export const ensemblePresentationAttributes: ReadonlySet<string> = new Set(["class", "style"])
 
+/** Elements that browsers lay out as blocks or line breaks, where surrounding whitespace is hidden. */
+export const ensembleBlockElements: ReadonlySet<string> = new Set(
+  (
+    "address article aside blockquote body br caption center col colgroup dd details dialog dir div " +
+    "dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hgroup hr html " +
+    "legend li main menu nav ol optgroup option p pre search section summary table tbody " +
+    "td tfoot th thead title tr ul"
+  ).split(" "),
+)
+
+/** Elements that render nothing, so text on either side of them reads as adjacent. */
+export const ensembleUnrenderedElements: ReadonlySet<string> = new Set([
+  "link",
+  "meta",
+  "script",
+  "style",
+  "template",
+])
+
 /** Elements that could load another document or escape the sealed preview. */
 export const ensembleForbiddenElements: ReadonlySet<string> = new Set([
   "iframe",

@@ -100,6 +100,41 @@ describe("validateSeatProposal()", () => {
     expect(result).toMatchObject({ admitted: true, changeKinds: ["presentation"] })
   })
 
+  it.each([
+    ["before an inline element", "Read <b>this</b>", "Read<b>this</b>"],
+    ["after an inline element", "<b>Read</b> this", "<b>Read</b>this"],
+    ["between inline elements", "<b>Read</b> <i>this</i>", "<b>Read</b><i>this</i>"],
+    ["inside an inline element", "Read<b> this</b>", "Read<b>this</b>"],
+  ])("treats removing a visible space %s as a content change", (_position, spaced, joined) => {
+    const edits = [{ find: spaced, replace: joined }]
+    const baselineHtml = page(`<p>${spaced}</p>`)
+
+    expect(validateSeatProposal({ seat: "echo", baselineHtml, edits })).toMatchObject({
+      admitted: true,
+      changeKinds: ["content"],
+    })
+    expect(validateSeatProposal({ seat: "loom", baselineHtml, edits })).toMatchObject({
+      admitted: false,
+      violations: [{ code: "change_outside_scope", changeKind: "content" }],
+    })
+  })
+
+  it("ignores indentation between blocks and at the edges of a block", () => {
+    const result = validateSeatProposal({
+      seat: "loom",
+      baselineHtml: page("<section><h2>Title</h2><p>Read <b>this</b></p></section>"),
+      edits: [
+        {
+          find: "<section><h2>Title</h2><p>Read <b>this</b></p></section>",
+          replace:
+            '<section class="lead">\n  <h2>\n    Title\n  </h2>\n  <p>\n    Read\n    <b>this</b>\n  </p>\n</section>',
+        },
+      ],
+    })
+
+    expect(result).toMatchObject({ admitted: true, changeKinds: ["presentation"] })
+  })
+
   it("rejects Loom rewriting copy", () => {
     const result = validateSeatProposal({
       seat: "loom",

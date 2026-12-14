@@ -1,7 +1,12 @@
 import { parse } from "parse5"
 import type { DefaultTreeAdapterMap } from "parse5"
 
-import { ensembleContentAttributes, ensemblePresentationAttributes } from "../constants.ts"
+import {
+  ensembleBlockElements,
+  ensembleContentAttributes,
+  ensemblePresentationAttributes,
+  ensembleUnrenderedElements,
+} from "../constants.ts"
 import type {
   EnsembleDocumentFacets,
   EnsembleDocumentTag,
@@ -54,9 +59,54 @@ function visitChildren(
   preserveWhitespace: boolean,
 ) {
   let elementIndex = 0
-  for (const node of parent.childNodes) {
-    visitNode(node, path, depth, facets, preserveWhitespace, () => `${path}/${elementIndex++}`)
+  for (const [index, node] of parent.childNodes.entries()) {
+    if (node.nodeName === "#text") {
+      visitText(parent, index, path, facets, preserveWhitespace)
+    } else {
+      visitNode(node, path, depth, facets, preserveWhitespace, () => `${path}/${elementIndex++}`)
+    }
   }
+}
+
+/**
+ * Records visible text. Runs of whitespace render as one space, and whitespace at the edge of a
+ * block is not shown, so reformatting is ignored. A space beside inline content is kept: removing
+ * it joins two words, which is a content change.
+ */
+function visitText(
+  parent: ParentNode,
+  index: number,
+  path: string,
+  facets: EnsembleDocumentFacets,
+  preserveWhitespace: boolean,
+) {
+  if (isRawTextParent(parent)) return
+  let text = (parent.childNodes[index] as { value: string }).value
+  if (!preserveWhitespace && !isWhitespaceSensitive(parent)) {
+    // Only the whitespace HTML collapses; a non-breaking space is visible.
+    text = text.replace(/[\t\n\f\r ]+/g, " ")
+    if (isBlockEdge(parent, index, -1)) text = text.replace(/^ /, "")
+    if (isBlockEdge(parent, index, 1)) text = text.replace(/ $/, "")
+  }
+  if (text) facets.content.push(`${path}|${text}`)
+}
+
+/** Whether the nearest rendered neighbor in one direction is a block or the edge of one. */
+function isBlockEdge(parent: ParentNode, index: number, step: -1 | 1) {
+  for (let next = index + step; next >= 0 && next < parent.childNodes.length; next += step) {
+    const sibling = parent.childNodes[next]!
+    if (sibling.nodeName === "#text") return false
+    if (sibling.nodeName === "#comment" || ensembleUnrenderedElements.has(sibling.nodeName)) {
+      continue
+    }
+    return ensembleBlockElements.has(sibling.nodeName)
+  }
+  // A button sits inline, but it lays out its own label as a block.
+  return (
+    !("tagName" in parent) ||
+    parent.tagName === "button" ||
+    ensembleBlockElements.has(parent.tagName)
+  )
 }
 
 function visitNode(
@@ -72,18 +122,6 @@ function visitNode(
     return
   }
   if (node.nodeName === "#comment") return
-  if (node.nodeName === "#text") {
-    // Preserve significant whitespace; a presentation-only seat must not rewrite visible text.
-    const raw = (node as { value: string }).value
-    const text = preserveWhitespace || isWhitespaceSensitive(node.parentNode)
-      ? raw
-      : raw.replace(/\s+/g, " ").trim()
-    if (!text) return
-    if (isRawTextParent(node.parentNode)) return
-    facets.content.push(`${parentPath}|${text}`)
-    return
-  }
-
   const element = node as Element
   const path = nextPath()
   const attributes: [string, string][] = element.attrs.map((attribute) => [
