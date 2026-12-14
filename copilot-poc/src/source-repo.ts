@@ -50,3 +50,34 @@ export function projectContext(input: {
   if (!readme || room < 1) return head.slice(0, MAX_CONTEXT)
   return `${head}\nREADME:\n${readme.slice(0, room)}`
 }
+
+// Reads a response body without ever holding more than maxBytes (plus one chunk). Over the cap the stream is
+// cancelled and the result is null, or with `truncate` the first maxBytes bytes. Content-Length is only a shortcut.
+export async function readCapped(
+  response: Response,
+  maxBytes: number,
+  options: { truncate?: boolean } = {},
+): Promise<Uint8Array | null> {
+  const declared = Number(response.headers.get("content-length"))
+  if (!options.truncate && Number.isFinite(declared) && declared > maxBytes) {
+    await response.body?.cancel()
+    return null
+  }
+  if (!response.body) return new Uint8Array(0)
+  const reader = response.body.getReader()
+  const out = new Uint8Array(maxBytes)
+  let length = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) return out.slice(0, length)
+    const room = maxBytes - length
+    if (value.length > room) {
+      await reader.cancel()
+      if (!options.truncate) return null
+      out.set(value.subarray(0, room), length)
+      return out
+    }
+    out.set(value, length)
+    length += value.length
+  }
+}

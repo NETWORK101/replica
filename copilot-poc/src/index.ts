@@ -2,7 +2,7 @@ import { Container, getContainer } from "@cloudflare/containers"
 import { briefFrom, chatHistory } from "./conversation"
 import { idledOut } from "./idle"
 import { allowedUrl } from "./source-link"
-import { pictureCandidates, projectContext, type RepoEntry } from "./source-repo"
+import { pictureCandidates, projectContext, readCapped, type RepoEntry } from "./source-repo"
 import { withRecovery } from "./seat-recovery"
 
 interface Env {
@@ -3141,31 +3141,46 @@ export class CopilotSeat extends Container<Env> {
     try {
       const info = await fetch(`https://api.github.com/repos/${repo}`, { headers })
       if (!info.ok) return failure(info.status)
-      const meta = (await info.json()) as { description?: unknown; homepage?: unknown }
+      const meta = (await info.json()) as {
+        description?: unknown
+        homepage?: unknown
+        private?: unknown
+      }
+      if (meta.private === true) return notFound
       const list = await fetch(contents, { headers })
       if (!list.ok) return failure(list.status)
       const listing = (await list.json()) as unknown
       if (!Array.isArray(listing)) return notFound
       const entries: RepoEntry[] = listing
-        .filter((e) => e && typeof e.name === "string")
+        .filter((e) => e && typeof e.name === "string" && (e.type === "file" || e.type === "dir"))
         .map((e) => ({
           name: e.name as string,
-          type: e.type === "dir" ? "dir" : "file",
+          type: e.type === "dir" ? ("dir" as const) : ("file" as const),
           size: typeof e.size === "number" ? e.size : 0,
         }))
       const readmeResponse = await fetch(`https://api.github.com/repos/${repo}/readme`, {
         headers: raw,
       })
       if (!readmeResponse.ok && readmeResponse.status !== 404) return failure(readmeResponse.status)
-      const readme = readmeResponse.ok ? (await readmeResponse.text()).slice(0, 20000) : ""
+      const readmeBytes = readmeResponse.ok
+        ? await readCapped(readmeResponse, 80_000, { truncate: true })
+        : null
+      const readme = readmeBytes ? new TextDecoder().decode(readmeBytes).slice(0, 20000) : ""
       let picture: { mime: string; data: string } | undefined
       for (const name of pictureCandidates(entries)) {
-        const file = await fetch(`${contents}/${encodeURIComponent(name)}`, { headers: raw })
-        if (!file.ok) continue
-        const data = bytesToB64(new Uint8Array(await file.arrayBuffer()))
-        if (data.length > 1_500_000) continue
-        picture = { mime: /\.png$/i.test(name) ? "image/png" : "image/jpeg", data }
-        break
+        try {
+          const file = await fetch(`${contents}/${encodeURIComponent(name)}`, { headers: raw })
+          if (!file.ok) continue
+          const bytes = await readCapped(file, 1_125_000)
+          if (!bytes?.length) continue
+          picture = {
+            mime: /\.png$/i.test(name) ? "image/png" : "image/jpeg",
+            data: bytesToB64(bytes),
+          }
+          break
+        } catch {
+          // this picture could not be read: try the next one
+        }
       }
       const homepage = typeof meta.homepage === "string" ? meta.homepage.trim() : ""
       return {

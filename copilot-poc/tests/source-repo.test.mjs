@@ -2,7 +2,7 @@
 //   node --experimental-strip-types --test tests/source-repo.test.mjs
 import test from "node:test"
 import assert from "node:assert/strict"
-import { pictureCandidates, projectContext } from "../src/source-repo.ts"
+import { pictureCandidates, projectContext, readCapped } from "../src/source-repo.ts"
 
 const f = (name, size = 1000) => ({ name, type: "file", size })
 
@@ -57,4 +57,48 @@ test("empty parts leave no empty lines", () => {
   assert.equal(text.includes("About:"), false)
   assert.equal(text.includes("Files:"), false)
   assert.equal(text.includes("README:"), false)
+})
+
+const body = (n, headers) => new Response(new Uint8Array(n).fill(7), { headers })
+
+test("a body under the cap is returned whole, an empty one as an empty array", async () => {
+  const bytes = await readCapped(body(100), 200)
+  assert.equal(bytes?.length, 100)
+  assert.equal((await readCapped(new Response(""), 200))?.length, 0)
+})
+test("a Content-Length over the cap is refused without reading the body", async () => {
+  let pulled = false
+  const stream = new ReadableStream({
+    pull(c) {
+      pulled = true
+      c.close()
+    },
+  })
+  const res = new Response(stream, { headers: { "content-length": "5000" } })
+  assert.equal(await readCapped(res, 1000), null)
+  assert.equal(pulled, false)
+})
+test("a body over the cap with no Content-Length is refused and its stream cancelled", async () => {
+  let cancelled = false
+  const stream = new ReadableStream({
+    pull(c) {
+      c.enqueue(new Uint8Array(400))
+    },
+    cancel() {
+      cancelled = true
+    },
+  })
+  assert.equal(await readCapped(new Response(stream), 1000), null)
+  assert.equal(cancelled, true)
+})
+test("with truncate, a larger body gives exactly the capped prefix", async () => {
+  const res = new Response(
+    new Uint8Array(3000).map((_, i) => i % 251),
+    {
+      headers: { "content-length": "3000" },
+    },
+  )
+  const bytes = await readCapped(res, 1000, { truncate: true })
+  assert.equal(bytes?.length, 1000)
+  assert.equal(bytes?.[250], 250)
 })
