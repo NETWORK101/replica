@@ -7848,6 +7848,8 @@ function openAddSource() {
   const head = el("h2", { id: titleId }, "Add a source")
   head.insertAdjacentHTML("afterbegin", IMAGE_MARK)
   const form = imageImportForm(close)
+  // Closed while a request is in flight: the import still finishes, but nothing moves the page afterwards.
+  dialog.addEventListener("close", () => (form.cancelled = true))
   dialog.append(
     head,
     form,
@@ -7904,11 +7906,12 @@ const IMAGE_ERRORS = {
   "source-unreachable":
     "Replica couldn't open that page. Check the link is public, or upload a screenshot.",
   "source-too-big": "That page or image is too large to import. Upload a smaller screenshot.",
-  "source-rate": "You've added 10 sources this hour. Try again later, or upload an image.",
+  "source-rate": "You've tried 10 sources this hour. Try again later, or upload an image.",
   "source-repo-not-found":
     "Replica can't read that repository or folder. It only reads public repositories for now.",
   "source-repo-no-picture":
-    "That folder has no PNG or JPEG, and the repository has no website. Add a link to a page as well.",
+    "That folder has no PNG or JPEG, and Replica couldn't use the repository's website. Add a link to a page as well.",
+  "source-repo-bad": "Enter the repository as owner/name.",
   "source-rate-github": "GitHub is rate-limiting requests. Try again in a minute.",
   "source-signed-out": "Sign in again to read from GitHub.",
   "source-no-browser": "Link import isn't available here. Upload an image.",
@@ -8036,7 +8039,11 @@ function imageImportForm(close) {
         folders,
       ),
     ),
-    el("p", { className: "muted small", textContent: "Public repositories only, for now." }),
+    el("p", {
+      className: "muted small",
+      textContent:
+        "Public repositories only, for now. Edit this field to add the repository's context to a link.",
+    }),
     el("label", { htmlFor: "sourcelink", className: "flabel", textContent: "Link" }),
     link,
     el("p", { className: "muted small", textContent: "or" }),
@@ -8051,9 +8058,9 @@ function imageImportForm(close) {
     e.preventDefault()
     status.textContent = ""
     const f = file.files?.[0]
-    // A repository still holding the untouched prefill doesn't count when a file is chosen.
-    const repoText = f && !repoTouched ? "" : repo.value.trim()
     const linkText = link.value.trim()
+    // A repository still holding the untouched prefill counts only on its own: not with a file or a link.
+    const repoText = (f || linkText) && !repoTouched ? "" : repo.value.trim()
     if (!f && !repoText && !linkText)
       return (status.textContent = "Enter a repository or a link, or choose an image.")
     if (f && (repoText || linkText))
@@ -8076,15 +8083,19 @@ function imageImportForm(close) {
           name: name.value.trim(),
         }
         for (const k of Object.keys(body)) if (!body[k]) delete body[k]
-        if (!body.repo) delete body.folder
+        // The folder goes with a repository, or with a GitHub link that names none of its own.
+        if (!body.repo && !/^(https?:\/\/)?(www\.)?github\.com\//i.test(linkText))
+          delete body.folder
         r = await figmaPost("import-source", body)
       }
       if (!r.ok) throw new Error(r.error)
-      close()
       toast(`Imported "${r.data.template.name}". Copilot is recreating it.`)
+      if (form.cancelled) return
+      close()
       autoBuildTemplate = r.data.template.id
       location.hash = `#/figma/${r.data.template.id}`
     } catch (error) {
+      if (form.cancelled) return
       status.textContent = IMAGE_ERRORS[error.message] ?? figmaError(error.message)
       go.disabled = false
       go.textContent = "Add source"
