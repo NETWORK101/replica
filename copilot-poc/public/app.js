@@ -7936,8 +7936,8 @@ function imageImportForm(close) {
     autocapitalize: "off",
     spellcheck: false,
     placeholder: "docs/screens",
-    list: "sourcefolders",
   })
+  folder.setAttribute("list", "sourcefolders") // HTMLInputElement.list is read-only, so el() can't set it
   const folders = el("datalist", { id: "sourcefolders" })
   const link = el("input", {
     id: "sourcelink",
@@ -7978,7 +7978,10 @@ function imageImportForm(close) {
   const suggestFolders = () => {
     clearTimeout(folderTimer)
     const r = repo.value.trim()
-    if (!/^[\w.-]+\/[\w.-]+$/.test(r)) return folders.replaceChildren()
+    if (!/^[\w.-]+\/[\w.-]+$/.test(r)) {
+      folderSeq++
+      return folders.replaceChildren()
+    }
     folderTimer = setTimeout(async () => {
       const seq = ++folderSeq
       try {
@@ -8073,6 +8076,7 @@ function imageImportForm(close) {
           name: name.value.trim(),
         }
         for (const k of Object.keys(body)) if (!body[k]) delete body[k]
+        if (!body.repo) delete body.folder
         r = await figmaPost("import-source", body)
       }
       if (!r.ok) throw new Error(r.error)
