@@ -1,8 +1,22 @@
 import { Container, getContainer } from "@cloudflare/containers"
 import { briefFrom, chatHistory } from "./conversation"
 import { idledOut } from "./idle"
-import { allowedUrl } from "./source-link"
-import { pictureCandidates, projectContext, readCapped, type RepoEntry } from "./source-repo"
+import {
+  allowedUrl,
+  briefWithContext,
+  fitsImageLimit,
+  pictureSource,
+  sourceFields,
+  sourceName,
+  sourceRequest,
+} from "./source-link"
+import {
+  fetchSourceImage,
+  pictureCandidates,
+  projectContext,
+  readCapped,
+  type RepoEntry,
+} from "./source-repo"
 import { withRecovery } from "./seat-recovery"
 
 interface Env {
@@ -468,7 +482,7 @@ export default {
       if (path === "/api/figma/connection" && request.method === "GET")
         return json(200, await seat(env, login).figmaConnection())
       const figPost =
-        /^\/api\/figma\/(disconnect|import-image)$|^\/api\/figma\/templates\/([\w-]{8,64})\/(edit|refresh|change|undo|start)$/.exec(
+        /^\/api\/figma\/(disconnect|import-image|import-source)$|^\/api\/figma\/templates\/([\w-]{8,64})\/(edit|refresh|change|undo|start)$/.exec(
           path,
         )
       if (figPost) {
@@ -483,6 +497,7 @@ export default {
         const [, act, id, op] = figPost
         if (act === "disconnect") return (await s.disconnectFigma(), json(200, { ok: true }))
         if (act === "import-image") return out(await s.importImage(body))
+        if (act === "import-source") return out(await importSource(env, s, body))
         if (op === "edit") {
           const t = await s.updateFigmaTemplate(id, body)
           return t ? out(t) : json(404, { error: "not-found" })
@@ -1395,6 +1410,18 @@ export class CopilotSeat extends Container<Env> {
     await this.ctx.storage.put("renders", { hour, n: n + 1 })
     return true
   }
+  // Add a source imports: 10 an hour per person. Taken before any outside request, so failures count too.
+  async takeSourceImport(): Promise<boolean> {
+    const hour = Math.floor(Date.now() / 3_600_000)
+    const used = (await this.ctx.storage.get<{ hour: number; n: number }>("source-imports")) ?? {
+      hour,
+      n: 0,
+    }
+    const n = used.hour === hour ? used.n : 0
+    if (n >= 10) return false
+    await this.ctx.storage.put("source-imports", { hour, n: n + 1 })
+    return true
+  }
   async ownerId(): Promise<number | null> {
     return (await this.ctx.storage.get<number>("github-id")) ?? null
   }
@@ -2234,7 +2261,8 @@ export class CopilotSeat extends Container<Env> {
       })) as FigmaTemplate,
     }
   }
-  // Import image: a screenshot or mock-up becomes a template; Copilot reads its layout from the picture.
+  // Import image: a screenshot or mock-up becomes a template; Copilot reads its layout from the picture. Add a source
+  // also comes here, with the link (`from`), the repository (`fromRepo`) and the project's context for the brief.
   async importImage(
     body: Record<string, unknown>,
   ): Promise<{ template: FigmaTemplate } | { error: string; status: number }> {
@@ -2245,12 +2273,18 @@ export class CopilotSeat extends Container<Env> {
     if (!name) return { error: "image-no-name", status: 400 }
     const imageId = await this.putFigmaImage(String(body.mime ?? ""), String(body.data ?? ""))
     if (!imageId) return { error: "image-bad", status: 400 }
+    const { from, fromRepo, context } = sourceFields(body)
     const t = await this.addFigmaTemplate({ name, url: "", imageId, importedAt: Date.now() }, "")
-    await this.track("image_imported", t.id)
+    await this.track(from || fromRepo ? "source_added" : "image_imported", t.id)
     return {
       template: (await this.patchFigmaTemplate(t.id, (x) => {
         x.source = "image"
-        x.brief = `${name}: recreate the attached screen as closely as possible.`
+        x.brief = briefWithContext(
+          `${name}: recreate the attached screen as closely as possible.`,
+          context ?? "",
+        )
+        if (from) x.from = from
+        if (fromRepo) x.fromRepo = fromRepo
       })) as FigmaTemplate,
     }
   }
@@ -3723,6 +3757,7 @@ const EVENT_NAMES = [
   "figma_imported",
   "figma_template_changed",
   "image_imported",
+  "source_added",
 ] as const
 type EventName = (typeof EVENT_NAMES)[number]
 // Memories: lasting facts and decisions about one repository. Private to this seat for now (team sharing is a
@@ -4187,6 +4222,8 @@ interface FigmaTemplate extends FigmaRef {
   briefEdited?: boolean
   structure?: string // outline read from Figma (names, text), refreshed with the frame
   source?: "link" | "agent" | "image"
+  from?: string // Add a source: the page or image link it was captured from
+  fromRepo?: string // Add a source: owner/name or owner/name/folder it was read from
   screen?: unknown // Copilot's screen for this template; prototypes started from it begin here
   history?: { screen: unknown; change: string; at: number }[] // earlier screens, newest first (undo)
   changes?: { text: string; at: number }[] // what was asked of Copilot, newest first
@@ -4691,6 +4728,94 @@ async function forwardTarget(
   if (!allowed(env, to) || (await seat(env, to).ownerId()) === null)
     return { error: "not-a-member", status: 404 }
   return { login: to }
+}
+
+// Add a source: a link or repository becomes a template. Every outside read happens before importImage, so a failed
+// import leaves no template behind; the rate limit is taken first, so failures count against it.
+async function importSource(
+  env: Env,
+  s: ReturnType<typeof seat>,
+  body: Record<string, unknown>,
+): Promise<{ template: unknown } | { error: string; status: number }> {
+  const req = sourceRequest(body)
+  if ("error" in req) return req
+  if (!(await s.takeSourceImport())) return { error: "source-rate", status: 429 }
+  const repo = req.repo ? await s.readRepoSource(req.repo, req.folder) : undefined
+  if (repo && "error" in repo) return repo
+  const choice = pictureSource(req.link, repo)
+  if (!choice) return { error: "source-repo-no-picture", status: 422 }
+  let picture: { mime: string; data: string }
+  let title = ""
+  if ("capture" in choice) {
+    if (choice.capture.kind === "page" && !env.BROWSER)
+      return { error: "source-no-browser", status: 503 }
+    const shot = await captureSource(env, choice.capture.kind, choice.capture.url)
+    if ("error" in shot) return shot
+    picture = { mime: shot.mime, data: shot.data }
+    title = shot.title
+  } else picture = choice.picture
+  const fromRepo = req.repo && (req.folder ? `${req.repo}/${req.folder}` : req.repo)
+  const name =
+    req.name ||
+    (req.link
+      ? sourceName(req.link.url, title)
+      : req.folder.split("/").pop() || req.repo?.split("/")[1] || "Source")
+  return await s.importImage({
+    name,
+    mime: picture.mime,
+    data: picture.data,
+    ...(req.link ? { from: req.link.url } : {}),
+    ...(fromRepo ? { fromRepo } : {}),
+    ...(repo ? { context: repo.context } : {}),
+  })
+}
+
+// Add a source: a picture of a public page or image a person linked. Unlike renderPng this opens addresses from
+// outside, so every request the page makes is checked with allowedUrl, the browser is always closed, nothing is
+// cached, and any failure is source-unreachable.
+async function captureSource(
+  env: Env,
+  kind: "page" | "image",
+  url: string,
+): Promise<{ mime: string; data: string; title: string } | { error: string; status: number }> {
+  const unreachable = { error: "source-unreachable", status: 502 }
+  const tooBig = { error: "source-too-big", status: 413 }
+  if (!allowedUrl(url)) return unreachable
+  if (kind === "image") {
+    const image = await fetchSourceImage(allowedUrl, url)
+    if ("error" in image) return image
+    const data = bytesToB64(image.bytes)
+    return fitsImageLimit(data.length) ? { mime: image.mime, data, title: "" } : tooBig
+  }
+  if (!env.BROWSER) return { error: "source-no-browser", status: 503 }
+  let browser: Awaited<ReturnType<typeof puppeteer.launch>> | undefined
+  try {
+    browser = await puppeteer.launch(
+      env.BROWSER as unknown as Parameters<typeof puppeteer.launch>[0],
+    )
+    const page = await browser.newPage()
+    page.setDefaultTimeout(15_000)
+    await page.setViewport({ width: 1280, height: 900, deviceScaleFactor: 1 })
+    await page.setRequestInterception(true)
+    page.on("request", (request) => {
+      const target = request.url()
+      const ok = /^(data|blob):/i.test(target) || allowedUrl(target)
+      ;(ok ? request.continue() : request.abort()).catch(() => {})
+    })
+    const response = await page.goto(url, { waitUntil: "networkidle2", timeout: 15_000 })
+    if (!response || response.status() >= 400 || !allowedUrl(page.url())) return unreachable
+    const title = await page.title()
+    for (const quality of [80, 60, 40]) {
+      const jpeg = (await page.screenshot({ type: "jpeg", quality, fullPage: false })) as Uint8Array
+      const data = bytesToB64(jpeg)
+      if (fitsImageLimit(data.length)) return { mime: "image/jpeg", data, title }
+    }
+    return tooBig
+  } catch {
+    return unreachable
+  } finally {
+    await browser?.close().catch(() => {})
+  }
 }
 
 // Screenshot our own view-only preview page with Browser Rendering. Only this origin's /copilot/preview/ is ever

@@ -81,3 +81,42 @@ export async function readCapped(
     length += value.length
   }
 }
+
+const REDIRECTS = new Set([301, 302, 303, 307, 308])
+// Add a source: an image link. Redirects are followed by hand (at most 3 hops) so every address is checked with
+// `allowed` before it is fetched; the body is read only up to 1,125,000 bytes (1,500,000 base64 characters).
+export async function fetchSourceImage(
+  allowed: (url: string) => boolean,
+  url: string,
+  fetcher: typeof fetch = fetch,
+): Promise<{ mime: string; bytes: Uint8Array } | { error: string; status: number }> {
+  const unreachable = { error: "source-unreachable", status: 502 }
+  let current = url
+  try {
+    for (let hop = 0; ; hop++) {
+      if (!allowed(current)) return unreachable
+      const response = await fetcher(current, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(15_000),
+      })
+      if (REDIRECTS.has(response.status)) {
+        await response.body?.cancel()
+        const location = response.headers.get("location")
+        if (!location || hop >= 3) return unreachable
+        current = new URL(location, current).href
+        continue
+      }
+      const mime = (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase()
+      if (!response.ok || (mime !== "image/png" && mime !== "image/jpeg")) {
+        await response.body?.cancel()
+        return unreachable
+      }
+      const bytes = await readCapped(response, 1_125_000)
+      if (!bytes) return { error: "source-too-big", status: 413 }
+      if (!bytes.length) return unreachable
+      return { mime, bytes }
+    }
+  } catch {
+    return unreachable
+  }
+}

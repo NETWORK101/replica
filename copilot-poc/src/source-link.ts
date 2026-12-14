@@ -97,3 +97,88 @@ export function sourceName(url: string, title?: string): string {
   }
   return clean(text.replace(/[/\-_]+/g, " ").replace(/\s+/g, " ")) || "Source"
 }
+
+// The stored picture's limit, in base64 characters: the same as Import image.
+export const IMAGE_LIMIT = 1_500_000
+export function fitsImageLimit(base64Length: number): boolean {
+  return base64Length <= IMAGE_LIMIT
+}
+
+export type SourceLink = { kind: "page" | "image"; url: string }
+export type SourceRequest = { link?: SourceLink; repo?: string; folder: string; name: string }
+type SourceRefusal = { error: "source-figma" | "source-local" | "source-bad"; status: 400 }
+
+// The import route's body: fields of any other type count as absent. A GitHub link becomes the repository.
+export function sourceRequest(body: Record<string, unknown>): SourceRequest | SourceRefusal {
+  const text = (v: unknown) => (typeof v === "string" ? v : "")
+  const bad: SourceRefusal = { error: "source-bad", status: 400 }
+  const out: SourceRequest = { folder: "", name: text(body.name).replace(CONTROL, "").trim() }
+  const link = text(body.link).trim()
+  if (link) {
+    if (link.length > 2000) return bad
+    const guess = classifySource(link)
+    if (guess.kind === "figma") return { error: "source-figma", status: 400 }
+    if (guess.kind === "local") return { error: "source-local", status: 400 }
+    if (guess.kind === "github") {
+      out.repo = guess.repo
+      out.folder = guess.folder ?? ""
+    } else if ((guess.kind === "page" || guess.kind === "image") && guess.url)
+      out.link = { kind: guess.kind, url: guess.url }
+    else return bad
+  }
+  const repo = text(body.repo).trim()
+  if (repo && !out.repo) {
+    const found = repoSource(repo, text(body.folder))
+    if (!found) return bad
+    out.repo = found.repo
+    out.folder = found.folder
+  }
+  if (!out.link && !out.repo) return bad
+  return out
+}
+
+// Which picture the template gets: the link, else the repository's own picture, else a capture of its website.
+export function pictureSource(
+  link: SourceLink | undefined,
+  repo: { picture?: { mime: string; data: string }; homepage?: string } | undefined,
+): { capture: SourceLink } | { picture: { mime: string; data: string } } | null {
+  if (link) return { capture: link }
+  if (repo?.picture) return { picture: repo.picture }
+  if (repo?.homepage && allowedUrl(repo.homepage))
+    return { capture: { kind: "page", url: repo.homepage } }
+  return null
+}
+
+const FROM_REPO = /^[\w.-]{1,100}\/[\w.-]{1,100}(\/.{1,300})?$/
+// eslint-disable-next-line no-control-regex
+const CONTROL_BUT_LINES = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g
+// eslint-disable-next-line no-control-regex
+const HAS_CONTROL = /[\u0000-\u001f\u007f-\u009f]/
+
+// What the seat keeps from an import: fields that fail their checks are dropped, not refused.
+export function sourceFields(body: Record<string, unknown>): {
+  from?: string
+  fromRepo?: string
+  context?: string
+} {
+  const out: { from?: string; fromRepo?: string; context?: string } = {}
+  const { from, fromRepo, context } = body
+  if (typeof from === "string" && from.length <= 2000 && allowedUrl(from)) out.from = from
+  if (
+    typeof fromRepo === "string" &&
+    FROM_REPO.test(fromRepo) &&
+    !HAS_CONTROL.test(fromRepo) &&
+    !fromRepo.split("/").some((part) => part === "." || part === "..")
+  )
+    out.fromRepo = fromRepo
+  if (typeof context === "string") {
+    const clean = context.replace(CONTROL_BUT_LINES, "").trim().slice(0, 1800).trim()
+    if (clean) out.context = clean
+  }
+  return out
+}
+
+// The brief, a blank line, then the project's context; the whole held to the brief's 3,000 characters.
+export function briefWithContext(brief: string, context: string): string {
+  return (context ? `${brief}\n\n${context}` : brief).slice(0, 3000)
+}

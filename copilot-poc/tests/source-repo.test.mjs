@@ -2,7 +2,13 @@
 //   node --experimental-strip-types --test tests/source-repo.test.mjs
 import test from "node:test"
 import assert from "node:assert/strict"
-import { pictureCandidates, projectContext, readCapped } from "../src/source-repo.ts"
+import {
+  fetchSourceImage,
+  pictureCandidates,
+  projectContext,
+  readCapped,
+} from "../src/source-repo.ts"
+import { allowedUrl } from "../src/source-link.ts"
 
 const f = (name, size = 1000) => ({ name, type: "file", size })
 
@@ -101,4 +107,133 @@ test("with truncate, a larger body gives exactly the capped prefix", async () =>
   const bytes = await readCapped(res, 1000, { truncate: true })
   assert.equal(bytes?.length, 1000)
   assert.equal(bytes?.[250], 250)
+})
+
+// A fake fetch: each URL answers from the table; records what was asked.
+function fakeFetch(table) {
+  const asked = []
+  const fn = async (url, init) => {
+    asked.push({ url, redirect: init?.redirect, signal: !!init?.signal })
+    const r = table[url]
+    if (!r) throw new Error(`unexpected fetch ${url}`)
+    return typeof r === "function" ? r() : r
+  }
+  fn.asked = asked
+  return fn
+}
+const image = (type, bytes = 10, headers = {}) =>
+  new Response(new Uint8Array(bytes), { headers: { "content-type": type, ...headers } })
+const redirect = (location, status = 302) =>
+  new Response(null, { status, headers: location ? { location } : {} })
+
+test("an image link is fetched once, without following redirects itself", async () => {
+  const f = fakeFetch({ "https://example.com/a.png": image("image/png; charset=binary", 12) })
+  const r = await fetchSourceImage(allowedUrl, "https://example.com/a.png", f)
+  assert.equal(r.mime, "image/png")
+  assert.equal(r.bytes.length, 12)
+  assert.deepEqual(f.asked, [
+    { url: "https://example.com/a.png", redirect: "manual", signal: true },
+  ])
+})
+test("redirects are followed up to three hops, each checked", async () => {
+  const ok = fakeFetch({
+    "https://a.example.com/x.jpg": redirect("/y.jpg", 301),
+    "https://a.example.com/y.jpg": redirect("https://b.example.com/z.jpg", 307),
+    "https://b.example.com/z.jpg": redirect("w.jpg", 308),
+    "https://b.example.com/w.jpg": image("image/jpeg"),
+  })
+  assert.equal(
+    (await fetchSourceImage(allowedUrl, "https://a.example.com/x.jpg", ok)).mime,
+    "image/jpeg",
+  )
+  const tooMany = fakeFetch({
+    "https://a.example.com/1": redirect("/2"),
+    "https://a.example.com/2": redirect("/3"),
+    "https://a.example.com/3": redirect("/4"),
+    "https://a.example.com/4": redirect("/5"),
+  })
+  assert.deepEqual(await fetchSourceImage(allowedUrl, "https://a.example.com/1", tooMany), {
+    error: "source-unreachable",
+    status: 502,
+  })
+  assert.equal(tooMany.asked.length, 4)
+  // A hop to a private address is refused before it is fetched.
+  const blocked = fakeFetch({
+    "https://a.example.com/x.png": redirect("https://169.254.169.254/latest/meta-data"),
+  })
+  assert.deepEqual(await fetchSourceImage(allowedUrl, "https://a.example.com/x.png", blocked), {
+    error: "source-unreachable",
+    status: 502,
+  })
+  assert.equal(blocked.asked.length, 1)
+  const toHttp = fakeFetch({
+    "https://a.example.com/x.png": redirect("http://a.example.com/x.png"),
+  })
+  assert.equal(
+    (await fetchSourceImage(allowedUrl, "https://a.example.com/x.png", toHttp)).error,
+    "source-unreachable",
+  )
+  const noLocation = fakeFetch({ "https://a.example.com/x.png": redirect(null) })
+  assert.equal(
+    (await fetchSourceImage(allowedUrl, "https://a.example.com/x.png", noLocation)).error,
+    "source-unreachable",
+  )
+})
+test("an image fetch is refused for a blocked start, a bad type, an error or a throw", async () => {
+  const never = fakeFetch({})
+  assert.equal(
+    (await fetchSourceImage(allowedUrl, "https://10.0.0.1/a.png", never)).error,
+    "source-unreachable",
+  )
+  assert.equal(never.asked.length, 0)
+  for (const r of [
+    image("image/gif"),
+    image("image/svg+xml"),
+    image("text/html"),
+    new Response("x"),
+    new Response("nope", { status: 404, headers: { "content-type": "image/png" } }),
+  ]) {
+    const f = fakeFetch({ "https://example.com/a.png": r })
+    assert.deepEqual(await fetchSourceImage(allowedUrl, "https://example.com/a.png", f), {
+      error: "source-unreachable",
+      status: 502,
+    })
+  }
+  const throws = fakeFetch({
+    "https://example.com/a.png": () => {
+      throw new Error("network")
+    },
+  })
+  assert.equal(
+    (await fetchSourceImage(allowedUrl, "https://example.com/a.png", throws)).error,
+    "source-unreachable",
+  )
+})
+test("an image over 1,125,000 bytes is too big, even without a length header", async () => {
+  const big = fakeFetch({ "https://example.com/a.png": image("image/png", 1_125_001) })
+  assert.deepEqual(await fetchSourceImage(allowedUrl, "https://example.com/a.png", big), {
+    error: "source-too-big",
+    status: 413,
+  })
+  const streamed = fakeFetch({
+    "https://example.com/a.png": () =>
+      new Response(
+        new ReadableStream({
+          start(c) {
+            for (let i = 0; i < 12; i++) c.enqueue(new Uint8Array(100_000))
+            c.close()
+          },
+        }),
+        { headers: { "content-type": "image/png" } },
+      ),
+  })
+  assert.equal(
+    (await fetchSourceImage(allowedUrl, "https://example.com/a.png", streamed)).error,
+    "source-too-big",
+  )
+  const exact = fakeFetch({ "https://example.com/a.png": image("image/png", 1_125_000) })
+  assert.equal(
+    (await fetchSourceImage(allowedUrl, "https://example.com/a.png", exact)).bytes.length,
+    1_125_000,
+  )
 })
