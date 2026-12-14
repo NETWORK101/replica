@@ -488,7 +488,7 @@ function memoryList({
           el("b", { textContent: "No memories yet" }),
           el("span", {
             className: "muted",
-            textContent: `Memories are lasting facts and decisions for ${currentRepo} that Copilot reads before it plans, builds or drafts a spec. Add one, or ask Copilot to suggest some from this conversation or a spec.`,
+            textContent: `Add one, or ask Copilot to suggest some from this conversation or a spec.`,
           }),
         ),
       )
@@ -992,7 +992,7 @@ function renderSession() {
   if (current?.docId) {
     link.href = `#/docs/${current.docId}`
     link.textContent = "PRD"
-    link.title = "Open the PRD this prototype was made from"
+    link.title = "Open the spec this prototype was made from"
   }
   const thread = $("thread")
   thread.replaceChildren()
@@ -1415,7 +1415,7 @@ async function send(event) {
       const on = team.filter((i) => i.on)
       const setup = parts.tool({
         icon: "tool",
-        title: "Apply team setup",
+        title: "Apply your customizations",
         detail: setupDetail(on),
         running: true,
         body: setupList(on),
@@ -1429,7 +1429,7 @@ async function send(event) {
         const row = parts.tool({
           icon: "run",
           title: `Hook: ${hook.name}`,
-          detail: "before the brief",
+          detail: "preview only, not run",
           running: true,
           body: el("p", { className: "tempty", textContent: hook.text }),
         })
@@ -1854,7 +1854,7 @@ function renderMemoriesPanel() {
     panel.replaceChildren(
       el("p", {
         className: "memhead",
-        textContent: `Lasting facts and decisions Copilot reads for ${currentRepo} before it plans, builds or drafts a spec. Save Copilot's suggestions, add your own, or forget what no longer holds.`,
+        textContent: `Lasting facts and decisions Copilot reads for ${currentRepo} before it plans, builds or drafts a spec. Only you can see them.`,
       }),
       memoryList({
         prefer: "graph",
@@ -1910,7 +1910,7 @@ function refreshBuild() {
       : built
         ? pr
           ? `Pull request #${pr.number} is open in ${pr.repo}. Review and merge it on GitHub.`
-          : `Copilot's changes are on ${branchName()}. Review them in Changes, then open a pull request in ${currentRepo}.`
+          : `The prototype is ready. Create PR adds its brief, plan and screen to ${currentRepo}.`
         : "The scope is clear. Copilot can build this now."
   button.disabled = (!built && !latestPlan()?.scopeClear) || waiting > 0
   button.title = waiting
@@ -1919,7 +1919,7 @@ function refreshBuild() {
       ? pr
         ? "Open the pull request on GitHub"
         : `Open a pull request in ${currentRepo}`
-      : "Copilot lights this up when the scope is clear"
+      : "Available once the scope is clear"
   $("changeschip").hidden = !built
   if (becameBuilt) {
     motion.pop(button)
@@ -2183,7 +2183,7 @@ function openLensIntro() {
     el("p", {
       className: "muted",
       textContent:
-        "Tick one or more lenses under the message box. Before it plans, Copilot checks your brief through each one, using your team's lens file, and asks about anything the lens finds missing.",
+        "Tick the lenses you want. Copilot checks your brief against each lens file and asks about anything that's missing.",
     }),
     el(
       "ol",
@@ -2216,8 +2216,7 @@ function openLensIntro() {
     ),
     el("p", {
       className: "lenstip",
-      textContent:
-        "Quick start: Product on its own for a first pass. Add Design and Content before Build it. Add Engineering when the plan touches data or permissions.",
+      textContent: "Start with Product, then add the others as the prototype takes shape.",
     }),
     el(
       "div",
@@ -2266,7 +2265,7 @@ async function renderLensFiles() {
     el(
       "p",
       { className: "kdesc" },
-      "How Copilot reads a brief through each lens. Only the lenses ticked under the message box are used. ",
+      "What Copilot checks your brief for. It uses only the lenses ticked under the message box. ",
       el("button", {
         type: "button",
         className: "link",
@@ -2331,25 +2330,25 @@ const KIND_COPY = {
   guardrail: {
     tab: "Guardrails",
     add: "Add a guardrail",
-    desc: "Rules Copilot follows in every brief and build. Design-system and accessibility rules belong here.",
+    desc: "Rules Copilot follows when it plans a prototype, such as design-system and accessibility rules.",
     text: "The rule",
   },
   skill: {
     tab: "Skills",
     add: "Add a skill",
-    desc: "Commands anyone can use in the conversation, like /prototype-controls. Copilot can also pick one when it fits.",
+    desc: "Instructions Copilot can use when it plans. Name one in your brief, such as /variations, to ask for it.",
     text: "What the skill does",
   },
   hook: {
     tab: "Hooks",
     add: "Add a hook",
-    desc: "Steps that run automatically at a set moment. They show up as steps in the conversation.",
+    desc: "Steps for a set moment, such as a check after each build. Hooks are a preview: you can set them up, but they don't run yet.",
     text: "What runs",
   },
   env: {
     tab: "Project defaults",
     add: "Add a default",
-    desc: "Facts about this project that Copilot uses every time it plans, builds the screen and drafts a spec: who it's for, the language and formats, and what sample data may contain. Change one and the next prototype shows it. Secrets never go here.",
+    desc: "Facts Copilot uses when it plans, builds a screen or drafts a spec: who it's for, the language and formats, and what sample data may contain. Don't put secrets here.",
     text: "Value",
   },
 }
@@ -2496,7 +2495,9 @@ async function renderCustom(enter = false) {
   $("khint").textContent =
     customKind === "env"
       ? "Applies to the next plan, build and spec. Names like API_KEY or TOKEN are refused."
-      : "Applies to the next brief."
+      : customKind === "hook"
+        ? ""
+        : "Applies to the next brief."
   // Suggested defaults the project doesn't have yet: one click fills the form.
   $("kadd").querySelector(".kpresets")?.remove()
   if (customKind === "env") {
@@ -2546,7 +2547,7 @@ async function saveCustom(items) {
     $("kerr").textContent = !response
       ? "That couldn't be saved: the connection dropped. Try again."
       : customKind === "env"
-        ? "Use a new UPPER_CASE name, and keep secrets out: they belong in Hub settings."
+        ? "Use a new UPPER_CASE name that isn't for a secret, such as a key or token."
         : "That couldn't be saved. Use a name that isn't already in the list."
     $("kerr").hidden = false
     return false
@@ -2670,13 +2671,13 @@ async function build(options) {
       ? [
           {
             icon: "tool",
-            title: "Send to the Copilot app",
-            detail: "local agent",
+            title: "Send to your computer",
+            detail: "replica-local",
             ms: 900,
             body: el("p", {
               className: "tempty",
               textContent:
-                "The brief, plan and your team setup go to the Copilot app on your machine. It builds with the replica-prototype plugin and publishes the Build back here.",
+                "The replica-local connector passes the brief and plan to Copilot on your computer, and sends the screen back here.",
             }),
           },
         ]
@@ -2684,20 +2685,20 @@ async function build(options) {
     {
       icon: "branch",
       title: "Create branch",
-      detail: local ? `${branch} · on your machine` : branch,
+      detail: `sample · ${branch}`,
       ms: 640,
     },
     ...files.map((file) => ({
       icon: "edit",
       title: "Edit file",
-      detail: file.path,
+      detail: `sample · ${file.path}`,
       ms: 900 + file.text.length,
       body: el("pre", { className: "tcode", textContent: file.text }),
     })),
     {
       icon: "run",
       title: "Run tests",
-      detail: "npm test",
+      detail: "sample · npm test",
       ms: 2300,
       body: el("pre", {
         className: "tcode",
@@ -2709,11 +2710,11 @@ async function build(options) {
       .map((hook) => ({
         icon: "check",
         title: `Hook: ${hook.name}`,
-        detail: "after the build",
+        detail: "preview only, not run",
         ms: 1200,
         body: el("p", {
           className: "tempty",
-          textContent: `${hook.text} Sample result: no issues found.`,
+          textContent: hook.text,
         }),
       })),
   ]
@@ -2756,10 +2757,8 @@ async function build(options) {
   showCanvasOnPhone()
   setPreview(previewState(), { flash: true })
   const text =
-    (local
-      ? "The Copilot app built it on your machine and published the Build to `" + branch + "`. "
-      : "Built it in the cloud on `" + branch + "`. ") +
-    "The preview beside this conversation is the prototype now, and the code is in **Changes**, ready for **Create PR**. This is a sample build: the preview and diff are made up so you can see the flow."
+    (local ? "Built on your computer. " : "Built in the cloud. ") +
+    "Your prototype is in the preview, filled with sample data. The steps marked sample and the diff in **Changes** show what a code build would look like; no code was written. **Create PR** adds the brief, plan and screen to your repository."
   const body = el("div", { className: "body" })
   turn.append(body)
   await typeInto(body, text)
@@ -2800,7 +2799,7 @@ function setAgent(value) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ mode: value }),
     }).catch(() => {})
-  const label = { cloud: "Cloud agent", local: "Local agent · Copilot app" }[value]
+  const label = { cloud: "Cloud agent", local: "Local agent" }[value]
   $("agentchip").hidden = !value
   $("agentchiplabel").textContent = label ?? ""
   $("agentnote").textContent = value
@@ -2814,21 +2813,16 @@ const AGENTS = {
     name: "Cloud agent",
     icon: "#i-cloud",
     tag: "Recommended",
-    lede: "Copilot works on a branch in GitHub and Replica shows the preview here. Nothing to install.",
-    points: [
-      "Uses your Copilot seat. You're already signed in.",
-      "Nothing to install. No dev server, no tokens to paste.",
-      "Builds, Changes and PRs stay in this page.",
-    ],
+    lede: "Copilot runs in a private cloud container, signed in as you.",
+    points: ["Nothing to install.", "Uses your own Copilot seat."],
   },
   local: {
     name: "Local agent",
     icon: "#i-computer",
-    lede: "Copilot works on your computer, signed in as you, through the replica-local connector. For people who want Copilot to run on their own machine.",
+    lede: "Copilot runs on your computer, signed in as you, through the replica-local connector.",
     points: [
-      "Needs Node 24 and a Copilot login on your computer.",
-      "Run the replica-local connector with an agent token.",
-      "Your conversation stays here; Copilot's work happens on your machine.",
+      "Needs Node 24 and a Copilot sign-in on your computer.",
+      "Works while the connector is running. It never switches to the cloud for you.",
     ],
   },
 }
@@ -2887,7 +2881,6 @@ function command(text) {
 const LINKS = {
   getCopilot: "https://github.com/features/copilot/plans",
   copilotSettings: "https://github.com/settings/copilot",
-  app: "https://github.com/github/app",
   cli: "https://github.com/github/copilot-cli",
 }
 const ext = (href, text) =>
@@ -2953,7 +2946,7 @@ function noCopilotHelp(reason, onRetry) {
       }),
       el("p", {
         textContent:
-          "Copilot Free costs nothing and takes about a minute. Turn it on in GitHub, then come back and check again. If your company gives you Copilot, ask an admin to assign you a seat.",
+          "Copilot Free costs nothing. Turn it on in GitHub, then check again. If your company provides Copilot, ask an admin for a seat.",
       }),
       el(
         "div",
@@ -2996,7 +2989,7 @@ function localSteps(into, onDone) {
   const done = el("button", {
     type: "button",
     className: "btn small primary",
-    textContent: "I've done these",
+    textContent: "Use the local agent",
     onclick: onDone,
   })
   into.replaceChildren(
@@ -3009,36 +3002,11 @@ function localSteps(into, onDone) {
         el(
           "div",
           {},
-          el("h4", { textContent: "Install the GitHub Copilot app" }),
-          el("p", {
-            textContent:
-              "macOS, Windows and Linux. It works on every Copilot plan, including Copilot Free.",
-          }),
-          el(
-            "div",
-            { className: "row" },
-            ext(LINKS.app, "Download the Copilot app"),
-            ext(LINKS.getCopilot, "No Copilot? Get Copilot Free"),
-          ),
-        ),
-      ),
-      el(
-        "li",
-        {},
-        el(
-          "div",
-          {},
-          el("h4", { textContent: "Add the Replica plugin" }),
-          el(
-            "p",
-            {},
-            "In a terminal, run these two commands once. They need the ",
-            ext(LINKS.cli, "Copilot CLI"),
-            ".",
-          ),
-          command("copilot plugin marketplace add github/replica"),
+          el("h4", { textContent: "Get the connector" }),
+          el("p", { textContent: "You need Node 24. Run these in a terminal." }),
+          command("git clone https://github.com/NETWORK101/replica"),
           el("div", { style: "height:8px" }),
-          command("copilot plugin install replica-prototype@replica"),
+          command("npm install --prefix replica/copilot-poc/container"),
         ),
       ),
       el(
@@ -3047,10 +3015,21 @@ function localSteps(into, onDone) {
         el(
           "div",
           {},
-          el("h4", { textContent: "Come back here" }),
+          el("h4", { textContent: "Sign in to Copilot" }),
+          el("p", {}, "Install the ", ext(LINKS.cli, "Copilot CLI"), ", run it once and sign in."),
+          command("copilot"),
+        ),
+      ),
+      el(
+        "li",
+        {},
+        el(
+          "div",
+          {},
+          el("h4", { textContent: "Start the connector" }),
           el("p", {
             textContent:
-              "Keep talking to Copilot in this page. Each Build runs on your computer and publishes back here.",
+              "Create a connector token in Settings → Copilot connection. The command to start the connector is there too.",
           }),
         ),
       ),
@@ -3090,7 +3069,7 @@ function connect(startKind = null) {
       stepTo(0)
       $("connecttitle").textContent = "How should Copilot build your prototypes?"
       $("connectlede").textContent =
-        "Pick one. You can switch any time in Settings, and your conversations stay here either way."
+        "You can switch later in Settings. Your conversations stay here either way."
       body.replaceChildren(
         el("div", { className: "agents" }, agentCard("cloud", setUp), agentCard("local", setUp)),
         el(
@@ -3098,7 +3077,6 @@ function connect(startKind = null) {
           { className: "getcopilot" },
           "Don't have Copilot yet? ",
           ext(LINKS.getCopilot, "Get Copilot Free"),
-          " — it takes about a minute.",
         ),
       )
       actions.replaceChildren(notNow)
@@ -3116,8 +3094,8 @@ function connect(startKind = null) {
         kind === "cloud" ? "Setting up the cloud agent" : "Set up the local agent"
       $("connectlede").textContent =
         kind === "cloud"
-          ? "Nothing to install. Replica checks three things for you."
-          : "Three one-time steps on your computer."
+          ? "Replica is checking your sign-in, Copilot seat and repository."
+          : "Three steps on your computer."
       const steps = el("div")
       body.replaceChildren(steps)
       actions.replaceChildren(back, notNow)
@@ -3135,27 +3113,32 @@ function connect(startKind = null) {
     function ready(kind) {
       setAgent(kind)
       stepTo(2)
-      $("connecttitle").textContent = "You're connected"
+      $("connecttitle").textContent = kind === "cloud" ? "You're connected" : "Local agent selected"
       $("connectlede").textContent =
         kind === "cloud"
-          ? "Copilot works on a branch in GitHub and shows the preview here."
-          : "Copilot works on your computer and publishes each Build here."
+          ? "Copilot builds in the cloud and shows the preview here."
+          : "Copilot answers once replica-local is running. Settings shows when it's connected."
       const go = el("button", {
         type: "button",
         className: "btn small primary",
         textContent: "Start prototyping",
         onclick: () => finish(true),
       })
+      // The local agent isn't connected until replica-local runs, so only the cloud agent gets the green line.
       body.replaceChildren(
-        el(
-          "div",
-          { className: "readyline" },
-          el("span", { className: "dotok" }),
-          el("strong", { textContent: `Connected · ${AGENTS[kind].name}` }),
-        ),
+        ...(kind === "cloud"
+          ? [
+              el(
+                "div",
+                { className: "readyline" },
+                el("span", { className: "dotok" }),
+                el("strong", { textContent: `Connected · ${AGENTS.cloud.name}` }),
+              ),
+            ]
+          : []),
       )
       actions.replaceChildren(go)
-      motion.pop?.(body.firstChild)
+      if (body.firstChild) motion.pop?.(body.firstChild)
       go.focus()
     }
     scrim.hidden = false
@@ -3251,7 +3234,7 @@ async function renderLocalSetup() {
       el("span", {
         textContent: st?.online
           ? `Connected · replica-local (token "${st.via}")`
-          : "Not running. Until you start it, Copilot steps stop with a message instead of using the cloud.",
+          : "Not running. Copilot can't answer until you start it.",
       }),
       el("span", { className: "grow" }),
       el("button", {
@@ -3267,7 +3250,7 @@ async function renderLocalSetup() {
       el(
         "li",
         {},
-        "Create a connector token (it only works for replica-local, and a new one replaces the old) and put it in your shell:",
+        "Create a connector token and put it in your shell. A new token replaces the old one.",
         el("div", { className: "localtok" }, tokBtn, tokOut),
         code("export REPLICA_TOKEN=<your connector token>"),
       ),
@@ -3289,7 +3272,7 @@ async function renderLocalSetup() {
     el("p", {
       className: "muted small",
       textContent:
-        "It only makes outgoing requests to Replica, accepts only Replica's Copilot steps, and runs nothing else. Stop it with Ctrl+C.",
+        "The connector only sends requests out to Replica and runs only Replica's Copilot steps. Stop it with Ctrl+C.",
     }),
   )
 }
@@ -3355,7 +3338,7 @@ function wireFeedback() {
       send.textContent = "Send feedback"
       return
     }
-    status.textContent = "Thanks. The Replica team will read it."
+    status.textContent = "Thanks. We've got your feedback."
     send.textContent = "Sent"
     setTimeout(close, 1200)
   })
@@ -3727,7 +3710,7 @@ async function openForwarded(n) {
 function openForward(n) {
   const what =
     n.kind === "prd"
-      ? "They can save a copy of the PRD's sections (not your notes or uploaded text)."
+      ? "They can save a copy of the spec's sections (not your notes or uploaded text)."
       : n.kind === "pr"
         ? "They'll get the pull request link."
         : n.kind === "build"
@@ -3964,7 +3947,7 @@ const MCP_TOOLS = [
   ],
   ["list_sessions · get_session", "Read your prototype conversations, plans and screens."],
   ["list_templates", "The low-fidelity starting layouts."],
-  ["list_learnings", "The team's accepted learnings, which Copilot already follows."],
+  ["list_learnings", "Your accepted learnings, which Copilot already follows."],
   [
     "get_lens_files · update_lens_file",
     "Read and edit product.md, engineering.md, design.md and content.md.",
@@ -4157,9 +4140,11 @@ function openShare() {
       `${list.length ? list.map((x) => `@${x}`).join(" ") + " " : ""}I'd like your eyes on a prototype: **${current.title || "Untitled"}**.`,
       "",
       `View it (sample data only): ${link}`,
-      built
-        ? `Branch: \`${branchName()}\` in ${repo}`
-        : `Not built yet; it's the ${templateBy(current.template).name} starter.`,
+      ...(current.pr
+        ? [`Pull request: ${current.pr.url}`]
+        : built
+          ? []
+          : [`Not built yet; it's the ${templateBy(current.template).name} starter.`]),
       ...(plan?.willBuild?.length
         ? ["", "What Copilot planned to build:", ...plan.willBuild.map((x) => `- ${x}`)]
         : []),
@@ -4267,7 +4252,7 @@ function openShare() {
           el("p", {
             className: "muted small",
             textContent: info.hasIssues
-              ? `Opens a new issue in ${repo} that mentions them, with the link${built ? ", the branch" : ""} and the plan. You review it on GitHub before it's posted.`
+              ? `Opens a new issue in ${repo} that mentions them, with the link${current.pr ? ", the pull request" : ""} and the plan. You review it on GitHub before it's posted.`
               : `Issues are turned off in ${repo}, so copy the invite message and send it however your team talks.`,
           }),
           el("div", { className: "row" }, info.hasIssues ? issue : null, copyMsg),
@@ -4279,8 +4264,8 @@ function openShare() {
           el("p", {
             className: "muted",
             textContent: info.admin
-              ? "Developers need access to check out the branch and review the pull request. You're an admin, so you can add them."
-              : `Only admins of ${repo} can add people. Ask one to give your developers access, or share the canvas link.`,
+              ? "People need access to review the pull request. You're an admin, so you can add them."
+              : `Only admins of ${repo} can add people. Ask one to add your reviewers, or share the canvas link.`,
           }),
           info.admin
             ? el(
@@ -4596,8 +4581,7 @@ function openConnectedApps() {
     el("h2", { textContent: "Connected apps" }),
     el("p", {
       className: "muted",
-      textContent:
-        "Apps Copilot can use while it plans. Your GitHub sign-in is the only connection this site needs.",
+      textContent: "What Copilot can use while it plans.",
     }),
     el(
       "ul",
@@ -4612,27 +4596,20 @@ function openConnectedApps() {
         "GitHub Copilot",
         agent() ? "Connected" : "Not set up",
         agent() === "local"
-          ? "Local agent: the Copilot app on your machine."
+          ? "Local agent, on your computer."
           : "Cloud agent, on your own Copilot seat.",
         Boolean(agent()),
       ),
       row(
         "Other apps (Slack, Figma, Linear…)",
-        "In the Copilot app",
-        "Connect them in the Copilot app with MCP servers; switch to the local agent to use them here.",
+        "Not available",
+        "Replica can't use other apps yet.",
         false,
       ),
     ),
     el(
       "div",
       { className: "actions" },
-      el("a", {
-        className: "btn small",
-        href: LINKS.app,
-        target: "_blank",
-        rel: "noopener",
-        textContent: "Open the Copilot app",
-      }),
       el("button", {
         type: "button",
         className: "btn small primary",
@@ -5487,7 +5464,7 @@ async function runLearnings() {
   if (
     !(await confirmDialog({
       title: "Find learnings now?",
-      body: "By confirming, you allow Copilot to read your own requests from your recent prototypes for this run. It uses one of your Copilot asks. Nothing it suggests is used until you accept it.",
+      body: "Copilot will read your requests from recent prototypes. This uses one Copilot ask, and nothing it suggests is used until you accept it.",
       confirmLabel: "Confirm and run",
       closeLabel: "Close run confirmation",
       tone: "primary",
@@ -5526,10 +5503,89 @@ async function runLearnings() {
 
 // ---------- Create page ----------
 let createTemplate = "default"
+// Default templates this person archived. Null until loaded, so an archived one never flashes up. Prototypes already
+// started from one still draw it: templateBy() reads the full list.
+let archivedTemplates = null
+async function loadArchivedTemplates() {
+  const r = await fetch("api/templates/archived").catch(() => null)
+  archivedTemplates = r?.ok ? ((await r.json()).archived ?? []) : []
+  return !!r?.ok
+}
+async function changeArchivedTemplates(change) {
+  const r = await fetch("api/templates/archived", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(change),
+  }).catch(() => null)
+  if (!r?.ok) return false
+  archivedTemplates = (await r.json()).archived ?? []
+  if (archivedTemplates.includes(createTemplate)) createTemplate = "default"
+  return true
+}
+async function archiveTemplate(t) {
+  const ok = await changeArchivedTemplates({ slug: t.slug, archived: true })
+  toast(
+    ok
+      ? `Archived "${t.name}". Restore it in Settings, under Templates.`
+      : "Couldn't archive it. Try again.",
+  )
+  if (!ok) return
+  redrawCreate()
+  $("tplsearch").focus()
+}
+// Settings, Templates: what's archived, with a way to bring back one or all.
+async function renderTemplateSettings() {
+  const ok = await loadArchivedTemplates()
+  const list = TEMPLATES.filter((t) => archivedTemplates.includes(t.slug))
+  $("tplrestoreall").hidden = !list.length
+  $("tplarchived").replaceChildren(
+    ...(list.length
+      ? list.map((t) =>
+          el(
+            "li",
+            { className: "token" },
+            el("span", {}, el("b", { textContent: t.name }), el("small", { textContent: t.blurb })),
+            el("button", {
+              type: "button",
+              className: "btn small",
+              textContent: "Restore",
+              "aria-label": `Restore ${t.name}`,
+              onclick: () =>
+                restoreTemplate({ slug: t.slug, archived: false }, `Restored "${t.name}"`),
+            }),
+          ),
+        )
+      : [
+          el("li", {
+            className: "faint",
+            textContent: ok
+              ? "Nothing archived. All default templates are on the Create page."
+              : "Couldn't load your archived templates. Try again.",
+          }),
+        ]),
+  )
+}
+async function restoreTemplate(change, done) {
+  const ok = await changeArchivedTemplates(change)
+  toast(ok ? done : "Couldn't restore it. Try again.")
+  if (!ok) return
+  await renderTemplateSettings()
+  $("settplhead").focus()
+}
+const templateCount = (n) => `${n} ${n === 1 ? "template" : "templates"}`
+// Create is also the app's opening page, where the address has no hash, so ask the page and not the address.
+const redrawCreate = () => !$("v-create").hidden && renderCreate()
 function renderCreate() {
+  if (!archivedTemplates) {
+    loadArchivedTemplates().then(() => redrawCreate())
+    return
+  }
   const q = $("tplsearch").value.trim().toLowerCase()
-  const shown = TEMPLATES.filter((t) => `${t.name} ${t.blurb} ${t.uses}`.toLowerCase().includes(q))
-  $("tplcount").textContent = `${shown.length} templates`
+  const kept = TEMPLATES.filter((t) => !archivedTemplates.includes(t.slug))
+  $("tplarchivedlink").hidden = !archivedTemplates.length
+  $("tplarchivedlink").textContent = `${archivedTemplates.length} archived`
+  const shown = kept.filter((t) => `${t.name} ${t.blurb} ${t.uses}`.toLowerCase().includes(q))
+  $("tplcount").textContent = templateCount(shown.length)
   $("tplgrid").replaceChildren(
     ...shown.map((t) => {
       const card = el(
@@ -5539,9 +5595,44 @@ function renderCreate() {
         el("strong", { textContent: t.name }),
         el("small", { textContent: t.blurb }),
       )
-      return card
+      const archive = el("button", {
+        type: "button",
+        className: "iconbtn figmadel tplarchive",
+        "aria-label": `Archive template ${t.name}`,
+        title: "Archive template",
+        onclick: () => archiveTemplate(t),
+      })
+      archive.innerHTML = ARCHIVE_SVG
+      return el("div", { className: "figmawrap" }, card, archive)
     }),
   )
+  if (!shown.length)
+    $("tplgrid").append(
+      el(
+        "div",
+        { className: "tplempty" },
+        el("p", {
+          className: "faint",
+          textContent: kept.length
+            ? "No templates match your search."
+            : "You've archived all the default templates.",
+        }),
+        kept.length
+          ? null
+          : el("button", {
+              type: "button",
+              className: "btn",
+              textContent: "Restore all default templates",
+              onclick: async () => {
+                const ok = await changeArchivedTemplates({ restoreAll: true })
+                toast(ok ? "All default templates restored" : "Couldn't restore them. Try again.")
+                if (!ok) return
+                redrawCreate()
+                $("tplsearch").focus()
+              },
+            }),
+      ),
+    )
   // Frames imported from Figma as templates lead the grid, marked with the Figma logo.
   fetch("api/figma/templates")
     .then((r) => (r.ok ? r.json() : { templates: [] }))
@@ -5551,8 +5642,9 @@ function renderCreate() {
         .querySelectorAll(".figmacard")
         .forEach((n) => n.remove())
       if (!mine.length) return
-      backfillFigmaOutlines(mine, () => location.hash === "#/create" && renderCreate())
-      $("tplcount").textContent = `${shown.length + mine.length} templates`
+      $("tplgrid").querySelector(".tplempty")?.remove()
+      backfillFigmaOutlines(mine, () => redrawCreate())
+      $("tplcount").textContent = templateCount(shown.length + mine.length)
       $("tplgrid").prepend(
         ...mine.map((t) => {
           // The card is one button; Delete sits beside it (a button can't hold another button).
@@ -5561,8 +5653,7 @@ function renderCreate() {
             className: "iconbtn figmadel",
             "aria-label": `Delete template ${t.name}`,
             title: "Delete template",
-            onclick: () =>
-              deleteFigmaTemplate(t, () => location.hash === "#/create" && renderCreate()),
+            onclick: () => deleteFigmaTemplate(t, () => redrawCreate()),
           })
           del.innerHTML = TRASH_SVG
           return el(
@@ -5593,7 +5684,7 @@ function renderCreate() {
     createTemplate === "default" ? "Use a template" : `Template: ${templateBy(createTemplate).name}`
   $("tplmenu").replaceChildren(
     el("div", { className: "poph", textContent: "Template" }),
-    ...TEMPLATES.map((t) => {
+    ...kept.map((t) => {
       const item = el("button", {
         type: "button",
         className: "mi",
@@ -5658,7 +5749,7 @@ const DOC_ERRORS = {
   capped: "You've used your 20 Copilot asks this hour. Try again later.",
   "signed-out": "Sign in again to use Copilot.",
   unreadable: "Copilot's draft didn't come through. Try again.",
-  "bad-doc": "That document couldn't be saved. You can keep up to 50.",
+  "bad-doc": "That spec couldn't be saved. You can keep up to 50.",
   "stale-draft": "This section changed while Copilot was writing. Your edits were kept. Try again.",
 }
 function docError(text) {
@@ -5845,7 +5936,7 @@ async function renderDocs() {
         textContent:
           specBox === "archived"
             ? "Nothing archived."
-            : "No specs yet. Build one from the PRD template, or upload one you already have.",
+            : "No specs yet. Create one from the PRD template, or upload one you already have.",
       }),
     )
     return
@@ -5882,7 +5973,7 @@ async function renderDocs() {
 async function createDoc(fields) {
   const { ok, body } = await docApi("api/docs", fields)
   if (!ok) {
-    toast(DOC_ERRORS[body.error] ?? "That document couldn't be created.")
+    toast(DOC_ERRORS[body.error] ?? "That spec couldn't be created.")
     return
   }
   location.hash = `#/docs/${body.id}`
@@ -5926,13 +6017,13 @@ async function uploadDoc(file) {
   if (!file) return
   if (file.size > 200_000) {
     toast(
-      "That file is over 200 KB. Upload a shorter document, or paste the parts that matter into a new PRD.",
+      "That file is over 200 KB. Upload a shorter one, or paste the parts that matter into a new spec.",
     )
     return
   }
   if (!/\.(md|markdown|txt)$/i.test(file.name) && !/^text\//.test(file.type)) {
     toast(
-      "Upload a Markdown (.md) or text (.txt) file. For Word or Google Docs, copy the text into a new PRD.",
+      "Upload a Markdown (.md) or text (.txt) file. For Word or Google Docs, copy the text into a new spec.",
     )
     return
   }
@@ -6136,7 +6227,7 @@ function flushDocSave() {
       if (!ok) {
         if (doc === target)
           docError(DOC_ERRORS[body.error] ?? "Couldn't save. Your text is still here; try again.")
-        else toast("A specification could not be saved. Reopen it to retry.")
+        else toast("A spec couldn't be saved. Open it again to retry.")
         return false
       }
       target.updatedAt = body.updatedAt
@@ -6172,7 +6263,7 @@ async function draftDoc(only = null) {
     empty.length === docSections(doc).length &&
     !$("doctitle").value.trim()
   ) {
-    docError("Give the PRD a title, or add some notes, so Copilot has something to work from.")
+    docError("Give the spec a title, or add some notes, so Copilot has something to work from.")
     return
   }
   docError("")
@@ -6289,7 +6380,7 @@ async function openImport() {
       className: "sheet fwdsheet importsheet",
       "aria-labelledby": "importtitle",
     },
-    el("h2", { id: "importtitle", textContent: "Import a spec" }),
+    el("h2", { id: "importtitle", textContent: "Upload a spec" }),
     el("h3", { className: "importhead", textContent: "From Specifications" }),
     el("p", {
       className: "muted small",
@@ -6366,9 +6457,7 @@ async function openImport() {
       : [
           el("li", {
             className: "faint small",
-            textContent: ok
-              ? "No specs yet. Build one, or import a file below."
-              : "Couldn't load your specs.",
+            textContent: ok ? "No specs yet. Choose a file below." : "Couldn't load your specs.",
           }),
         ]),
   )
@@ -6492,15 +6581,16 @@ async function route() {
     return renderCustom(true)
   }
   if (head === "settings") {
-    const section = ["appearance", "agents"].includes(arg) ? arg : "copilot"
+    const section = ["appearance", "templates", "agents"].includes(arg) ? arg : "copilot"
     routeMarks("settings")
     show("v-settings")
     document
       .querySelectorAll(".snav[data-set]")
       .forEach((a) => a.setAttribute("aria-current", a.dataset.set === section ? "page" : "false"))
-    ;["appearance", "copilot", "agents"].forEach((k) => {
+    ;["appearance", "templates", "copilot", "agents"].forEach((k) => {
       $(`set-${k}`).hidden = k !== section
     })
+    if (section === "templates") renderTemplateSettings()
     if (section === "agents") renderAgentAccess()
     if (section === "copilot") renderAgentSettings()
     return
@@ -6994,12 +7084,12 @@ async function boot() {
     const notes = $("createmsg").value.trim()
     createDoc({
       kind: "prd",
-      title: notes ? notes.split(/\n|[.!?](\s|$)/)[0].slice(0, 80) : "Untitled PRD",
+      title: notes ? notes.split(/\n|[.!?](\s|$)/)[0].slice(0, 80) : "Untitled spec",
       source: notes,
     })
   })
   $("docsnew").addEventListener("click", () =>
-    createDoc({ kind: "prd", title: "Untitled PRD", source: "" }),
+    createDoc({ kind: "prd", title: "Untitled spec", source: "" }),
   )
   $("doctitle").addEventListener("input", queueDocSave)
   $("docsource").addEventListener("input", () => {
@@ -7032,6 +7122,9 @@ async function boot() {
     }
   })
   $("tplsearch").addEventListener("input", renderCreate)
+  $("tplrestoreall").addEventListener("click", () =>
+    restoreTemplate({ restoreAll: true }, "All default templates restored"),
+  )
   $("protosearch").addEventListener("input", renderPrototypes)
   window.addEventListener("hashchange", route)
   $("kadd").addEventListener("submit", addCustom)
@@ -7399,6 +7492,8 @@ function figmaOutlineThumb(t) {
     el("img", { src: figmaImg(t.imageId), alt: "", loading: "lazy" }),
   )
 }
+const ARCHIVE_SVG =
+  '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 2.75C0 1.784.784 1 1.75 1h12.5c.966 0 1.75.784 1.75 1.75v1.5A1.75 1.75 0 0 1 14.25 6H1.75A1.75 1.75 0 0 1 0 4.25ZM1.75 7a.75.75 0 0 1 .75.75v5.5c0 .138.112.25.25.25h10.5a.25.25 0 0 0 .25-.25v-5.5a.75.75 0 0 1 1.5 0v5.5A1.75 1.75 0 0 1 13.25 15H2.75A1.75 1.75 0 0 1 1 13.25v-5.5A.75.75 0 0 1 1.75 7Zm0-4.5a.25.25 0 0 0-.25.25v1.5c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25v-1.5a.25.25 0 0 0-.25-.25ZM6.25 8h3.5a.75.75 0 0 1 0 1.5h-3.5a.75.75 0 0 1 0-1.5Z"/></svg>'
 const TRASH_SVG =
   '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M11 1.75V3h2.25a.75.75 0 0 1 0 1.5H2.75a.75.75 0 0 1 0-1.5H5V1.75C5 .784 5.784 0 6.75 0h2.5C10.216 0 11 .784 11 1.75ZM4.496 6.675l.66 6.6a.25.25 0 0 0 .249.225h5.19a.25.25 0 0 0 .249-.225l.66-6.6a.75.75 0 0 1 1.492.149l-.66 6.6A1.748 1.748 0 0 1 10.595 15h-5.19a1.75 1.75 0 0 1-1.741-1.575l-.66-6.6a.75.75 0 1 1 1.492-.15ZM6.5 1.75V3h3V1.75a.25.25 0 0 0-.25-.25h-2.5a.25.25 0 0 0-.25.25Z"/></svg>'
 const IMAGE_MARK =

@@ -31,8 +31,7 @@
       },
       {
         title: "Agents and Humans",
-        description:
-          "Learn about Replica × Agents and Humans: its capabilities, the roadmap and the community backlog.",
+        description: "See what this version adds, the roadmap and the community backlog.",
         href: "https://agentsandhumans.ai/",
         external: true,
       },
@@ -45,7 +44,7 @@
     ],
     hide: {
       label: "Hide welcome",
-      description: "Hide Welcome from the sidebar. You can still visit /welcome.",
+      description: "Remove Welcome from the sidebar. You can still open it at #/welcome.",
     },
   }
 
@@ -115,7 +114,7 @@
         h(
           "p",
           { className: "rw-beta" },
-          "Replica is in beta. Things may change or break, and your feedback shapes what we build next. ",
+          "Replica is in beta, so things may change or break. Tell us what you find. ",
           // An inline link that opens the feedback dialog (the same one as Feedback in the sidebar).
           h("a", {
             href: "#feedback",
@@ -208,8 +207,7 @@
     const footer = hidden
       ? h("p", {
           className: "rw-hide rw-note",
-          textContent:
-            "Welcome is hidden from the sidebar. You're seeing it because you opened /welcome.",
+          textContent: "Welcome is hidden from the sidebar.",
         })
       : h(
           "div",

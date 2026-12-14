@@ -45,8 +45,9 @@
         </p>
         <h1>Build and review prototypes with your team.</h1>
         <p class="signlede">
-          Prototype with Copilot. Develop locally with the Copilot app or in the cloud on
-          <strong>your own Copilot seat</strong>. Nothing here can read or change your repositories.
+          Describe an idea and Copilot builds a prototype you can share. It runs on
+          <strong>your own Copilot seat</strong>, in the cloud or on your computer. Signing in asks
+          for no repository access.
         </p>
         <p class="notice" id="signin-notice" hidden></p>
         <div class="row">
@@ -59,8 +60,8 @@
         </div>
       </section>
       <footer class="signfoot">
-        Powered by GitHub Copilot · Replica is an open-source project from a GitHub team · enhanced
-        by Agents and Humans
+        Replica is open source from GitHub Design and Microsoft CoreAI Design. Enhanced by Agents
+        and Humans. Powered by GitHub Copilot.
       </footer>
     </main>
 
@@ -415,7 +416,8 @@
 
             <div class="sechead">
               <h2>Templates</h2>
-              <span class="faint" id="tplcount"></span
+              <a class="faint" id="tplarchivedlink" href="#/settings/templates" hidden></a
+              ><span class="faint" id="tplcount"></span
               ><input
                 class="search"
                 id="tplsearch"
@@ -446,9 +448,8 @@
             />
           </header>
           <p class="muted pageintro">
-            Prototypes Copilot built with you, grouped by project. Open one to keep working with
-            Copilot, preview its screens and open a pull request when it's ready. Images and Figma
-            frames you import wait under Imported designs, ready to start from.
+            Your prototypes, grouped by project. Open one to keep working on it, or start from an
+            image under Imported designs.
           </p>
           <div class="pad protogroups" id="protogrid"></div>
           <p class="emptynote" id="nosessions">
@@ -471,9 +472,8 @@
           </header>
           <div class="pagebody docsbody">
             <p class="muted docintro">
-              Specs for your prototypes, grouped by project. Copilot can draft from your notes, a
-              prototype made from a spec carries it into its pull request, and you can forward a
-              spec to a teammate for review.
+              Your specs, grouped by project. A prototype made from a spec includes it in the pull
+              request.
             </p>
             <ul class="doclist" id="doclist"></ul>
           </div>
@@ -488,7 +488,7 @@
                 class="doctitle"
                 id="doctitle"
                 maxlength="120"
-                placeholder="Untitled PRD"
+                placeholder="Untitled spec"
                 autocomplete="off"
               />
             </div>
@@ -496,9 +496,8 @@
           </header>
           <div class="docwrap">
             <p class="muted pageintro docintro2">
-              Write the spec section by section, or let Copilot draft the empty sections from your
-              notes. Rename, remove or ask Copilot about any section. When it's ready, prototype it
-              (the prototype stays linked to the spec) or forward it to a teammate for review.
+              Write each section yourself, or let Copilot draft the empty ones from your notes. A
+              prototype made from this spec stays linked to it.
             </p>
             <div class="docbar">
               <label class="docprojlabel"
@@ -542,13 +541,12 @@
           </header>
           <div class="pad anwrap">
             <p class="muted">
-              Replica records your activity for 90 days so you can see how prototypes move from idea
-              to pull request.
+              Your activity over the last 90 days, from idea to pull request. Only you can see it.
             </p>
             <p>
-              Events contain a time, an event name and a Replica object id (a prototype or spec),
-              never people's identities, message text or prototype content. Replica doesn't track
-              activity inside previews.
+              Each event holds a time, an event name and the ID of the item it's about. It never
+              holds names, message text or prototype content, and nothing you do inside a preview is
+              recorded.
             </p>
             <div id="anbody"></div>
             <section class="andest" aria-labelledby="andesttitle">
@@ -559,11 +557,7 @@
                 </button>
               </div>
               <p class="banner" id="andestnote" role="note">
-                Outbound analytics delivery is off in this Replica. Events stay here; nothing is
-                sent to Segment, Mixpanel or a custom endpoint.
-              </p>
-              <p class="muted small">
-                No destinations configured. Replica is still recording events.
+                Sending events to other tools is off in this version.
               </p>
             </section>
           </div>
@@ -578,10 +572,8 @@
           </header>
           <div class="pad lnwrap">
             <p class="muted pageintro">
-              Copilot learns from what you ask for. A learning run reads your own requests across
-              your recent prototypes (one Copilot ask) and suggests guidance that keeps coming up.
-              Nothing is used until you accept it; accepted learnings shape every plan, screen and
-              spec Copilot makes after that.
+              Copilot reads your requests from recent prototypes and suggests guidance that keeps
+              coming up. The learnings you accept shape every plan, screen and spec after that.
             </p>
             <p class="muted small" id="lnstatus" role="status"></p>
             <section class="lncard" aria-labelledby="lnacttitle">
@@ -638,9 +630,8 @@
             </div>
           </header>
           <p class="muted pageintro">
-            Updates from Copilot and your team: builds that are ready, specs Copilot drafted, pull
-            requests opened and specs forwarded to you. Choose a project to see only its updates,
-            and archive the ones you've dealt with.
+            Finished builds, drafted specs, opened pull requests and anything teammates forward to
+            you.
           </p>
           <div class="notecenter">
             <div class="notepanel">
@@ -668,6 +659,15 @@
                 />
               </svg>
               Appearance</a
+            >
+            <a class="snav" href="#/settings/templates" data-set="templates"
+              ><svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  d="M0 2.75C0 1.784.784 1 1.75 1h12.5c.966 0 1.75.784 1.75 1.75v1.5A1.75 1.75 0 0 1 14.25 6H1.75A1.75 1.75 0 0 1 0 4.25ZM1.75 7a.75.75 0 0 1 .75.75v5.5c0 .138.112.25.25.25h10.5a.25.25 0 0 0 .25-.25v-5.5a.75.75 0 0 1 1.5 0v5.5A1.75 1.75 0 0 1 13.25 15H2.75A1.75 1.75 0 0 1 1 13.25v-5.5A.75.75 0 0 1 1.75 7Zm0-4.5a.25.25 0 0 0-.25.25v1.5c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25v-1.5a.25.25 0 0 0-.25-.25ZM6.25 8h3.5a.75.75 0 0 1 0 1.5h-3.5a.75.75 0 0 1 0-1.5Z"
+                />
+              </svg>
+              Templates</a
             >
             <h2>Copilot</h2>
             <a class="snav" href="#/settings/copilot" data-set="copilot"
@@ -763,11 +763,21 @@
                 </button>
               </div>
             </section>
+            <section id="set-templates" hidden>
+              <h2 class="sh" id="settplhead" tabindex="-1">Templates</h2>
+              <p class="muted">
+                Default templates you've archived. Restore the ones you want back on the Create
+                page.
+              </p>
+              <ul class="tokens" id="tplarchived" aria-labelledby="settplhead"></ul>
+              <button type="button" class="btn" id="tplrestoreall" hidden>
+                Restore all default templates
+              </button>
+            </section>
             <section id="set-copilot" hidden>
               <h2 class="sh">Copilot connection</h2>
               <p class="muted">
-                Pick where Copilot works on your prototypes. You can switch at any time; your
-                conversations stay here either way.
+                Choose where Copilot runs. Your conversations stay here if you switch.
               </p>
               <div id="agentstatus"></div>
               <div class="agents" id="agentcards"></div>
@@ -777,14 +787,9 @@
             <section id="set-agents" hidden>
               <h2 class="sh">Agent access (MCP)</h2>
               <p class="muted">
-                Let any agent that speaks MCP (Claude Code, Codex, Kiro and others) work with
-                Copilot here.
-                <strong>Your agent supplies the conversation</strong>: the brief, answers to
-                Copilot's questions and feedback. <strong>GitHub Copilot does the work</strong>:
-                planning, designing and building, on your Copilot seat and on the agent you chose
-                (cloud or local, under Copilot connection). Messages an agent sends show "via" the
-                token's name, and Copilot's replies show which Copilot agent answered. Each Copilot
-                step counts toward your 20 asks an hour.
+                Use Replica from Claude Code, Codex, Kiro or any other agent that supports MCP. Your
+                agent sends the brief, answers and feedback. Copilot plans and builds on your seat,
+                and each step counts toward your 20 asks an hour.
               </p>
               <div class="mcpblock">
                 <h3>Server</h3>
@@ -801,9 +806,10 @@
               <div class="mcpblock">
                 <h3>Tokens</h3>
                 <p class="muted small">
-                  Each agent gets its own token, so you can see which one wrote what and revoke one
-                  without breaking the others. Up to five. Tokens last 90 days and work while you're
-                  signed in here: for 8 hours after each sign-in, and not after you sign out.
+                  Give each agent its own token, up to five. Messages show the token's name, and you
+                  can revoke one without affecting the others. Tokens last 90 days and work only
+                  while you're signed in. Replica signs you out after three minutes without activity
+                  from you or an agent, and eight hours after you sign in.
                 </p>
                 <ul class="tokens" id="mcptokens"></ul>
                 <form class="row tokenform" id="mcpform">
@@ -818,10 +824,7 @@
                   /><button class="btn small primary" type="submit">Create token</button>
                 </form>
                 <div class="newtoken" id="mcpnew" hidden>
-                  <p>
-                    <strong>Copy this token now.</strong> It won't be shown again; Replica keeps
-                    only a fingerprint of it.
-                  </p>
+                  <p><strong>Copy this token now.</strong> Replica can't show it again.</p>
                   <div class="sharelink">
                     <input type="text" id="mcptoken" readonly aria-label="New token" /><button
                       type="button"
@@ -837,8 +840,8 @@
               <div class="mcpblock">
                 <h3>Connect your agent</h3>
                 <p class="muted small">
-                  Keep the token in an environment variable,
-                  <code>REPLICA_TOKEN</code>, rather than in a config file you might commit.
+                  Keep the token in an environment variable, <code>REPLICA_TOKEN</code>, so it
+                  doesn't end up in a file you commit.
                 </p>
                 <div class="ktabs" role="tablist" id="mcptabs"></div>
                 <pre class="tcode mcpsnippet" id="mcpsnippet"></pre>
@@ -858,15 +861,13 @@
         <section class="view" id="v-customize" aria-labelledby="customtitle" hidden>
           <header class="viewhead">
             <h1 id="customtitle">Customize Copilot</h1>
-            <span class="faint" data-repo>github/prototype</span>
           </header>
           <div class="custombody">
             <section class="custom" id="customize" aria-label="Customize Copilot">
               <div class="cwrap">
                 <p class="cintro">
-                  Shape Copilot for this repository. Everything switched on here is applied to every
-                  brief and every build. In this proof of concept it's saved for you; in Replica it
-                  would belong to the repository, so the whole team gets it.
+                  Set the rules and defaults Copilot uses for your prototypes. They're saved to your
+                  account and apply to every repository you work in.
                 </p>
                 <div class="ktabs" role="tablist" id="ktabs"></div>
                 <div id="kintro"></div>
@@ -1073,7 +1074,7 @@
                 class="memoriespanel"
                 id="memoriespanel"
                 role="tabpanel"
-                aria-label="Team memories"
+                aria-label="Memories"
                 hidden
               ></div>
             </section>
@@ -1322,8 +1323,8 @@
         >
           <h2 id="feedbacktitle">Send feedback</h2>
           <p class="muted">
-            Tell the Replica team what's working and what isn't. Your GitHub username is sent with
-            your note so we can follow up.
+            Tell us what's working and what isn't. We'll see your GitHub username, so we can follow
+            up.
           </p>
           <fieldset class="fbkinds">
             <legend class="sr">What kind of feedback?</legend>

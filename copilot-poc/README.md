@@ -23,8 +23,9 @@ Codex, Kiro, any MCP client) work in the same conversations.
 
 **Live:** https://replica.agentsandhumans.ai/copilot/
 
-Replica is an open-source project from a GitHub team. This proof of concept is powered by GitHub Copilot and
-enhanced by Agents and Humans. It is not an official GitHub product.
+GitHub Design and Microsoft CoreAI Design created [Replica](https://github.com/github/replica). This proof of concept is
+enhanced by Agents and Humans and powered by GitHub Copilot. It is not an official GitHub product. See
+[what comes from Replica and what this version adds](https://network101.github.io/replica/copilot/#origin).
 
 ---
 
@@ -35,7 +36,7 @@ Full guide to every capability: **[Replica Copilot documentation](https://networ
 | Area | What it does |
 | --- | --- |
 | **Sign in** | GitHub sign-in that asks for **no repository access**. Copilot runs on your own seat, 20 asks an hour. |
-| **Copilot connection** | A cloud agent (works on a branch, preview here) or a local agent (the Copilot app on your machine). |
+| **Copilot connection** | A cloud agent (a private container, signed in as you) or a local agent (Copilot on your computer, through the `replica-local` connector). |
 | **Templates** | 12 low-fidelity starting layouts (dashboard, issue tracker, board, settings, docs and more), so there's never a blank canvas. Pastel accents: lavender for actions, mint for data, peach for people. |
 | **Lenses** | Product, Engineering, Design and Content. Each lens has an editable file (`product.md`, `engineering.md`, `design.md`, `content.md`) in **Customize**; ticked lenses shape every brief. |
 | **The + menu** | Attach files or a folder, pick repository files (`@`), issues (`#`) or past sessions (`&`), and start a document, spreadsheet, deck or Markdown file. |
