@@ -18,6 +18,8 @@
   ],
   "durable_objects": { "bindings": [{ "name": "COPILOT_SEAT", "class_name": "CopilotSeat" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CopilotSeat"] }],
+  // Short view-only preview links: the whole state, keyed by content hash, served at /preview/p/<hash>.
+  "kv_namespaces": [{ "binding": "PREVIEWS", "id": "e2c9871b1b3048a698a6b003a19449d0" }],
   // Not secret. GITHUB_CLIENT_SECRET, SESSION_SECRET and TOKEN_KEY are set with `wrangler secret put`.
   // Only /copilot* on this hostname comes here; the Replica Hub keeps everything else.
   "routes": [

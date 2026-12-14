@@ -15,18 +15,29 @@
     s.innerHTML = (window.OCTICONS || {})[name] || (window.OCTICONS || {}).note || ""
     return s
   }
-  // The state rides in the URL fragment. If an intermediary (a Markdown link renderer, a copy, a redirect)
-  // decodes the link once, encodeURIComponent's %25 turns back into a bare % and decodeURIComponent throws
-  // on it. The hash is then already-decoded JSON, so parse it as-is rather than silently showing the starter.
+  // A short /preview/p/<hash> link hands the state to the page as a <meta> tag (the Worker read it from KV).
+  // Otherwise the state rides in the URL fragment. If an intermediary (a Markdown link renderer, a copy, a
+  // redirect) decodes the fragment once, encodeURIComponent's %25 turns back into a bare % and
+  // decodeURIComponent throws on it; the hash is then already-decoded JSON, so parse it as-is rather than
+  // silently showing the starter.
   let state = {}
-  const raw = location.hash.slice(1)
-  try {
-    state = JSON.parse(decodeURIComponent(raw) || "{}")
-  } catch {
+  const injected = document.querySelector('meta[name="preview-state"]')
+  if (injected && injected.content) {
     try {
-      state = JSON.parse(raw)
+      state = JSON.parse(injected.content)
     } catch {
       state = {}
+    }
+  } else {
+    const raw = location.hash.slice(1)
+    try {
+      state = JSON.parse(decodeURIComponent(raw) || "{}")
+    } catch {
+      try {
+        state = JSON.parse(raw)
+      } catch {
+        state = {}
+      }
     }
   }
   const page = document.getElementById("page")
