@@ -1534,6 +1534,7 @@ export class CopilotSeat extends Container<Env> {
     repo: string | undefined,
     lenses: string[],
     message = "",
+    withMemories = true,
   ): Promise<TeamSetup> {
     const custom = (await this.getCustom()).filter(
       (i) => i.on && (i.kind !== "hook" || i.when === "before-brief"),
@@ -1542,9 +1543,10 @@ export class CopilotSeat extends Container<Env> {
     const learnings = ((await this.ctx.storage.get<Learning[]>("learnings")) ?? []).filter(
       (l) => l.status === "active",
     )
-    const memories = repo
-      ? (await this.readMemories()).filter((m) => m.repo === repo && m.status === "saved")
-      : []
+    const memories =
+      repo && withMemories
+        ? (await this.readMemories()).filter((m) => m.repo === repo && m.status === "saved")
+        : []
     return buildSetup(
       [
         ...custom,
@@ -3467,7 +3469,8 @@ export class CopilotSeat extends Container<Env> {
       text: message,
       ...(via ? { via } : {}),
     })
-    const setup = await this.teamSetup((session as { repo?: string }).repo, lenses, message)
+    // A chat reply is free text, so one written for a connected agent is asked without the person's private memories.
+    const setup = await this.teamSetup((session as { repo?: string }).repo, lenses, message, !via)
     const reply = await this.copilotFetch(
       new Request("https://seat/chat", {
         method: "POST",

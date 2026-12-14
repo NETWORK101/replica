@@ -22,7 +22,8 @@ source. `tests/project-rules.test.mjs` fails when the two differ.
    on the built screen: accessibility steps run axe in the preview, and Copilot reviews the others in one extra ask. A step
    that can't run says so. It never shows a pass it didn't measure.
 5. **An automated pass is not a WCAG 2.2 AA claim.** Keyboard and screen reader testing stay with the team.
-6. **Private stays private.** Receipts name memories, so agents connected over MCP don't get them.
+6. **Private stays private.** Agents connected over MCP don't get receipts, which name memories, and a chat reply written for
+   an agent is asked without them. Plans and builds an agent starts still follow saved memories.
 7. **Say it in the app.** Customize explains where each kind goes and what it can't do (`KIND_NOTE`). A build with no saved
    receipt is from before these rules, so its conversation says so and offers to build it again (`oldBuildNote()`).
 8. **Docs change with the rules.** A change to a default updates the docs page in the same pull request.

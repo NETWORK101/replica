@@ -80,6 +80,15 @@ try {
     "chat: the receipt is saved with the reply",
   )
 
+  await (
+    await call("/message", { sessionId, message: "What do you remember?", via: "Some agent" })
+  ).text()
+  check(
+    sent().includes("ZEBRA-GUARDRAIL") && !sent().includes("ZEBRA-MEMORY"),
+    "chat for a connected agent: rules are sent, private memories aren't",
+  )
+  await chat("Back to me.")
+
   const sessions = () => asks().filter((a) => a.session).length
   const before = sessions()
   await chat("And the donors page?")

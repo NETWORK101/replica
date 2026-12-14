@@ -2826,6 +2826,9 @@ async function createPr() {
     return
   }
   if (busy) return
+  // The checks take a while. The pull request is for what was on screen when the person chose Create PR.
+  const target = current
+  const repo = currentRepo
   setBusy(true)
   const label = $("buildlabel"),
     was = label.textContent
@@ -2834,17 +2837,18 @@ async function createPr() {
     const checks = parts.group()
     const holder = el("div", { className: "turn" }, checks)
     $("thread").append(holder)
-    await runHooks("before-pr", checks, current.id)
+    await runHooks("before-pr", checks, target.id)
+    if (current !== target || currentRepo !== repo) return
     if (!checks.childElementCount) holder.remove()
     const r = await fetch("api/create-pr", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ sessionId: current.id, repo: currentRepo }),
+      body: JSON.stringify({ sessionId: target.id, repo }),
     })
     const body = await r.json().catch(() => ({}))
     const turn = el("div", { className: "turn" })
     if (r.ok) {
-      current.pr = { repo: body.repo, url: body.url, number: body.number }
+      target.pr = { repo: body.repo, url: body.url, number: body.number }
       turn.append(
         el(
           "p",
@@ -2864,7 +2868,7 @@ async function createPr() {
         el(
           "p",
           {},
-          `The Replica app isn't installed on ${currentRepo} yet. `,
+          `The Replica app isn't installed on ${repo} yet. `,
           el("a", {
             href: body.install,
             target: "_blank",
@@ -2884,7 +2888,7 @@ async function createPr() {
         }),
       )
     }
-    $("thread").append(reveal(turn))
+    if (current === target) $("thread").append(reveal(turn))
   } finally {
     label.textContent = was
     setBusy(false)
