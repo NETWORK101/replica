@@ -392,9 +392,7 @@ function cleanImage(i) {
     : null
 }
 async function writeImageScreen({ brief, image }) {
-  const session = await (
-    await client()
-  ).createSession({
+  const session = await openSession({
     model: "auto",
     availableTools: [],
     systemMessage: { mode: "replace", content: IMAGE_SCREEN },
@@ -420,16 +418,13 @@ async function writeImageScreen({ brief, image }) {
       frame,
     )
   } catch (error) {
-    if (error?.status) throw error
-    throw Object.assign(new Error("unreadable"), { status: 502 })
+    throw failure(error, session)
   } finally {
     await session.disconnect().catch(() => {})
   }
 }
 async function writeFigmaScreen({ brief, frame, base, ask, image }) {
-  const session = await (
-    await client()
-  ).createSession({
+  const session = await openSession({
     model: "auto",
     availableTools: [],
     systemMessage: { mode: "replace", content: FIGMA_SCREEN },
@@ -469,8 +464,7 @@ async function writeFigmaScreen({ brief, frame, base, ask, image }) {
       frame,
     )
   } catch (error) {
-    if (error?.status) throw error
-    throw Object.assign(new Error("unreadable"), { status: 502 })
+    throw failure(error, session)
   } finally {
     await session.disconnect().catch(() => {})
   }
@@ -509,7 +503,7 @@ async function writeScreen(req) {
             ),
           }
         : null
-    const ask = typeof change === "string" ? change.trim().slice(0, 1000) : ""
+    const ask = typeof change === "string" ? change.trim().slice(0, 2000) : ""
     return writeFigmaScreen({ brief, frame, base, ask, image })
   }
   // Revising: the current screen (validated again here) plus one requested change.
@@ -521,7 +515,7 @@ async function writeScreen(req) {
       base = null
     }
   }
-  const ask = typeof change === "string" ? change.trim().slice(0, 1000) : ""
+  const ask = typeof change === "string" ? change.trim().slice(0, 2000) : ""
   if (typeof brief !== "string" || brief.trim().length < 3 || brief.length > 8000)
     throw Object.assign(new Error("bad-brief"), { status: 400 })
   const willBuild = Array.isArray(plan?.willBuild)
@@ -531,9 +525,7 @@ async function writeScreen(req) {
         .join("; ")
         .slice(0, 800)
     : ""
-  const session = await (
-    await client()
-  ).createSession({
+  const session = await openSession({
     model: "auto",
     availableTools: [],
     systemMessage: { mode: "replace", content: SCREEN },
@@ -556,11 +548,42 @@ async function writeScreen(req) {
     const text = String(reply?.data?.content ?? "")
     return cleanScreen(JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)))
   } catch (error) {
-    if (error?.status) throw error
-    throw Object.assign(new Error("unreadable"), { status: 502 })
+    throw failure(error, session)
   } finally {
     await session.disconnect().catch(() => {})
   }
+}
+
+// Why Copilot didn't answer, as one of a few codes the app explains. Only the category is logged: messages can quote
+// what the person wrote.
+function reason(data = {}) {
+  const { errorType, errorCode, statusCode } = data
+  console.error("copilot error:", errorType ?? "unknown", errorCode ?? "-", statusCode ?? "-")
+  if (errorType === "quota" || statusCode === 402) return "quota"
+  if (errorType === "rate_limit" || statusCode === 429) return "rate-limited"
+  if (errorType === "context_limit") return "too-long"
+  if (errorType === "policy") return "policy"
+  if (errorType === "authentication" || errorType === "authorization" || statusCode === 401)
+    return "copilot-auth"
+  return "copilot"
+}
+const failures = new WeakMap() // session -> the last reason Copilot gave
+async function openSession(options) {
+  const session = await (await client()).createSession(options)
+  session.on("session.error", (e) => failures.set(session, reason(e.data)))
+  return session
+}
+function failure(error, session) {
+  if (error?.status) return error
+  const message = String(error?.message ?? "")
+  const code =
+    failures.get(session) ??
+    (/^timeout/i.test(message)
+      ? "timeout"
+      : /connection|disposed|EPIPE|ECONNRESET|exited/i.test(message)
+        ? "copilot"
+        : "unreadable")
+  return Object.assign(new Error(code), { status: 502 })
 }
 
 let clientPromise
@@ -624,9 +647,7 @@ async function conversation(id) {
     conversations.set(id, existing)
     return { session: existing, fresh: false }
   }
-  const session = await (
-    await client()
-  ).createSession({
+  const session = await openSession({
     model: "auto",
     streaming: true,
     availableTools: [],
@@ -659,11 +680,9 @@ function readJson(req, limit = 32_000) {
   return new Promise((ok, no) => {
     let s = ""
     req.on("data", (d) => {
+      if (s.length > limit) return // the rest is read and dropped, so the refusal below can be delivered
       s += d
-      if (s.length > limit) {
-        no(Object.assign(new Error("too-large"), { status: 413 }))
-        req.destroy()
-      }
+      if (s.length > limit) no(Object.assign(new Error("too-large"), { status: 413 }))
     })
     req.on("end", () => {
       try {
@@ -690,29 +709,33 @@ async function streamChat(req, res) {
   })
   const write = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
   await new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      write("error", { code: "timeout" })
+    // After a failure the next message starts a new conversation from the saved history.
+    const fail = (code) => {
+      if (finished) return
+      if (conversations.get(conversationId) === session) conversations.delete(conversationId)
+      session.disconnect().catch(() => {})
+      write("error", { code })
       finish()
-    }, 120_000)
+    }
+    const timer = setTimeout(() => fail("timeout"), 120_000)
     const offs = [
       session.on("assistant.message_delta", (e) => write("delta", { text: e.data.deltaContent })),
-      session.on("session.error", () => {
-        write("error", { code: "copilot" })
-        finish()
-      }),
+      session.on("session.error", () => fail(failures.get(session) ?? "copilot")),
       session.on("session.idle", () => {
         write("done", {})
         finish()
       }),
     ]
+    let finished = false
     function finish() {
+      finished = true
       clearTimeout(timer)
       offs.forEach((off) => off?.())
       resolve()
     }
-    session.send({ prompt }).catch(() => {
-      write("error", { code: "copilot" })
-      finish()
+    session.send({ prompt }).catch((error) => {
+      const code = failure(error, session).message
+      fail(code === "unreadable" ? "copilot" : code)
     })
   })
   res.end()
@@ -777,9 +800,7 @@ async function draftPrd(req) {
     )
     .join("\n")
   const prompt = `PRD title: ${String(title ?? "").slice(0, 120)}\n\nNotes and uploaded text:\n<<<\n${String(source ?? "").slice(0, 8000) || "(none)"}\n>>>\n\nSections already written:\n<<<\n${have || "(none)"}\n>>>\n\nTeam guidance:\n${String(team ?? "").slice(0, 2400)}\n\nWrite these sections:\n${asks}`
-  const session = await (
-    await client()
-  ).createSession({
+  const session = await openSession({
     model: "auto",
     availableTools: [],
     systemMessage: { mode: "replace", content: PRD_SYSTEM },
@@ -798,8 +819,7 @@ async function draftPrd(req) {
     if (!Object.keys(out).length) throw Object.assign(new Error("unreadable"), { status: 502 })
     return { sections: out }
   } catch (error) {
-    if (error?.status) throw error
-    throw Object.assign(new Error("unreadable"), { status: 502 })
+    throw failure(error, session)
   } finally {
     await session.disconnect().catch(() => {})
   }
@@ -827,9 +847,7 @@ async function findLearnings(req) {
     ? existing.filter((t) => typeof t === "string").slice(0, 60)
     : []
   const prompt = `Requests (id: text):\n${items.map((e) => `${e.id}: ${e.text.slice(0, 400).replace(/\s+/g, " ")}`).join("\n")}\n\nExisting learnings (don't repeat):\n${known.map((t) => `- ${t.slice(0, 120)}`).join("\n") || "(none)"}`
-  const session = await (
-    await client()
-  ).createSession({
+  const session = await openSession({
     model: "auto",
     availableTools: [],
     systemMessage: { mode: "replace", content: LEARN_SYSTEM },
@@ -865,8 +883,7 @@ async function findLearnings(req) {
     )
     return { analyzed: items.length, categorized, suggestions }
   } catch (error) {
-    if (error?.status) throw error
-    throw Object.assign(new Error("unreadable"), { status: 502 })
+    throw failure(error, session)
   } finally {
     await session.disconnect().catch(() => {})
   }
@@ -890,9 +907,7 @@ async function suggestMemories(req) {
     : []
   const what = kind === "spec" ? "Spec" : "Conversation"
   const prompt = `${what}: ${String(title ?? "").slice(0, 120)}\n<<<\n${text.slice(0, 24000)}\n>>>\n\nExisting memories (don't repeat):\n${known.map((t) => `- ${t.slice(0, 160)}`).join("\n") || "(none)"}`
-  const session = await (
-    await client()
-  ).createSession({
+  const session = await openSession({
     model: "auto",
     availableTools: [],
     systemMessage: { mode: "replace", content: REMEMBER_SYSTEM },
@@ -920,8 +935,7 @@ async function suggestMemories(req) {
       .slice(0, 3)
     return { suggestions }
   } catch (error) {
-    if (error?.status) throw error
-    throw Object.assign(new Error("unreadable"), { status: 502 })
+    throw failure(error, session)
   } finally {
     await session.disconnect().catch(() => {})
   }
@@ -931,9 +945,7 @@ async function checkBrief(req) {
   const { brief, lenses } = await readJson(req)
   if (typeof brief !== "string" || brief.trim().length < 3 || brief.length > 9000)
     throw Object.assign(new Error("bad-brief"), { status: 400 })
-  const session = await (
-    await client()
-  ).createSession({
+  const session = await openSession({
     model: "auto",
     availableTools: [],
     systemMessage: { mode: "replace", content: BRIEF },
@@ -965,14 +977,19 @@ async function checkBrief(req) {
       suggestions: cleanSuggestions(json.suggestions),
     }
   } catch (error) {
-    if (error?.status) throw error
-    throw Object.assign(new Error("unreadable"), { status: 502 })
+    throw failure(error, session)
   } finally {
     await session.disconnect().catch(() => {})
   }
 }
 
-createServer(async (req, res) => {
+let asking = 0 // requests being answered
+const server = createServer(async (req, res) => {
+  asking++
+  res.once("close", () => {
+    asking--
+    if (stopping && !asking) end()
+  })
   const send = (status, value) => {
     if (!res.headersSent) res.writeHead(status, { "content-type": "application/json" })
     res.end(JSON.stringify(value))
@@ -1001,6 +1018,26 @@ createServer(async (req, res) => {
       error: error?.status ? error.message : "failed",
     })
   }
-}).listen(Number(process.env.PORT) || 8080, LOCAL ? "127.0.0.1" : undefined, () =>
+})
+server.listen(Number(process.env.PORT) || 8080, LOCAL ? "127.0.0.1" : undefined, () =>
   console.log(`copilot ${LOCAL ? "local agent" : "seat"} on :${Number(process.env.PORT) || 8080}`),
 )
+
+// As a container's main process, Node ignores SIGTERM unless it is handled, and would run on with an old token.
+// Answers in progress get time to finish; the second signal, or the limit, ends it at once.
+let stopping = false
+async function end() {
+  const c = await clientPromise?.catch(() => null)
+  await Promise.race([c?.stop().catch(() => {}), new Promise((ok) => setTimeout(ok, 2000))])
+  process.exit(0)
+}
+function shutdown() {
+  if (stopping) process.exit(0)
+  stopping = true
+  console.log("copilot seat: stopping")
+  setTimeout(() => process.exit(0), LOCAL ? 1000 : 120_000).unref()
+  server.close()
+  if (!asking) end() // open connections that are asking nothing don't keep it running
+}
+process.on("SIGTERM", shutdown)
+process.on("SIGINT", shutdown)

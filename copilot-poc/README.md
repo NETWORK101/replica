@@ -109,6 +109,23 @@ Messages an agent sends appear in the conversation as "via *token name* (MCP)".
 A built prototype never reverts to the template. The rules, and why: [docs/prototype-integrity.md](docs/prototype-integrity.md).
 Check them with `node tests/prototype-integrity.mjs` against local dev.
 
+## When the container fails
+
+Each person's Copilot runs in a container that can be gone, stuck or holding an expired sign-in. The rules
+(`src/seat-recovery.ts`, tests in `tests/`):
+
+- **Replace and ask again.** A failure a new container can fix (container gone, Copilot not answering, a refused
+  sign-in) replaces the container and repeats the ask, up to three tries or about 45 seconds, and only while no
+  words have been shown. Limits, quota and policy refusals are reported with their own message, not repeated.
+- **One container per sign-in.** A container is stamped with the sign-in it started for; one from any other
+  sign-in is ended before it is asked anything. Ending is certain (SIGKILL), and the server also handles SIGTERM.
+- **Sign-out after inactivity.** After three minutes with no typing, clicking, Copilot work or agent calls, the
+  browser asks "Still there?" and counts down 30 seconds, then signs out; the container ends. The server applies
+  its own limit to closed tabs (`src/idle.ts`).
+- **Pick & polish.** The screen revision is the fix. If Copilot's description of the change fails, the revision
+  still runs; if the revision fails, the notes stay open with Resume. However long a conversation gets, Copilot is
+  sent the original brief plus the newest messages, within its size limits (`src/conversation.ts`).
+
 ## Security model
 
 - **Sign-in asks for no repository scope.** The GitHub token is sealed with AES-GCM in the person's own Durable Object.

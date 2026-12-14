@@ -30,6 +30,32 @@ const REFUSALS = {
   "bad-origin": ["That request was refused.", "Reload the page and try again."],
   unreadable: ["Copilot answered in a form we couldn't read.", "Try again, or say it another way."],
   failed: ["Copilot couldn't answer just now.", "Try again in a moment."],
+  copilot: [
+    "Copilot couldn't answer just now.",
+    "Replica restarted your Copilot agent and asked again, with no luck. Try again in a minute.",
+  ],
+  "seat-down": [
+    "Your Copilot agent didn't start.",
+    "Replica tried to restart it. Your work is saved; try again in a minute.",
+  ],
+  "copilot-auth": [
+    "GitHub didn't accept your Copilot sign-in.",
+    "Sign out and sign in again to renew it. Your work is saved.",
+  ],
+  quota: [
+    "You've used your Copilot allowance.",
+    "Check your usage in GitHub's Copilot settings. Your work is saved.",
+  ],
+  "rate-limited": [
+    "GitHub is limiting your Copilot requests.",
+    "Wait a few minutes, then try again.",
+  ],
+  timeout: ["Copilot took too long to answer.", "Try again, or ask for less at once."],
+  "too-long": ["This conversation is too long for Copilot.", "Start a new prototype to continue."],
+  policy: [
+    "Your Copilot settings don't allow this request.",
+    "Ask whoever manages your Copilot plan, or check its policies on GitHub.",
+  ],
   "local-offline": [
     "Your Local agent isn't running.",
     "Start replica-local on your computer (Settings → Copilot connection shows how), or switch to the Cloud agent.",
@@ -1496,7 +1522,7 @@ async function stream(response, turn, thinking, target = current) {
         body.replaceChildren(md)
         scrollDown()
       }
-      if (type === "error") throw new Error("failed")
+      if (type === "error") throw new Error(data.code ?? "failed")
     }
   }
   if (!started) {
@@ -1908,16 +1934,36 @@ let polish = null
 const REVISE_ERRORS = {
   unreadable: "Copilot's revised screen couldn't be read, or it took too long.",
   "bad-brief": "The conversation was too long to send with the revision.",
-  capped: "You've reached today's Copilot limit.",
+  capped: "You've used your 20 Copilot asks this hour.",
   "signed-out": "Your Copilot sign-in has expired. Sign in again.",
   network: "The connection dropped before Copilot finished.",
   "not-built": "Build the prototype first, then fix notes.",
 }
+// Failures that would stop the revision too, so the fix stops at once and says why.
+const FIX_STOPS = new Set([
+  "signed-out",
+  "session-ended",
+  "capped",
+  "no-copilot",
+  "copilot-auth",
+  "quota",
+  "local-offline",
+])
 async function fixNotes(notes) {
   if (busy) throw new Error("busy")
   if (!agent() && !(await connect())) throw new Error("not-connected")
   setBusy(true)
-  const list = notes.map((n, i) => `${i + 1}. ${n.body} (${n.target}, ${n.route})`).join("\n")
+  // A note fixed before and sent back with follow-ups asks for the follow-ups, not the first request again.
+  const wanted = (n) => {
+    const thread = n.thread ?? []
+    const since = thread.slice(thread.findLastIndex((m) => m.who === "copilot") + 1)
+    const more = since.filter((m) => m.who !== "copilot").map((m) => m.text)
+    return more.length ? `${more.join(" ")} (follow-up to an earlier note: ${n.body})` : n.body
+  }
+  const list = notes
+    .map((n, i) => `${i + 1}. ${wanted(n)} (${n.target}, ${n.route})`)
+    .join("\n")
+    .slice(0, 2000)
   const text = `Fix ${notes.length === 1 ? "this improvement note" : `these ${notes.length} improvement notes`} from Pick & polish:\n${list}`
   current.messages.push({ role: "user", text })
   $("thread").append(reveal(renderTurn({ role: "user", text })))
@@ -1927,12 +1973,25 @@ async function fixNotes(notes) {
   $("thread").append(turn)
   scrollDown()
   try {
-    const response = await post("api/message", {
-      sessionId: current.id,
-      message: `${text}\n\nReplica will now revise the prototype's screen (its preview, not repository files) for these notes. Say in a sentence or two what will change on the screen for each note.`,
-      lenses: lensesNow(),
-    })
-    await stream(response, turn, thinking)
+    // Copilot's description of the change is a courtesy; the revision below is the fix. If only the description
+    // fails, the fix still runs.
+    try {
+      const response = await post("api/message", {
+        sessionId: current.id,
+        message: `${text}\n\nReplica will now revise the prototype's screen (its preview, not repository files) for these notes. Say in a sentence or two what will change on the screen for each note.`,
+        lenses: lensesNow(),
+      })
+      await stream(response, turn, thinking)
+    } catch (error) {
+      if (FIX_STOPS.has(error.message)) throw error
+      await thinking.stop()
+      turn.append(
+        el("p", {
+          className: "faint",
+          textContent: "Copilot didn't describe the change this time. Revising the screen anyway.",
+        }),
+      )
+    }
     const group = parts.group()
     turn.append(group)
     reveal(group)
@@ -1946,7 +2005,7 @@ async function fixNotes(notes) {
               ? { screen: j.screen, builtAt: j.builtAt }
               : { error: j.error ?? `http-${r.status}` }
           })
-          .catch(() => ({ error: "network" }))
+          .catch((error) => ({ error: error instanceof TypeError ? "network" : error.message }))
       : Promise.resolve({ error: "not-built" })
     const redesign = parts.tool({
       icon: "edit",
@@ -1969,10 +2028,13 @@ async function fixNotes(notes) {
       current.screen = result.screen
       if (result.builtAt) current.builtAt = result.builtAt
       redesign.done(Date.now() - t0)
-    } else
+    } else {
       redesign.fail(
-        `${REVISE_ERRORS[result.error] ?? `Copilot couldn't revise the screen (${result.error}).`} The preview is unchanged; your notes are still open.`,
+        `${REVISE_ERRORS[result.error] ?? REFUSALS[result.error]?.join(" ") ?? `Copilot couldn't revise the screen (${result.error}).`} The preview is unchanged; your notes are still open.`,
       )
+      // The notes weren't fixed, so they stay open (Pick & polish offers Resume) rather than "Ready to review".
+      throw Object.assign(new Error(result.error), { shown: true })
+    }
     current.prReadyNow = false
     current.prMore = false
     markBuilt(current.id)
@@ -2009,7 +2071,7 @@ async function fixNotes(notes) {
     scrollDown()
   } catch (error) {
     await thinking.stop()
-    turn.append(refusalTurn(error.message).firstChild)
+    if (!error.shown) turn.append(refusalTurn(error.message).firstChild)
     throw error
   } finally {
     setBusy(false)
@@ -6599,15 +6661,17 @@ async function boot() {
       $("signin-notice").hidden = false
     } else if (!reason && meError === "session-ended") {
       $("signin-notice").textContent =
-        "Your session ended, perhaps because you signed in on another browser or device. Sign in again."
+        "Your session ended: you were inactive for three minutes, or signed in on another browser or device. Sign in again."
       $("signin-notice").hidden = false
     } else if (reason) {
       $("signin-notice").textContent =
-        reason === "not-invited"
-          ? "This proof of concept is invite-only, and your GitHub account isn't on the list yet."
-          : reason === "held"
-            ? "Your account is on hold while we confirm it's yours. Nothing has been deleted; the site owner has been told."
-            : "Sign-in didn't complete. Try again."
+        reason === "idle"
+          ? "You were signed out after three minutes without activity. Your work is saved. Sign in again."
+          : reason === "not-invited"
+            ? "This proof of concept is invite-only, and your GitHub account isn't on the list yet."
+            : reason === "held"
+              ? "Your account is on hold while we confirm it's yours. Nothing has been deleted; the site owner has been told."
+              : "Sign-in didn't complete. Try again."
       $("signin-notice").hidden = false
     }
     $("signedout").hidden = false
@@ -7050,6 +7114,107 @@ boot()
   })
   window.addEventListener("focus", check)
   setInterval(check, 300_000)
+})()
+
+// ---------- sign-out after inactivity ----------
+// After three minutes without typing, clicking or scrolling (in any tab) and with nothing in progress, Replica asks
+// whether to stay signed in and counts down 30 seconds. No answer signs the person out, and the server ends their
+// Copilot container. The server applies its own limit to a closed tab (src/idle.ts).
+;(() => {
+  const LIMIT = 180_000,
+    COUNTDOWN = 30,
+    KEY = "replica-poc-active"
+  let last = Date.now(),
+    told = 0,
+    pending = 0,
+    ask = null
+  const plain = window.fetch.bind(window)
+  // Work the person started (a POST) counts as activity while it runs; background reads don't.
+  window.fetch = (...args) => {
+    if (args[1]?.method !== "POST") return plain(...args)
+    pending++
+    return plain(...args).finally(() => pending--)
+  }
+  const report = () => {
+    told = Date.now()
+    plain("api/active", { method: "POST" }).catch(() => {})
+  }
+  const seen = () => {
+    try {
+      return Math.max(last, Number(localStorage.getItem(KEY)) || 0)
+    } catch {
+      return last
+    }
+  }
+  function mark() {
+    const now = Date.now()
+    if (now - last < 1000 && !ask) return
+    last = now
+    try {
+      localStorage.setItem(KEY, String(now))
+    } catch {}
+    if (ask) report() // the server must hear at once: its own limit is close
+  }
+  for (const type of ["pointerdown", "keydown", "wheel", "touchstart"])
+    addEventListener(type, mark, { capture: true, passive: true })
+  async function signOut() {
+    await plain("auth/logout", { method: "POST" }).catch(() => {})
+    location.href = "./?signin=idle"
+  }
+  function show() {
+    const count = el("p", { id: "idle-d", role: "timer", "aria-live": "off" })
+    ask = el(
+      "dialog",
+      {
+        className: "sheet confirmsheet",
+        "aria-labelledby": "idle-t",
+        "aria-describedby": "idle-d",
+      },
+      el(
+        "header",
+        { className: "confirmhead" },
+        el("h2", { id: "idle-t", textContent: "Still there?" }),
+      ),
+      count,
+      el(
+        "div",
+        { className: "confirmactions" },
+        el("button", {
+          type: "button",
+          className: "btn",
+          textContent: "Sign out now",
+          onclick: signOut,
+        }),
+        el("button", {
+          type: "button",
+          className: "btn primary",
+          textContent: "Keep me signed in",
+          onclick: mark,
+        }),
+      ),
+    )
+    ask.count = count
+    ask.addEventListener("cancel", (e) => e.preventDefault()) // Escape is a key press, which keeps the session
+    document.body.append(ask)
+    ask.showModal()
+    ask.querySelector(".primary").focus()
+  }
+  setInterval(() => {
+    if (!window.__me) return
+    const now = Date.now()
+    if (busy || pending) mark()
+    const idle = now - seen()
+    if (idle < 60_000 && now - told >= 30_000) report()
+    if (idle < LIMIT) {
+      ask?.remove()
+      ask = null
+      return
+    }
+    if (!ask) show()
+    const left = Math.max(0, COUNTDOWN - Math.floor((idle - LIMIT) / 1000))
+    ask.count.textContent = `You've been inactive for three minutes. For security, Replica will sign you out in ${left} ${left === 1 ? "second" : "seconds"}. Your work is saved.`
+    if (!left) signOut()
+  }, 1000)
 })()
 
 // ---------- Figma: frames imported through an agent's Figma MCP ----------
