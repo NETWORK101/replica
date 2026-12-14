@@ -1075,7 +1075,13 @@ function setPreview(state, { flash = false } = {}) {
       { once: true },
     )
   }
-  frame.src = src
+  // Assigning src again would add a browser-history entry each time, so Back would need pressing twice (or once
+  // per rebuild) to leave a prototype. Replacing the frame's location keeps history to the app's own pages.
+  try {
+    frame.contentWindow.location.replace(new URL(src, location.href).href)
+  } catch {
+    frame.src = src
+  }
   $("url").textContent = state.built
     ? `replica.agentsandhumans.ai/repositories/${repoShort()}/builds/${state.branch}`
     : `replica.agentsandhumans.ai/repositories/${repoShort()}/templates/${state.template.slug}`
@@ -2535,10 +2541,11 @@ async function saveCustom(items) {
     method: "PUT",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(items),
-  })
-  if (!response.ok) {
-    $("kerr").textContent =
-      customKind === "env"
+  }).catch(() => null)
+  if (!response?.ok) {
+    $("kerr").textContent = !response
+      ? "That couldn't be saved: the connection dropped. Try again."
+      : customKind === "env"
         ? "Use a new UPPER_CASE name, and keep secrets out: they belong in Hub settings."
         : "That couldn't be saved. Use a name that isn't already in the list."
     $("kerr").hidden = false
@@ -5875,7 +5882,7 @@ async function renderDocs() {
 async function createDoc(fields) {
   const { ok, body } = await docApi("api/docs", fields)
   if (!ok) {
-    alert(DOC_ERRORS[body.error] ?? "That document couldn't be created.")
+    toast(DOC_ERRORS[body.error] ?? "That document couldn't be created.")
     return
   }
   location.hash = `#/docs/${body.id}`
@@ -5918,13 +5925,13 @@ function sectionsFromMarkdown(text) {
 async function uploadDoc(file) {
   if (!file) return
   if (file.size > 200_000) {
-    alert(
+    toast(
       "That file is over 200 KB. Upload a shorter document, or paste the parts that matter into a new PRD.",
     )
     return
   }
   if (!/\.(md|markdown|txt)$/i.test(file.name) && !/^text\//.test(file.type)) {
-    alert(
+    toast(
       "Upload a Markdown (.md) or text (.txt) file. For Word or Google Docs, copy the text into a new PRD.",
     )
     return
