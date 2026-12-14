@@ -4876,6 +4876,7 @@ const anCols = () =>
 const EVENT_LABELS = {
   figma_imported: "Imported from Figma",
   image_imported: "Imported an image",
+  source_added: "Added a source",
   figma_template_changed: "Figma template changed by Copilot",
   prototype_registered: "Prototype started",
   plan_checked: "Plan checked",
@@ -5934,6 +5935,28 @@ function renderCreate() {
       })
       item.setAttribute("aria-checked", String(t.slug === createTemplate))
       return item
+    }),
+    el("hr", { role: "separator" }),
+    el("button", {
+      type: "button",
+      className: "mi",
+      role: "menuitem",
+      textContent: "Browse all templates",
+      onclick: () => {
+        popover("tplmenu", false)
+        $("tplgrid").scrollIntoView({ block: "start" })
+        $("tplsearch").focus()
+      },
+    }),
+    el("button", {
+      type: "button",
+      className: "mi",
+      role: "menuitem",
+      textContent: "Add a source…",
+      onclick: () => {
+        popover("tplmenu", false)
+        openAddSource()
+      },
     }),
   )
 }
@@ -7310,6 +7333,14 @@ async function boot() {
     const i = items.indexOf(document.activeElement)
     items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus()
   })
+  $("tplmenu").addEventListener("keydown", (e) => {
+    if (e.key === "Escape") return $("tplpick").focus()
+    if (!["ArrowDown", "ArrowUp"].includes(e.key)) return
+    e.preventDefault()
+    const items = [...$("tplmenu").querySelectorAll(".mi")]
+    const i = items.indexOf(document.activeElement)
+    items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus()
+  })
   $("docupload").addEventListener("click", openImport)
   $("docsupload").addEventListener("click", () => $("docfile").click())
   $("docfile").addEventListener("change", (e) => {
@@ -7806,15 +7837,15 @@ async function figmaPost(path, body = {}) {
     return { ok: false, error: "figma-unreachable" }
   }
 }
-// Import a design: a screenshot or mock-up that Copilot recreates in Primer. (Figma import was removed.)
-function openFigmaImport() {
+// Add a source: a GitHub repository, a link to a page or story, or an image becomes a template Copilot recreates in Primer.
+function openAddSource() {
   const titleId = "importtitle"
   const dialog = el("dialog", { className: "sheet figmasheet", "aria-labelledby": titleId })
   const close = () => {
     dialog.close()
     dialog.remove()
   }
-  const head = el("h2", { id: titleId }, "Import image")
+  const head = el("h2", { id: titleId }, "Add a source")
   head.insertAdjacentHTML("afterbegin", IMAGE_MARK)
   const form = imageImportForm(close)
   dialog.append(
@@ -7829,7 +7860,7 @@ function openFigmaImport() {
   dialog.addEventListener("close", () => dialog.remove())
   document.body.append(dialog)
   dialog.showModal()
-  form.querySelector("input[type=file]").focus()
+  form.querySelector("#sourcerepo").focus()
 }
 
 // Import image: a PNG or JPEG becomes a template; large pictures are scaled down (longest side 1800px, JPEG) to fit.
@@ -7865,20 +7896,70 @@ const IMAGE_ERRORS = {
   "image-too-big": "That image is too large even after scaling it down. Try a smaller screenshot.",
   "image-bad": "Replica couldn't store that image. Try a PNG or JPEG under 1 MB.",
   "image-no-name": "Give the design a name.",
+  "source-figma":
+    "Figma files need a sign-in Replica doesn't have. In Figma, export the frame as a PNG and choose it under File.",
+  "source-local":
+    "Replica can't reach your computer. Take a screenshot of the page and choose it under File.",
+  "source-bad": "Enter a full link that starts with https://.",
+  "source-unreachable":
+    "Replica couldn't open that page. Check the link is public, or upload a screenshot.",
+  "source-too-big": "That page or image is too large to import. Upload a smaller screenshot.",
+  "source-rate": "You've added 10 sources this hour. Try again later, or upload an image.",
+  "source-repo-not-found":
+    "Replica can't read that repository or folder. It only reads public repositories for now.",
+  "source-repo-no-picture":
+    "That folder has no PNG or JPEG, and the repository has no website. Add a link to a page as well.",
+  "source-rate-github": "GitHub is rate-limiting requests. Try again in a minute.",
+  "source-signed-out": "Sign in again to read from GitHub.",
+  "source-no-browser": "Link import isn't available here. Upload an image.",
 }
 function imageImportForm(close) {
+  const prefill = currentRepo === DEMO_REPO ? "" : currentRepo
+  let repoTouched = false
+  const repo = el("input", {
+    id: "sourcerepo",
+    type: "text",
+    className: "input",
+    maxLength: 140,
+    autocomplete: "off",
+    autocapitalize: "off",
+    spellcheck: false,
+    placeholder: "owner/name",
+    value: prefill,
+  })
+  const folder = el("input", {
+    id: "sourcefolder",
+    type: "text",
+    className: "input",
+    maxLength: 300,
+    autocomplete: "off",
+    autocapitalize: "off",
+    spellcheck: false,
+    placeholder: "docs/screens",
+    list: "sourcefolders",
+  })
+  const folders = el("datalist", { id: "sourcefolders" })
+  const link = el("input", {
+    id: "sourcelink",
+    type: "text",
+    className: "input",
+    inputMode: "url",
+    maxLength: 2000,
+    autocomplete: "off",
+    autocapitalize: "off",
+    spellcheck: false,
+    placeholder: "https://…",
+  })
   const file = el("input", {
     id: "importfile",
     type: "file",
     className: "input",
     accept: "image/png,image/jpeg",
-    required: true,
   })
   const name = el("input", {
     id: "importname",
     type: "text",
     className: "input",
-    required: true,
     maxLength: 120,
     autocomplete: "off",
     placeholder: "Operations dashboard",
@@ -7891,33 +7972,109 @@ function imageImportForm(close) {
         .replace(/[-_]+/g, " ")
         .slice(0, 120)
   })
+  // Folder suggestions: folders of the typed repository, fetched after a short pause. Failures leave the list empty.
+  let folderTimer = 0,
+    folderSeq = 0
+  const suggestFolders = () => {
+    clearTimeout(folderTimer)
+    const r = repo.value.trim()
+    if (!/^[\w.-]+\/[\w.-]+$/.test(r)) return folders.replaceChildren()
+    folderTimer = setTimeout(async () => {
+      const seq = ++folderSeq
+      try {
+        const res = await fetch(
+          `api/repo-context?kind=files&repo=${encodeURIComponent(r)}&q=${encodeURIComponent(folder.value.trim())}`,
+        ).then((x) => x.json())
+        if (seq !== folderSeq) return
+        folders.replaceChildren(
+          ...(res.items ?? [])
+            .filter((i) => i.detail === "folder" && i.label)
+            .map((i) => el("option", { value: i.label })),
+        )
+      } catch {
+        if (seq === folderSeq) folders.replaceChildren()
+      }
+    }, 250)
+  }
+  repo.addEventListener("input", () => {
+    repoTouched = true
+    suggestFolders()
+  })
+  folder.addEventListener("input", suggestFolders)
+  folder.addEventListener("focus", suggestFolders)
   const status = el("p", { className: "small figmaerr", role: "alert" })
-  const go = el("button", { type: "submit", className: "btn primary", textContent: "Import image" })
+  const go = el("button", { type: "submit", className: "btn primary", textContent: "Add source" })
   const form = el(
     "form",
     { className: "figmalinkform imageform" },
     el("p", {
       className: "muted small",
       textContent:
-        "Upload a screenshot or mock-up (PNG or JPEG). Copilot reads its layout and recreates it in Primer as a template you can change and start prototypes from.",
+        "Point Replica at a GitHub repository, a link to a web page or Storybook story, or both. Copilot recreates the screen in Primer as a template you can change and start prototypes from.",
     }),
-    el("label", { htmlFor: "importfile", className: "flabel", textContent: "Image" }),
+    el(
+      "div",
+      { className: "figmaconnectrow" },
+      el(
+        "div",
+        { className: "ffield" },
+        el("label", {
+          htmlFor: "sourcerepo",
+          className: "flabel",
+          textContent: "GitHub repository",
+        }),
+        repo,
+      ),
+      el(
+        "div",
+        { className: "ffield" },
+        el("label", { htmlFor: "sourcefolder", className: "flabel", textContent: "Folder" }),
+        folder,
+        folders,
+      ),
+    ),
+    el("p", { className: "muted small", textContent: "Public repositories only, for now." }),
+    el("label", { htmlFor: "sourcelink", className: "flabel", textContent: "Link" }),
+    link,
+    el("p", { className: "muted small", textContent: "or" }),
+    el("label", { htmlFor: "importfile", className: "flabel", textContent: "File" }),
     file,
     el("label", { htmlFor: "importname", className: "flabel", textContent: "Name" }),
-    el("div", { className: "figmaconnectrow" }, name, go),
+    name,
+    el("div", { className: "figmaconnectrow" }, go),
     status,
   )
   form.addEventListener("submit", async (e) => {
     e.preventDefault()
     status.textContent = ""
     const f = file.files?.[0]
-    if (!f) return (status.textContent = "Choose an image first.")
+    // A repository still holding the untouched prefill doesn't count when a file is chosen.
+    const repoText = f && !repoTouched ? "" : repo.value.trim()
+    const linkText = link.value.trim()
+    if (!f && !repoText && !linkText)
+      return (status.textContent = "Enter a repository or a link, or choose an image.")
+    if (f && (repoText || linkText))
+      return (status.textContent = "Use a file on its own, or a repository and a link.")
+    if (f && !name.value.trim()) return (status.textContent = IMAGE_ERRORS["image-no-name"])
     go.disabled = true
-    go.textContent = "Preparing the image…"
     try {
-      const img = await prepareImage(f)
-      go.textContent = "Importing…"
-      const r = await figmaPost("import-image", { name: name.value.trim(), ...img })
+      let r
+      if (f) {
+        go.textContent = "Preparing the image…"
+        const img = await prepareImage(f)
+        go.textContent = "Importing…"
+        r = await figmaPost("import-image", { name: name.value.trim(), ...img })
+      } else {
+        go.textContent = "Reading the source…"
+        const body = {
+          repo: repoText,
+          folder: folder.value.trim(),
+          link: linkText,
+          name: name.value.trim(),
+        }
+        for (const k of Object.keys(body)) if (!body[k]) delete body[k]
+        r = await figmaPost("import-source", body)
+      }
       if (!r.ok) throw new Error(r.error)
       close()
       toast(`Imported "${r.data.template.name}". Copilot is recreating it.`)
@@ -7926,7 +8083,7 @@ function imageImportForm(close) {
     } catch (error) {
       status.textContent = IMAGE_ERRORS[error.message] ?? figmaError(error.message)
       go.disabled = false
-      go.textContent = "Import image"
+      go.textContent = "Add source"
     }
   })
   return form
@@ -8246,5 +8403,5 @@ function drawFigmaTemplate(page, t, rerender) {
   )
 }
 document.addEventListener("DOMContentLoaded", () =>
-  $("figmaimport")?.addEventListener("click", openFigmaImport),
+  $("figmaimport")?.addEventListener("click", openAddSource),
 )
