@@ -453,6 +453,7 @@
         <a href="#specifications">Specifications</a>
         <a href="#learnings">Learnings</a>
         <a href="#customize">Customize</a>
+        <a href="#project-rules">Project rules</a>
         <h2>Manage</h2>
         <a href="#prototypes">Prototypes</a>
         <a href="#notifications">Notifications</a>
@@ -899,7 +900,7 @@
             <ul>
               <li>
                 <b>Guardrails</b>: rules Copilot follows when it plans, such as Primer's
-                accessibility standards.
+                accessibility standards. <a href="#project-rules">See them all</a>.
               </li>
               <li>
                 <b>Skills</b>: instructions Copilot can use when it plans, such as
@@ -917,6 +918,330 @@
               </li>
               <li><b>Lens files</b>: the four files behind the <a href="#lenses">lenses</a>.</li>
             </ul>
+          </section>
+
+          <section id="project-rules">
+            <h2>Project rules</h2>
+            <p>
+              Every account starts with the rules below. Change, switch off or add to them in
+              <a href="#customize">Customize</a>.
+            </p>
+            <h3>What Copilot gets, and when</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>Setting</th>
+                  <th>Plan</th>
+                  <th>Build and fixes</th>
+                  <th>Spec draft</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Guardrails</td>
+                  <td>Yes</td>
+                  <td>No</td>
+                  <td>No</td>
+                </tr>
+                <tr>
+                  <td>Skills</td>
+                  <td>Yes</td>
+                  <td>No</td>
+                  <td>No</td>
+                </tr>
+                <tr>
+                  <td>Project defaults</td>
+                  <td>Yes</td>
+                  <td>Yes</td>
+                  <td>Yes</td>
+                </tr>
+                <tr>
+                  <td>Lens files you ticked</td>
+                  <td>Yes</td>
+                  <td>Yes</td>
+                  <td>Yes</td>
+                </tr>
+                <tr>
+                  <td>Accepted learnings</td>
+                  <td>Yes</td>
+                  <td>Yes</td>
+                  <td>Yes</td>
+                </tr>
+                <tr>
+                  <td>Saved memories for the repository</td>
+                  <td>Yes</td>
+                  <td>Yes</td>
+                  <td>Yes</td>
+                </tr>
+                <tr>
+                  <td>Hooks</td>
+                  <td>No</td>
+                  <td>No</td>
+                  <td>No</td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              A build follows the plan, and the plan was written with your guardrails. The
+              guardrails themselves aren't sent again with the build. If a rule has to reach the
+              build, put it in the Design lens file and tick <b>Design</b>, or add it as a project
+              default. Chat replies get only the conversation so far.
+            </p>
+            <p>
+              Guardrails, skills and project defaults share 3,900 characters in each plan. The ones
+              you start with use about 3,100. Anything past the limit is cut from the end, so switch
+              off rules you don't need before adding long ones.
+            </p>
+            <h3>Guardrails</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>Guardrail</th>
+                  <th>Rule</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><b>Design system only</b></td>
+                  <td>
+                    Use Primer React components and tokens. No custom colours, spacing or one-off
+                    components.
+                  </td>
+                </tr>
+                <tr>
+                  <td><b>Accessible by default</b></td>
+                  <td>
+                    Meet WCAG 2.2 AA: labelled controls, visible focus, 4.5:1 text contrast,
+                    keyboard paths for every action.
+                  </td>
+                </tr>
+                <tr>
+                  <td><b>Sample data only</b></td>
+                  <td>
+                    Use sample data. Never connect to live services, real accounts or production
+                    APIs.
+                  </td>
+                </tr>
+                <tr>
+                  <td><b>Never touch main</b></td>
+                  <td>Work on a prototype branch. Never change the default branch.</td>
+                </tr>
+                <tr>
+                  <td><b>Primer: Focus management</b></td>
+                  <td>
+                    Every interactive element is reachable by keyboard, in a logical tab order, with
+                    a visible focus indicator. Move focus into a dialog when it opens and back when
+                    it closes; never lose focus, for example after deleting an item.
+                  </td>
+                </tr>
+                <tr>
+                  <td><b>Primer: Descriptive buttons</b></td>
+                  <td>
+                    Every button has a meaningful name that says what it does and to what. Give
+                    icon-only buttons an accessible name. Same action, same name; different actions,
+                    different names.
+                  </td>
+                </tr>
+                <tr>
+                  <td><b>Primer: Links</b></td>
+                  <td>
+                    Link text makes sense on its own. Links have 4.5:1 contrast, and links inside
+                    text are underlined or have 3:1 contrast with the text around them.
+                  </td>
+                </tr>
+                <tr>
+                  <td><b>Primer: Headings</b></td>
+                  <td>
+                    One h1 per page, describing the page. Don't skip heading levels, and never use a
+                    heading just to make text bigger.
+                  </td>
+                </tr>
+                <tr>
+                  <td><b>Primer: Semantic HTML</b></td>
+                  <td>
+                    Use the element that matches the content (nav, button, list, table, form), not
+                    divs styled to look like them.
+                  </td>
+                </tr>
+                <tr>
+                  <td><b>Primer: Alternative text</b></td>
+                  <td>
+                    Every image has an alt attribute: a short description of its purpose for
+                    informative images, empty for decorative ones. Don't use the words image, button
+                    or link.
+                  </td>
+                </tr>
+                <tr>
+                  <td><b>Primer: Announcements</b></td>
+                  <td>
+                    Announce the result of every user action, success or failure, and changes of
+                    location, so screen reader users keep their place.
+                  </td>
+                </tr>
+                <tr>
+                  <td><b>Primer: Colour contrast</b></td>
+                  <td>
+                    Use Primer colour tokens so contrast holds in every theme. Meet WCAG AA: 4.5:1
+                    for text, 3:1 for icons and control borders.
+                  </td>
+                </tr>
+                <tr>
+                  <td><b>Primer: Text resize and spacing</b></td>
+                  <td>
+                    Text can be zoomed and respaced without being clipped, truncated or hidden. No
+                    fixed heights on text containers; use rem and em.
+                  </td>
+                </tr>
+                <tr>
+                  <td><b>Primer: Labels, not placeholders</b></td>
+                  <td>
+                    Every input has a visible label. Avoid placeholders; put hints and formats in a
+                    caption that stays visible.
+                  </td>
+                </tr>
+                <tr>
+                  <td><b>Primer: Tooltips last</b></td>
+                  <td>
+                    Avoid tooltips. Use them only on interactive elements such as icon buttons, keep
+                    them short, and never put critical information only in a tooltip.
+                  </td>
+                </tr>
+                <tr>
+                  <td><b>Suggest answers, don't quiz</b></td>
+                  <td>
+                    When something is open, offer 2 or 3 concrete answers and mark the one you
+                    recommend, so people pick instead of writing from scratch.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <h3>Skills</h3>
+            <p>Skills are written instructions. They don't run code.</p>
+            <table>
+              <thead>
+                <tr>
+                  <th>Skill</th>
+                  <th>Instruction</th>
+                  <th>At first</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>/prototype-controls</code></td>
+                  <td>
+                    Add scenario controls (empty, loading, error, populated) in Replica's panel, not
+                    in the product UI.
+                  </td>
+                  <td>On</td>
+                </tr>
+                <tr>
+                  <td><code>/variations</code></td>
+                  <td>
+                    When asked, build two directions side by side so the team can compare them in
+                    the canvas.
+                  </td>
+                  <td>On</td>
+                </tr>
+                <tr>
+                  <td><code>/content-pass</code></td>
+                  <td>Rewrite UI copy in the team voice: plain, sentence case, no jargon.</td>
+                  <td>Off</td>
+                </tr>
+              </tbody>
+            </table>
+            <h3>Project defaults</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>Default</th>
+                  <th>Value</th>
+                  <th>What it changes</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>DESIGN_SYSTEM</code></td>
+                  <td>primer-react@37</td>
+                  <td>Components and patterns</td>
+                </tr>
+                <tr>
+                  <td><code>LOCALE</code></td>
+                  <td>en-US</td>
+                  <td>Dates, currency, numbers and spelling</td>
+                </tr>
+                <tr>
+                  <td><code>AUDIENCE</code></td>
+                  <td>Internal staff at the company</td>
+                  <td>Wording, detail and which actions show</td>
+                </tr>
+                <tr>
+                  <td><code>SAMPLE_DATA</code></td>
+                  <td>Fictional people and companies only</td>
+                  <td>Names, companies and figures in the sample data</td>
+                </tr>
+              </tbody>
+            </table>
+            <h3 id="accessibility-checks">Accessibility checks</h3>
+            <p>
+              The target is WCAG 2.2 AA. Today that is guidance for Copilot, not a test of the
+              result.
+              <b>No automatic accessibility check runs on a prototype yet.</b>
+            </p>
+            <ul>
+              <li>
+                <b>In the plan</b>: "Accessible by default" and the 11 Primer accessibility
+                guardrails above.
+              </li>
+              <li>
+                <b>In the build</b>: the Design lens, when it's ticked. It asks for keyboard paths,
+                visible focus and 4.5:1 text contrast.
+              </li>
+              <li>
+                <b>On the screen</b>: Copilot writes the screen as data and Replica draws it with
+                its own Primer layouts, so the HTML, headings and focus styles come from Replica.
+              </li>
+              <li>
+                <b>Before you ship</b>: test the preview yourself with a keyboard, a screen reader
+                and a tool such as axe.
+              </li>
+            </ul>
+            <h3>Hooks</h3>
+            <p>
+              These are saved with your account but don't run yet. Copilot already reads your saved
+              memories without one.
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>Hook</th>
+                  <th>When</th>
+                  <th>What it will do</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><b>Accessibility check</b></td>
+                  <td>After a build</td>
+                  <td>
+                    Check the built pages against the Primer accessibility guardrails: contrast,
+                    names and labels, focus order, headings and announcements. Report anything that
+                    fails.
+                  </td>
+                </tr>
+                <tr>
+                  <td><b>Load your memories</b></td>
+                  <td>Before a brief</td>
+                  <td>Read your saved memories before answering, and say which ones applied.</td>
+                </tr>
+                <tr>
+                  <td><b>Attach screenshots</b></td>
+                  <td>Before a pull request</td>
+                  <td>
+                    Add before and after screenshots of every changed page to the pull request.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </section>
 
           <section id="prototypes">

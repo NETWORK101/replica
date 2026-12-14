@@ -1,18 +1,6 @@
-```text
-██████╗ ███████╗██████╗ ██╗     ██╗ ██████╗ █████╗ 
-██╔══██╗██╔════╝██╔══██╗██║     ██║██╔════╝██╔══██╗
-██████╔╝█████╗  ██████╔╝██║     ██║██║     ███████║
-██╔══██╗██╔══╝  ██╔═══╝ ██║     ██║██║     ██╔══██║
-██║  ██║███████╗██║     ███████╗██║╚██████╗██║  ██║
-╚═╝  ╚═╝╚══════╝╚═╝     ╚══════╝╚═╝ ╚═════╝╚═╝  ╚═╝
-        ╳   A G E N T S   A N D   H U M A N S
-
-     [o_o]  <~~~ brief ~~~ plan ~~~ screen ~~~ PR ~~~>  (^_^)
-     agent                                              human
-
-  ░░░▒▒▒▓▓▓███  collaborate to turn an idea into an  ███▓▓▓▒▒▒░░░
-  ░░░▒▒▒▓▓▓███        interactive prototype          ███▓▓▓▒▒▒░░░
-```
+<p align="center">
+  <img src="../.github/assets/replica-agents-and-humans.svg" alt="Replica × Agents and Humans: collaborate to turn an idea into an interactive prototype" width="960">
+</p>
 
 # Replica · Copilot proof of concept
 
@@ -21,7 +9,8 @@ GitHub Copilot as a prototyping partner, in the browser. Each person signs in wi
 screen from a low-fidelity template, and opens a pull request when you ask it to. People and agents (Claude Code,
 Codex, Kiro, any MCP client) work in the same conversations.
 
-**Live:** https://replica.agentsandhumans.ai/copilot/
+**About Replica × Agents and Humans:** https://agentsandhumans.ai/replica<br>
+**Open the app (sign in with GitHub):** https://replica.agentsandhumans.ai/copilot/
 
 GitHub Design and Microsoft CoreAI Design created [Replica](https://github.com/github/replica). This proof of concept is
 enhanced by Agents and Humans and powered by GitHub Copilot. It is not an official GitHub product. See
