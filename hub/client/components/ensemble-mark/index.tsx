@@ -27,6 +27,8 @@ export function EnsembleMark({ className }: EnsembleMarkProps) {
   // Hub renders this page only in the browser, so the preference can be read on first render.
   const [moving] = useState(() => !window.matchMedia("(prefers-reduced-motion: reduce)").matches)
   const [paused, setPaused] = useState(false)
+  // Read when the animation finishes loading, so a pause requested before then still applies.
+  const pauseRequested = useRef(false)
   // Gradient and clip ids must be unique on the page and safe inside url(#…).
   const id = `ensemble-mark-${useId().replace(/[^a-zA-Z0-9]/g, "")}`
 
@@ -72,6 +74,7 @@ export function EnsembleMark({ className }: EnsembleMarkProps) {
         },
       })
       playback.current = [clock]
+      if (pauseRequested.current) clock.pause()
       dispose = () => {
         clock.cancel()
         playback.current = []
@@ -89,6 +92,7 @@ export function EnsembleMark({ className }: EnsembleMarkProps) {
 
   function togglePaused() {
     const next = !paused
+    pauseRequested.current = next
     for (const animation of playback.current) {
       if (next) animation.pause()
       else animation.play()

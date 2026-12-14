@@ -5,7 +5,7 @@ import { appendEnsembleEvents } from "../../../repositories/ensemble-events/appe
 import { advanceEnsembleSession } from "../../../repositories/ensemble-sessions/advance-ensemble-session/index.ts"
 import { findEnsembleSession } from "../../../repositories/ensemble-sessions/find-ensemble-session/index.ts"
 import { EnsembleError } from "../errors.ts"
-import type { EnsembleHumanActor } from "../human-actor-types.ts"
+import type { AuthorizeEnsembleWrite, EnsembleHumanActor } from "../human-actor-types.ts"
 import { readAcceptedBasis } from "../read-accepted-basis/index.ts"
 import { requireHumanActor } from "../require-human-actor/index.ts"
 
@@ -16,6 +16,7 @@ import { requireHumanActor } from "../require-human-actor/index.ts"
  */
 export async function approveEnsembleVersion(input: {
   database: Pick<PrismaClient, "$transaction">
+  authorize: AuthorizeEnsembleWrite
   actor: EnsembleHumanActor
   repositoryId: string
   sessionId: string
@@ -25,6 +26,7 @@ export async function approveEnsembleVersion(input: {
 }) {
   const actor = requireHumanActor(input.actor)
   return input.database.$transaction(async (transaction) => {
+    await input.authorize(transaction)
     const session = await findEnsembleSession(transaction, input.repositoryId, input.sessionId)
     if (!session) throw new EnsembleError("session_not_found", "Ensemble session not found.")
     if (session.state !== "REVIEWING") {

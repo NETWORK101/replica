@@ -23,6 +23,7 @@ const operations = {
   decide: (database: { $transaction: () => Promise<never> }, actor: unknown) =>
     decideEnsembleProposal({
       database: database as never,
+      authorize: () => Promise.resolve(),
       actor: actor as EnsembleHumanActor,
       repositoryId: randomUUID(),
       sessionId: randomUUID(),
@@ -33,6 +34,7 @@ const operations = {
   merge: (database: { $transaction: () => Promise<never> }, actor: unknown) =>
     mergeEnsembleVersion({
       database: database as never,
+      authorize: () => Promise.resolve(),
       actor: actor as EnsembleHumanActor,
       repositoryId: randomUUID(),
       sessionId: randomUUID(),
@@ -40,6 +42,7 @@ const operations = {
   approve: (database: { $transaction: () => Promise<never> }, actor: unknown) =>
     approveEnsembleVersion({
       database: database as never,
+      authorize: () => Promise.resolve(),
       actor: actor as EnsembleHumanActor,
       repositoryId: randomUUID(),
       sessionId: randomUUID(),

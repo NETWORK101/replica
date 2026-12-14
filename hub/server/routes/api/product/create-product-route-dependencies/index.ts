@@ -429,6 +429,7 @@ export function createProductRouteDependencies({
           }
         : undefined,
     reviewComments: createReviewCommentService(prisma, authorizeReview, reviewOptions),
+    authorizeReviewMutation: authorizeReview,
     authorizeCanvasMutation,
     canvasReviewComments: createReviewCommentService(
       prisma,

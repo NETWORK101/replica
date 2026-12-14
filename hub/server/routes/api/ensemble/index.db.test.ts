@@ -5,9 +5,15 @@ import type { AddressInfo } from "node:net"
 import { describe, expect, it, vi } from "vitest"
 
 import { createApp } from "../../../create-app"
+import type { EnsembleSeatAdapter } from "../../../domains/ensemble/seat-adapter-types"
 import { prisma } from "../../../integrations/prisma"
 import type { AuthenticationRouteDependencies } from "../auth/types"
 import { createProductRouteDependencies } from "../product/create-product-route-dependencies"
+import { createScriptedSeatAdapter } from "../../../integrations/ensemble-seats/create-scripted-seat-adapter"
+import { createAdministratorSession } from "../../../../test/database/create-administrator-session"
+import { endHubSession } from "../../../domains/admission/end-hub-session"
+import { hashAuthenticationValue } from "../../../domains/authentication/hash-authentication-value"
+import { ReviewCommentError } from "../../../domains/review-comments/errors"
 import { createEnsembleRouteDependencies } from "./create-ensemble-route-dependencies"
 
 type Session = NonNullable<
@@ -50,7 +56,19 @@ const brief = {
 async function withServer(
   restore: AuthenticationRouteDependencies["currentSession"]["restore"],
   operation: (baseUrl: string) => Promise<void>,
-  { ensemble = true } = {},
+  {
+    ensemble = true,
+    seats = createScriptedSeatAdapter(),
+    authorizeReviewMutation = () => Promise.resolve(true),
+    product = createProductRouteDependencies({ authorizeReviewMutation }),
+  }: {
+    ensemble?: boolean
+    seats?: EnsembleSeatAdapter
+    authorizeReviewMutation?: NonNullable<
+      Parameters<typeof createProductRouteDependencies>[0]
+    >["authorizeReviewMutation"]
+    product?: ReturnType<typeof createProductRouteDependencies>
+  } = {},
 ) {
   const authentication: AuthenticationRouteDependencies = {
     currentSession: { restore },
@@ -59,10 +77,10 @@ async function withServer(
   const server = createServer(
     createApp({
       authentication,
-      product: createProductRouteDependencies({
-        authorizeReviewMutation: () => Promise.resolve(true),
-      }),
-      ...(ensemble ? { ensemble: createEnsembleRouteDependencies({ database: prisma }) } : {}),
+      product,
+      ...(ensemble
+        ? { ensemble: { ...createEnsembleRouteDependencies({ database: prisma }), seats } }
+        : {}),
     }),
   )
   server.listen(0, "127.0.0.1")
@@ -259,6 +277,116 @@ describe("Ensemble API", () => {
       expect(after.session).toEqual(merged.session)
       expect(await prisma.ensembleSession.count()).toBe(1)
     })
+  })
+
+  it.each([
+    { reason: "sign-out", status: 401, authorize: () => Promise.resolve(false) },
+    {
+      reason: "losing repository access",
+      status: 404,
+      authorize: () => Promise.reject(new ReviewCommentError("not_found", "Repository not found.")),
+    },
+  ])("saves nothing when $reason finishes before a write commits", async (revoked) => {
+    const { repository, path } = await createRepository()
+    const member = await createMember("mona")
+    const authorizeReviewMutation = vi.fn().mockResolvedValue(true)
+
+    await withServer(
+      vi.fn().mockResolvedValue(member),
+      async (baseUrl) => {
+        const { session, loom, echo } = await startSession(baseUrl, path)
+        await decide(baseUrl, path, session.id, loom, "accept")
+        await post(`${baseUrl}${path}/${session.id}/versions`, {})
+        const before = await readSession(baseUrl, path, session.id)
+        const version = before.session.artifacts.find((artifact) => artifact.kind === "version")!
+
+        authorizeReviewMutation.mockImplementation(revoked.authorize)
+        for (const response of [
+          await post(`${baseUrl}${path}`, brief),
+          await decide(baseUrl, path, session.id, echo, "accept"),
+          await post(`${baseUrl}${path}/${session.id}/versions`, {}),
+          await post(`${baseUrl}${path}/${session.id}/versions/${version.id}/approval`, {
+            contentHash: version.contentHash,
+          }),
+        ]) {
+          expect(response.status).toBe(revoked.status)
+        }
+
+        expect(authorizeReviewMutation).toHaveBeenLastCalledWith(
+          expect.anything(),
+          hashAuthenticationValue("member-session"),
+          member.userId,
+          repository.id,
+        )
+        expect((await readSession(baseUrl, path, session.id)).session).toEqual(before.session)
+        expect(await prisma.ensembleSession.count()).toBe(1)
+      },
+      { authorizeReviewMutation },
+    )
+  })
+
+  it("does not save a new session when its creator signs out during seat work", async () => {
+    const { path } = await createRepository()
+    const member = await createMember("mona")
+    const scripted = createScriptedSeatAdapter()
+    let signedIn = true
+
+    await withServer(
+      vi.fn().mockResolvedValue(member),
+      async (baseUrl) => {
+        expect((await post(`${baseUrl}${path}`, brief)).status).toBe(401)
+      },
+      {
+        authorizeReviewMutation: () => Promise.resolve(signedIn),
+        seats: {
+          ...scripted,
+          proposeChange: (task) => {
+            signedIn = false
+            return scripted.proposeChange(task)
+          },
+        },
+      },
+    )
+    expect(await prisma.ensembleSession.count()).toBe(0)
+  })
+
+  it("rechecks the real Hub session when it saves a new session", async () => {
+    const repository = await prisma.repository.create({
+      data: {
+        nameWithOwner: `team/ensemble-${randomUUID()}`,
+        defaultBranch: "main",
+        githubRepositoryId: 42n,
+      },
+    })
+    const path = `/api/repositories/${repository.id}/ensemble/sessions`
+    const digest = hashAuthenticationValue("member-session")
+    const { membershipId } = await createAdministratorSession(digest)
+    const { userId } = await prisma.membership.findUniqueOrThrow({ where: { id: membershipId } })
+    const member = { ...(await createMember("octocat", "github")), membershipId, userId }
+    const scripted = createScriptedSeatAdapter()
+    let signOutDuringSeatWork = false
+
+    await withServer(
+      vi.fn().mockResolvedValue(member),
+      async (baseUrl) => {
+        expect((await post(`${baseUrl}${path}`, brief)).status).toBe(201)
+        signOutDuringSeatWork = true
+        expect((await post(`${baseUrl}${path}`, brief)).status).toBe(401)
+      },
+      {
+        product: createProductRouteDependencies(),
+        seats: {
+          ...scripted,
+          createBaseline: async (task) => {
+            if (signOutDuringSeatWork) {
+              await endHubSession(digest, { createId: randomUUID, database: prisma })
+            }
+            return scripted.createBaseline(task)
+          },
+        },
+      },
+    )
+    expect(await prisma.ensembleSession.count()).toBe(1)
   })
 
   it("runs the scripted first round with one policy rejection and one correction", async () => {

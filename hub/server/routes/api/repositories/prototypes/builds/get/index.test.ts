@@ -14,6 +14,7 @@ type ProductMocks = {
     Key in Exclude<
       keyof ProductRouteDependencies,
       | "authorizeReviewAccess"
+      | "authorizeReviewMutation"
       | "reviewComments"
       | "canvasReviewComments"
       | "authorizeCanvasMutation"

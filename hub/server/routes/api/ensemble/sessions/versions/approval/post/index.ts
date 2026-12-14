@@ -28,6 +28,7 @@ export function post(dependencies: MountedEnsembleDependencies): RequestHandler 
       }
       const result = await approveEnsembleVersion({
         database: dependencies.database,
+        authorize: authorized.authorize,
         actor: authorized.actor,
         repositoryId: authorized.repositoryId,
         sessionId: params.data.sessionId,

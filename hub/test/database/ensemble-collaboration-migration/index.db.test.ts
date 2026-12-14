@@ -15,6 +15,7 @@ async function createDecidedSession() {
   })
   const { id: sessionId } = await startEnsembleSession({
     database: prisma,
+    authorize: () => Promise.resolve(),
     seats: createScriptedSeatAdapter(),
     repositoryId: repository.id,
     actorId: user.id,
@@ -27,6 +28,7 @@ async function createDecidedSession() {
   })
   await decideEnsembleProposal({
     database: prisma,
+    authorize: () => Promise.resolve(),
     actor: { kind: "human", userId: user.id },
     repositoryId: repository.id,
     sessionId,

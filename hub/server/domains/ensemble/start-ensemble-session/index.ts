@@ -5,6 +5,7 @@ import { createEnsembleSession } from "../../../repositories/ensemble-sessions/c
 import { auditEnsembleDocument } from "../audit-ensemble-document/index.ts"
 import { ensembleSeatContracts } from "../constants.ts"
 import { hashEnsembleContent } from "../hash-ensemble-content/index.ts"
+import type { AuthorizeEnsembleWrite } from "../human-actor-types.ts"
 import type { EnsembleSeatAdapter, EnsembleSeatTask } from "../seat-adapter-types.ts"
 import type { EnsembleViolation } from "../types.ts"
 import { validateSeatProposal } from "../validate-seat-proposal/index.ts"
@@ -19,9 +20,11 @@ type EventRow = Omit<Prisma.EnsembleEventCreateManyInput, "sessionId">
  * Every proposal is validated against its seat's policy before admission. A rejected proposal gets
  * at most one corrective attempt; both attempts are kept so people can see what was refused and why.
  * Seat calls happen before the transaction, and the round is saved atomically afterwards.
+ * Access is rechecked in that transaction, because it can end while the seats work.
  */
 export async function startEnsembleSession(input: {
   database: Pick<PrismaClient, "$transaction">
+  authorize: AuthorizeEnsembleWrite
   seats: EnsembleSeatAdapter
   repositoryId: string
   actorId: string
@@ -151,8 +154,9 @@ export async function startEnsembleSession(input: {
   return save("REVIEWING")
 
   async function save(state: "REVIEWING" | "FAILED") {
-    await input.database.$transaction((transaction) =>
-      createEnsembleSession(transaction, {
+    await input.database.$transaction(async (transaction) => {
+      await input.authorize(transaction)
+      await createEnsembleSession(transaction, {
         id: sessionId,
         repositoryId: input.repositoryId,
         createdById: input.actorId,
@@ -163,8 +167,8 @@ export async function startEnsembleSession(input: {
         state,
         artifacts,
         events,
-      }),
-    )
+      })
+    })
     return { id: sessionId, state }
   }
 }

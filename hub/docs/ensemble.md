@@ -66,7 +66,7 @@ The database enforces history: decisions and events are append-only, and an arti
 
 ## API
 
-All routes are under `/api/repositories/:repositoryId/ensemble/sessions` and need a Hub browser session with review access to a visible repository. Bearer or agent credentials are not accepted. Mutations require the Hub origin.
+All routes are under `/api/repositories/:repositoryId/ensemble/sessions` and need a Hub browser session with review access to a visible repository. Bearer or agent credentials are not accepted. Mutations require the Hub origin, and recheck the session and repository access in the same transaction that saves, so nothing is saved after sign-out or revoked access.
 
 | Method and path                                  | Purpose                                         |
 | ------------------------------------------------ | ----------------------------------------------- |

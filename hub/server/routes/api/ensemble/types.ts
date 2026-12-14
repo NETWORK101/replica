@@ -14,4 +14,5 @@ export interface MountedEnsembleDependencies extends EnsembleRouteDependencies {
   session: CurrentSessionDependencies
   review: ReviewRouteDependencies
   isRepositoryVisible: ProductRouteDependencies["isRepositoryVisible"]
+  authorizeReviewMutation: NonNullable<ProductRouteDependencies["authorizeReviewMutation"]>
 }
