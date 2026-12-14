@@ -2812,7 +2812,7 @@ function setAgent(value) {
 const AGENTS = {
   cloud: {
     name: "Cloud agent",
-    icon: "#copilot",
+    icon: "#i-cloud",
     tag: "Recommended",
     lede: "Copilot works on a branch in GitHub and Replica shows the preview here. Nothing to install.",
     points: [
@@ -2823,7 +2823,7 @@ const AGENTS = {
   },
   local: {
     name: "Local agent",
-    icon: "#copilot",
+    icon: "#i-computer",
     lede: "Copilot works on your computer, signed in as you, through the replica-local connector. For people who want Copilot to run on their own machine.",
     points: [
       "Needs Node 24 and a Copilot login on your computer.",
@@ -3367,11 +3367,11 @@ let noteBox = "inbox",
   noteProject = "all",
   noteData = null
 const NOTE_ICON = {
-  build: "#copilot",
-  pr: "#copilot",
-  prd: "#copilot",
-  agent: "#copilot",
-  forward: "#copilot",
+  build: "#i-build",
+  pr: "#i-pr",
+  prd: "#i-file",
+  agent: "#i-message",
+  forward: "#i-share",
 }
 async function loadNotes() {
   const r = await fetch("api/notes").catch(() => null)
@@ -3497,7 +3497,7 @@ function drawNotes() {
             "li",
             { className: `note${n.read ? "" : " unread"}` },
             el("span", { className: "notedot", "aria-hidden": "true" }),
-            svgUse(NOTE_ICON[n.kind] ?? "#copilot"),
+            svgUse(NOTE_ICON[n.kind] ?? "#i-message"),
             body,
             el(
               "div",
