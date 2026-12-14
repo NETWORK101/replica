@@ -8085,7 +8085,7 @@ function imageImportForm(close) {
           name: name.value.trim(),
         }
         for (const k of Object.keys(body)) if (!body[k]) delete body[k]
-        // The folder goes with a repository, or with a GitHub link that names none of its own.
+        // The folder goes with a repository or a GitHub link; a typed folder wins over one in the link.
         if (!body.repo && !/^(https?:\/\/)?(www\.)?github\.com\//i.test(linkText))
           delete body.folder
         r = await figmaPost("import-source", body)
