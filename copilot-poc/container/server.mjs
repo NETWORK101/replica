@@ -15,6 +15,7 @@ import {
   teamBlock,
   teamText,
 } from "./team.mjs"
+import { fenced } from "./fence.mjs"
 
 const token = process.env.COPILOT_GITHUB_TOKEN
 // Local agent (replica-local): the same runtime on the person's machine, signed in as their own Copilot login,
@@ -413,7 +414,7 @@ async function writeImageScreen({ brief, image, team }) {
   try {
     const reply = await session.sendAndWait(
       {
-        prompt: `Brief:\n<<<\n${brief}\n>>>\nRecreate the attached screen.${teamBlock(team)}`,
+        prompt: `Brief:\n<<<\n${fenced(brief)}\n>>>\nRecreate the attached screen.${teamBlock(team)}`,
         attachments: [image],
       },
       150_000,
@@ -460,11 +461,13 @@ async function writeFigmaScreen({ brief, frame, base, ask, image, team }) {
     const reply = await session.sendAndWait(
       {
         prompt:
-          `Brief:\n<<<\n${brief}\n>>>\nFrame regions (fixed):\n<<<\n${JSON.stringify(regions)}\n>>>` +
+          `Brief:\n<<<\n${fenced(brief)}\n>>>\nFrame regions (fixed):\n<<<\n${fenced(JSON.stringify(regions))}\n>>>` +
           (current
-            ? `\n\nCurrent content (JSON). Keep everything the change doesn't touch:\n<<<\n${JSON.stringify({ app: base.app, regions: current })}\n>>>`
+            ? `\n\nCurrent content (JSON). Keep everything the change doesn't touch:\n<<<\n${fenced(JSON.stringify({ app: base.app, regions: current }))}\n>>>`
             : "") +
-          (ask ? `\n\nRequested change (content only; the layout stays):\n<<<\n${ask}\n>>>` : "") +
+          (ask
+            ? `\n\nRequested change (content only; the layout stays):\n<<<\n${fenced(ask)}\n>>>`
+            : "") +
           (image
             ? "\n\nThe attached image is the design: match its words and what each region shows."
             : "") +
@@ -551,11 +554,11 @@ async function writeScreen(req) {
     const reply = await session.sendAndWait(
       {
         prompt:
-          `Brief:\n<<<\n${brief}\n>>>\nAgreed scope: ${willBuild || "(none)"}` +
+          `Brief:\n<<<\n${fenced(brief)}\n>>>\nAgreed scope: ${willBuild || "(none)"}` +
           (base
-            ? `\n\nCurrent screen (JSON). Keep everything the change doesn't touch:\n<<<\n${JSON.stringify(base)}\n>>>`
+            ? `\n\nCurrent screen (JSON). Keep everything the change doesn't touch:\n<<<\n${fenced(JSON.stringify(base))}\n>>>`
             : "") +
-          (ask ? `\n\nRequested change:\n<<<\n${ask}\n>>>` : "") +
+          (ask ? `\n\nRequested change:\n<<<\n${fenced(ask)}\n>>>` : "") +
           teamBlock(team),
       },
       base ? 150_000 : 90_000, // a revision writes the whole screen again,
@@ -828,7 +831,7 @@ async function draftPrd(req) {
         `- ${d.key}: ${d.title}. ${String(d.hint ?? "")}${only ? " (rewrite this section, improving what is there)" : ""}`,
     )
     .join("\n")
-  const prompt = `PRD title: ${String(title ?? "").slice(0, 120)}\n\nNotes and uploaded text:\n<<<\n${String(source ?? "").slice(0, 8000) || "(none)"}\n>>>\n\nSections already written:\n<<<\n${have || "(none)"}\n>>>\n\nTeam guidance:\n${String(team ?? "").slice(0, 2400)}\n\nWrite these sections:\n${asks}`
+  const prompt = `PRD title: ${String(title ?? "").slice(0, 120)}\n\nNotes and uploaded text:\n<<<\n${fenced(String(source ?? "").slice(0, 8000) || "(none)")}\n>>>\n\nSections already written:\n<<<\n${fenced(have || "(none)")}\n>>>\n\nTeam guidance:\n${String(team ?? "").slice(0, 2400)}\n\nWrite these sections:\n${asks}`
   const session = await openSession({
     model: "auto",
     availableTools: [],
@@ -935,7 +938,7 @@ async function suggestMemories(req) {
     ? existing.filter((t) => typeof t === "string").slice(0, 60)
     : []
   const what = kind === "spec" ? "Spec" : "Conversation"
-  const prompt = `${what}: ${String(title ?? "").slice(0, 120)}\n<<<\n${text.slice(0, 24000)}\n>>>\n\nExisting memories (don't repeat):\n${known.map((t) => `- ${t.slice(0, 160)}`).join("\n") || "(none)"}`
+  const prompt = `${what}: ${String(title ?? "").slice(0, 120)}\n<<<\n${fenced(text.slice(0, 24000))}\n>>>\n\nExisting memories (don't repeat):\n${known.map((t) => `- ${t.slice(0, 160)}`).join("\n") || "(none)"}`
   const session = await openSession({
     model: "auto",
     availableTools: [],
@@ -992,7 +995,7 @@ async function checkBrief(req) {
                 .slice(0, 4)
                 .join(", ")
             : "Product"
-        }\n\nBrief:\n<<<\n${brief}\n>>>${teamBlock(teamText(team))}`,
+        }\n\nBrief:\n<<<\n${fenced(brief)}\n>>>${teamBlock(teamText(team))}`,
       },
       90_000,
     )
@@ -1035,7 +1038,7 @@ async function runHooks(req) {
       .join("\n")
     const reply = await session.sendAndWait(
       {
-        prompt: `Steps:\n<<<\n${steps}\n>>>\n\nBrief:\n<<<\n${str(brief, 4000)}\n>>>\n\nScreen (JSON):\n<<<\n${JSON.stringify(screen)}\n>>>`,
+        prompt: `Steps:\n<<<\n${fenced(steps)}\n>>>\n\nBrief:\n<<<\n${fenced(str(brief, 4000))}\n>>>\n\nScreen (JSON):\n<<<\n${fenced(JSON.stringify(screen))}\n>>>`,
       },
       90_000,
     )
