@@ -105,7 +105,10 @@
       { className: "rw-intro" },
       // Beta: its own Primer Label above the title, read before the heading and outside it.
       rise(
-        h("span", { className: "Label Label--accent betalabel rw-betabadge", textContent: "Beta" }),
+        h("span", {
+          className: "Label Label--accent betalabel rw-betabadge",
+          textContent: "Open Beta",
+        }),
       ),
       rise(heading()),
       rise(h("span", { className: "rw-trace", ariaHidden: "true" })),
