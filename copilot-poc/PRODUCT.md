@@ -42,7 +42,7 @@ Copilot runs on the person's own Copilot seat (GitHub sign-in, one container per
 ## Evidence on Hand
 
 - Replica introduction video (YouTube `J2Z28CwIfsA`) and a still from it: `public/media/welcome-frame.jpg`.
-- Upstream reference: the NETWORK101/replica fork and its Storybook (network101.github.io/replica).
+- Upstream reference: the NETWORK101/replica fork and its Storybook (agentsandhumans-ai.github.io/replica).
 - No real customers, usage numbers or testimonials exist; do not invent them.
 
 ## Product Principles

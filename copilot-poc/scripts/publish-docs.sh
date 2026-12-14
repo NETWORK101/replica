@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publish docs-site/ to GitHub Pages at https://network101.github.io/replica/copilot/
+# Publish docs-site/ to GitHub Pages at https://agentsandhumans-ai.github.io/replica/copilot/
 # It adds or replaces only the copilot/ folder on the gh-pages branch, leaving the Storybook there untouched.
 # Run from a checkout of NETWORK101/replica: copilot-poc/scripts/publish-docs.sh
 set -euo pipefail
@@ -16,4 +16,4 @@ git -C "$work" add copilot
 if git -C "$work" diff --cached --quiet; then echo "Docs already up to date."; exit 0; fi
 git -C "$work" commit -q -m "docs: publish Replica Copilot documentation"
 git -C "$work" push -q "$remote" HEAD:gh-pages
-echo "Published: https://network101.github.io/replica/copilot/"
+echo "Published: https://agentsandhumans-ai.github.io/replica/copilot/"

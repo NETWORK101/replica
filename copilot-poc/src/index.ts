@@ -2,6 +2,7 @@ import { Container, getContainer } from "@cloudflare/containers"
 import {
   USAGE_DAYS_KEPT,
   dayOf,
+  reportHtml,
   shortHash,
   summarize,
   tallyKeys,
@@ -552,6 +553,26 @@ export default {
           .filter(Boolean)
         if (!readers.includes(login.toLowerCase())) return json(404, { error: "not-found" })
         return json(200, await metricsInbox(env).usage())
+      }
+      // The same totals as a page to open each day, with the newest feedback notes under them.
+      if (request.method === "GET" && path === "/api/usage/report") {
+        const readers = (env.FEEDBACK_READERS ?? "")
+          .split(",")
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean)
+        if (!readers.includes(login.toLowerCase())) return json(404, { error: "not-found" })
+        const [usage, feedback] = await Promise.all([
+          metricsInbox(env).usage(),
+          feedbackInbox(env).listFeedback(),
+        ])
+        return new Response(reportHtml(usage, feedback), {
+          headers: {
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-store",
+            "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
+            "x-content-type-options": "nosniff",
+          },
+        })
       }
       if (request.method === "GET" && path === "/api/copilot-check")
         return json(200, await seat(env, login).checkCopilot())
@@ -1298,11 +1319,13 @@ export class CopilotSeat extends Container<Env> {
           await this.retireSeat()
         }
       }
+      const fresh = !this.ctx.container?.running
       await this.startAndWaitForPorts({
         ports: 8080,
         startOptions: { envVars: { COPILOT_GITHUB_TOKEN: token } },
       })
       await this.ctx.storage.put("seat-generation", signIn)
+      if (fresh) await this.report("container_started")
     })
     this.seatGate = turn.catch(() => {})
     await turn
@@ -1580,9 +1603,12 @@ export class CopilotSeat extends Container<Env> {
     } catch {
       /* analytics never breaks the action it records */
     }
+    await this.report(n, repo)
+  }
+  // The deployment's totals get a name, this seat's opaque id and a hash of the repository: no login, no repository
+  // name, nothing from the event itself. A failure here never breaks what it counts.
+  private async report(n: string, repo: string | null = null) {
     try {
-      // The deployment's totals get the event's name, this seat's opaque id and a hash of the repository: no login,
-      // no repository name, nothing from the event itself.
       await metricsInbox(this.env).tally({
         n,
         who: this.ctx.id.toString().slice(0, 20),
@@ -1590,7 +1616,7 @@ export class CopilotSeat extends Container<Env> {
         repo: repo ? await shortHash(repo) : null,
       })
     } catch {
-      /* neither do the totals */
+      /* totals are best effort */
     }
   }
 

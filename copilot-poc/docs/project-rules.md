@@ -1,7 +1,7 @@
 # Project rules: what Copilot is told, and what is checked
 
 The full list of default guardrails, skills, hooks and project defaults is on the
-[docs page](https://network101.github.io/replica/copilot/#project-rules). `DEFAULT_CUSTOM` in `src/index.ts` is the
+[docs page](https://agentsandhumans-ai.github.io/replica/copilot/#project-rules). `DEFAULT_CUSTOM` in `src/index.ts` is the
 source. `tests/project-rules.test.mjs` fails when the two differ.
 
 ## What went wrong (2026-12-13)

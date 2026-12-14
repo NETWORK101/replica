@@ -1,7 +1,7 @@
 # Interactions → Replica Storybook patterns
 
 Each main interaction in the Copilot app follows a story in the Replica Storybook
-(https://network101.github.io/replica/). Story links are `?path=/story/<id>`. Story ids were
+(https://agentsandhumans-ai.github.io/replica/). Story links are `?path=/story/<id>`. Story ids were
 checked against the published `index.json` on 2026-12-11.
 
 | Interaction in this app | Storybook pattern (story id) | How this app follows it |
