@@ -14,6 +14,10 @@
  * folder. --lan binds every interface for testing on a phone over Wi-Fi, and
  * makes everything under the root readable by anyone on that network while it
  * runs.
+ *
+ * Only requests addressed to this machine are answered (localhost, 127.0.0.1,
+ * and with --lan its own network addresses), so a website that points its own
+ * domain at 127.0.0.1 can't read the files.
  */
 import http from "node:http";
 import fs from "node:fs";
@@ -23,7 +27,8 @@ import path from "node:path";
 const argv = process.argv.slice(2);
 const arg = (n, d) => { const i = argv.indexOf(n); return i > -1 && argv[i + 1] ? argv[i + 1] : d; };
 
-const ROOT = path.resolve(arg("--root", "."));
+// Links resolved, so a file is compared with where the root really is.
+const ROOT = fs.realpathSync(path.resolve(arg("--root", ".")));
 const PORT = parseInt(arg("--port", "4500"), 10);
 const LAN = argv.includes("--lan");
 const HOST = LAN ? "0.0.0.0" : "127.0.0.1";
@@ -38,7 +43,21 @@ const TYPES = {
   ".svg": "image/svg+xml", ".woff2": "font/woff2",
 };
 
+const lanAddresses = () => Object.values(os.networkInterfaces())
+  .flatMap((addrs) => addrs || [])
+  .filter((a) => a.family === "IPv4" && !a.internal)
+  .map((a) => a.address);
+
+// Read per request, so a phone test survives the laptop changing networks.
+function allowedHost(host) {
+  const names = ["localhost", "127.0.0.1", ...(LAN ? lanAddresses() : [])];
+  return names.some((n) => host === `${n}:${PORT}` || (PORT === 80 && host === n));
+}
+
 http.createServer((req, res) => {
+  if (!allowedHost((req.headers.host || "").toLowerCase())) {
+    res.writeHead(403).end("forbidden host"); return;
+  }
   // A malformed escape (e.g. /%E0%A4%A) makes decodeURIComponent throw, which
   // would otherwise take the whole server down.
   let url;
@@ -49,7 +68,10 @@ http.createServer((req, res) => {
   // Refuse to serve outside the root even if the path walks up.
   if (file !== ROOT && !file.startsWith(BASE)) { res.writeHead(403).end("forbidden"); return; }
   if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, "index.html");
-  if (!fs.existsSync(file)) { res.writeHead(404).end("not found"); return; }
+  // realpath also follows links: one inside the root can't serve a file outside it.
+  try { file = fs.realpathSync(file); }
+  catch { res.writeHead(404).end("not found"); return; }
+  if (!file.startsWith(BASE)) { res.writeHead(403).end("forbidden"); return; }
 
   const ext = path.extname(file).toLowerCase();
   const stat = fs.statSync(file);
@@ -65,10 +87,6 @@ http.createServer((req, res) => {
 }).listen(PORT, HOST, () => {
   console.log(`scrollcraft: ${ROOT}\n  http://localhost:${PORT}`);
   if (!LAN) return;
-  for (const addrs of Object.values(os.networkInterfaces())) {
-    for (const a of addrs || []) {
-      if (a.family === "IPv4" && !a.internal) console.log(`  http://${a.address}:${PORT}  (LAN)`);
-    }
-  }
+  for (const address of lanAddresses()) console.log(`  http://${address}:${PORT}  (LAN)`);
   console.log("  --lan: everything under the root is readable by anyone on this network until you stop the server.");
 });
