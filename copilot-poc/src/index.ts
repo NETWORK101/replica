@@ -1,4 +1,13 @@
 import { Container, getContainer } from "@cloudflare/containers"
+import {
+  USAGE_DAYS_KEPT,
+  dayOf,
+  shortHash,
+  summarize,
+  tallyKeys,
+  tallyWrites,
+  type Tally,
+} from "./usage"
 import { briefFrom, chatHistory } from "./conversation"
 import { idledOut } from "./idle"
 import {
@@ -178,6 +187,10 @@ async function githubUser(token: string): Promise<{ login: string; id: number } 
   return user.login && typeof user.id === "number" ? { login: user.login, id: user.id } : null
 }
 // One shared inbox for feedback. It's a Durable Object of the seat class that never starts a container.
+// Usage totals for the people who run this deployment: counts only (src/usage.ts).
+function metricsInbox(env: Env) {
+  return getContainer(env.COPILOT_SEAT, "inbox:metrics")
+}
 function feedbackInbox(env: Env) {
   return getContainer(env.COPILOT_SEAT, "inbox:feedback")
 }
@@ -532,6 +545,14 @@ export default {
         if (!readers.includes(login.toLowerCase())) return json(404, { error: "not-found" })
         return json(200, { feedback: await feedbackInbox(env).listFeedback() })
       }
+      if (request.method === "GET" && path === "/api/usage") {
+        const readers = (env.FEEDBACK_READERS ?? "")
+          .split(",")
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean)
+        if (!readers.includes(login.toLowerCase())) return json(404, { error: "not-found" })
+        return json(200, await metricsInbox(env).usage())
+      }
       if (request.method === "GET" && path === "/api/copilot-check")
         return json(200, await seat(env, login).checkCopilot())
       // The repository picker: names only, through the person's own sign-in (no repository scope, so public repositories).
@@ -749,7 +770,7 @@ export default {
           url: result.url,
           number: result.number,
         })
-        if (!result.reused) await seat(env, login).track("pull_request_opened", sessionId)
+        if (!result.reused) await seat(env, login).track("pull_request_opened", sessionId, repo)
         if (!result.reused)
           await seat(env, login).addNote({
             kind: "pr",
@@ -1552,13 +1573,39 @@ export class CopilotSeat extends Container<Env> {
     await this.ensureEventExpiry(events)
   }
 
-  async track(n: EventName, o: string | null = null) {
+  async track(n: EventName, o: string | null = null, repo: string | null = null) {
     try {
       const events = await this.pruneEvents({ n, at: Date.now(), o: o ? o.slice(0, 64) : null })
       await this.ensureEventExpiry(events)
     } catch {
       /* analytics never breaks the action it records */
     }
+    try {
+      // The deployment's totals get the event's name, this seat's opaque id and a hash of the repository: no login,
+      // no repository name, nothing from the event itself.
+      await metricsInbox(this.env).tally({
+        n,
+        who: this.ctx.id.toString().slice(0, 20),
+        at: Date.now(),
+        repo: repo ? await shortHash(repo) : null,
+      })
+    } catch {
+      /* neither do the totals */
+    }
+  }
+
+  // ---- Usage totals: these two run only on the shared "inbox:metrics" object ----
+  async tally(t: Tally) {
+    const stored = await this.ctx.storage.get(tallyKeys(t))
+    await this.ctx.storage.put(tallyWrites(t, stored))
+  }
+  async usage() {
+    const stored = await this.ctx.storage.list({ prefix: "m" })
+    const oldest = dayOf(Date.now() - USAGE_DAYS_KEPT * 86_400_000)
+    const old = [...stored.keys()].filter((k) => /^m[xu]:/.test(k) && k.slice(3, 13) < oldest)
+    for (let i = 0; i < old.length; i += 128) await this.ctx.storage.delete(old.slice(i, i + 128))
+    for (const k of old) stored.delete(k)
+    return summarize(stored, Date.now())
   }
 
   async analytics() {
@@ -3810,7 +3857,12 @@ export class CopilotSeat extends Container<Env> {
         ...(via ? { agent: await this.getAgentMode() } : {}),
       })
       if (!(await commit())) return json(404, { error: "not-found" })
-      if (firstMessage) await this.track("prototype_registered", session.id)
+      if (firstMessage)
+        await this.track(
+          "prototype_registered",
+          session.id,
+          (session as { repo?: string }).repo ?? null,
+        )
       await this.track("plan_checked", session.id)
       return json(200, { kind: "plan", plan, lenses, ms, setup: receipt })
     }
