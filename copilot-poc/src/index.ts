@@ -1,4 +1,7 @@
 import { Container, getContainer } from "@cloudflare/containers"
+import { briefFrom, chatHistory } from "./conversation"
+import { idledOut } from "./idle"
+import { withRecovery } from "./seat-recovery"
 
 interface Env {
   COPILOT_SEAT: DurableObjectNamespace<CopilotSeat>
@@ -396,6 +399,11 @@ export default {
       // like a first visit.
       if (!login)
         return json(401, { error: cookie(request, "cps") ? "session-ended" : "signed-out" })
+      // The browser reports that the person is still there (see src/idle.ts).
+      if (path === "/api/active" && request.method === "POST") {
+        await seat(env, login).active()
+        return json(200, { ok: true })
+      }
       if (path === "/api/me")
         return json(200, {
           login,
@@ -940,14 +948,20 @@ export default {
           .replace(/</g, "&lt;")
           .replace(/>/g, "&gt;")
           .replace(/"/g, "&quot;")
-        html = html.replace("</head>", `  <meta name="preview-state" content="${attr}" />\n  </head>`)
+        html = html.replace(
+          "</head>",
+          `  <meta name="preview-state" content="${attr}" />\n  </head>`,
+        )
       }
       const res = new Response(html, { status: stored ? 200 : 404 })
       res.headers.set("content-type", "text/html; charset=utf-8")
       for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.headers.set(k, v)
       res.headers.set(
         "content-security-policy",
-        SECURITY_HEADERS["content-security-policy"].replace("frame-ancestors 'none'", "frame-ancestors 'self'"),
+        SECURITY_HEADERS["content-security-policy"].replace(
+          "frame-ancestors 'none'",
+          "frame-ancestors 'self'",
+        ),
       )
       return res
     }
@@ -974,7 +988,7 @@ export default {
 // One per person: holds their encrypted token, their hourly cap and their Copilot container.
 export class CopilotSeat extends Container<Env> {
   defaultPort = 8080
-  sleepAfter = "10m"
+  sleepAfter = "3m"
   enableInternet = true
 
   async setToken(token: string, githubId: number) {
@@ -1014,10 +1028,11 @@ export class CopilotSeat extends Container<Env> {
     await this.ctx.storage.put({
       "github-id": githubId,
       "signed-in-until": Date.now() + SESSION_HOURS * 3600_000,
+      "last-active": Date.now(),
       "session-generation": generation,
       token: `${b64url(iv)}.${b64url(sealed)}`,
     })
-    await this.stop().catch(() => {}) // the next request starts a container with the new token
+    await this.retireSeat() // the next request starts a container with the new token
     return generation
   }
 
@@ -1106,7 +1121,7 @@ export class CopilotSeat extends Container<Env> {
       "figma-token",
       "figma-user",
     ])
-    await this.stop().catch(() => {})
+    await this.retireSeat()
     await this.ctx.storage.put("github-id", githubId)
     return { adopted: true }
   }
@@ -1133,16 +1148,103 @@ export class CopilotSeat extends Container<Env> {
   private localOnline() {
     return Date.now() - this.localSeen < 45_000
   }
-  private async ensureCloudSeat(token: string) {
-    if ((await this.getAgentMode()) !== "cloud") return
-    await this.startAndWaitForPorts({
-      ports: 8080,
-      startOptions: { envVars: { COPILOT_GITHUB_TOKEN: token } },
+  // ---- Cloud container ----
+  // A container keeps the GitHub token it started with, and those tokens expire. So each container is stamped with
+  // the sign-in it was started for, and one from any other sign-in is replaced before it is asked anything.
+  private seatGate: Promise<unknown> = Promise.resolve()
+  private cloudAsks = 0
+  private async readySeat() {
+    const turn = this.seatGate.then(async () => {
+      const token = await this.token()
+      if (!token) throw new Error("signed-out")
+      const signIn = (await this.ctx.storage.get<string>("session-generation")) ?? "none"
+      if (this.ctx.container?.running) {
+        if ((await this.ctx.storage.get<string>("seat-generation")) !== signIn) {
+          console.log("seat: replacing a container from another sign-in")
+          await this.retireSeat()
+        }
+      }
+      await this.startAndWaitForPorts({
+        ports: 8080,
+        startOptions: { envVars: { COPILOT_GITHUB_TOKEN: token } },
+      })
+      await this.ctx.storage.put("seat-generation", signIn)
     })
+    this.seatGate = turn.catch(() => {})
+    await turn
+  }
+  // Ends the container for certain (SIGKILL). It keeps nothing: conversations live in this object's storage.
+  private async retireSeat() {
+    await this.ctx.storage.delete("seat-generation")
+    if (!this.ctx.container?.running) return
+    await Promise.race([
+      this.destroy().catch((error) =>
+        console.error("seat: destroy failed", error?.name ?? "error"),
+      ),
+      new Promise((resolve) => setTimeout(resolve, 10_000)),
+    ])
+  }
+  // The library only sends SIGTERM here, which a container can ignore forever while holding an instance and a token.
+  override async onActivityExpired() {
+    console.log("seat: idle, ending the container")
+    await this.retireSeat()
+    await this.idleOut()
+  }
+  // ---- Inactivity (src/idle.ts) ----
+  async active() {
+    await this.ctx.storage.put("last-active", Date.now())
+  }
+  // True when the person has been inactive too long; signs them out (and ends the container) the first time.
+  private async idleOut(): Promise<boolean> {
+    const last = await this.ctx.storage.get<number>("last-active")
+    if (last === undefined) await this.active()
+    if (this.cloudAsks > 0 || !idledOut(last, Date.now())) return false
+    if (await this.ctx.storage.get("token")) {
+      console.log("seat: signed out after inactivity")
+      await this.forget()
+    }
+    return true
+  }
+  private async cloudFetch(req: Request, port: number): Promise<Response> {
+    const body = req.method === "POST" ? await req.text() : undefined
+    this.cloudAsks++
+    await this.active()
+    let streaming = false
+    let waited = false
+    try {
+      const reply = await withRecovery({
+        ready: () => this.readySeat(),
+        send: () =>
+          this.containerFetch(
+            new Request(req.url, { method: req.method, headers: req.headers, body }),
+            port,
+          ),
+        replace: async (code) => {
+          console.log("seat: recovering from", code)
+          // Another answer is being written in this container: ask once more before ending it for both.
+          if (this.cloudAsks > 1 && !waited && code !== "seat-down") {
+            waited = true
+            await new Promise((resolve) => setTimeout(resolve, 1000))
+          } else await this.retireSeat()
+        },
+      })
+      if (!reply.body) return reply
+      // The ask lasts until its last word, not its first.
+      const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>()
+      streaming = true
+      reply.body
+        .pipeTo(writable)
+        .catch(() => {})
+        .finally(() => (this.cloudAsks--, this.active()))
+      return new Response(readable, reply)
+    } finally {
+      if (!streaming) this.cloudAsks--
+    }
   }
   async copilotFetch(req: Request, port = 8080): Promise<Response> {
-    if ((await this.getAgentMode()) !== "local") return this.containerFetch(req, port)
+    if ((await this.getAgentMode()) !== "local") return this.cloudFetch(req, port)
     if (!this.localOnline()) return json(503, { error: "local-offline" })
+    await this.active()
     const id = crypto.randomUUID()
     const job: LocalJob = {
       id,
@@ -1262,6 +1364,7 @@ export class CopilotSeat extends Container<Env> {
   }
 
   async validSession(id: number, generation: string): Promise<boolean> {
+    if (await this.idleOut()) return false
     const values = await this.ctx.storage.get(["github-id", "session-generation"])
     return values.get("github-id") === id && values.get("session-generation") === generation
   }
@@ -1274,7 +1377,7 @@ export class CopilotSeat extends Container<Env> {
       "signed-in-until",
       "session-generation",
     ])
-    await this.stop().catch(() => {})
+    await this.retireSeat()
   }
 
   private async token(): Promise<string | null> {
@@ -1514,7 +1617,6 @@ export class CopilotSeat extends Container<Env> {
       const token = await this.token()
       if (!token) return json(401, { error: "signed-out" })
       if (!(await this.takeAsk())) return json(429, { error: "capped" })
-      await this.ensureCloudSeat(token)
       const existing = (await this.readMemories())
         .filter((m) => m.repo === repo && m.status !== "forgotten")
         .map((m) => m.text)
@@ -1601,7 +1703,6 @@ export class CopilotSeat extends Container<Env> {
     }
     if (!evidence.length) return json(400, { error: "no-evidence" })
     if (!(await this.takeAsk())) return json(429, { error: "capped" })
-    await this.ensureCloudSeat(token)
     const before = (await this.ctx.storage.get<Learning[]>("learnings")) ?? []
     const reply = await this.copilotFetch(
       new Request("https://seat/learn", {
@@ -2086,7 +2187,6 @@ export class CopilotSeat extends Container<Env> {
     const token = await this.token()
     if (!token) return json(401, { error: "signed-out" })
     if (!(await this.takeAsk())) return json(429, { error: "capped" })
-    await this.ensureCloudSeat(token)
     const brief =
       (t.brief || templateBrief(t)) +
       defaultsPrompt(await this.getCustom()) +
@@ -2531,7 +2631,6 @@ export class CopilotSeat extends Container<Env> {
     const token = await this.token()
     if (!token) return json(401, { error: "signed-out" })
     if (!(await this.takeAsk())) return json(429, { error: "capped" })
-    await this.ensureCloudSeat(token)
     const linked = before.sessionId
       ? await this.ctx.storage.get<Session>(`session:${before.sessionId}`)
       : null
@@ -2722,7 +2821,6 @@ export class CopilotSeat extends Container<Env> {
     const token = await this.token()
     if (!token) return { ok: false, reason: "signed-out" }
     try {
-      await this.ensureCloudSeat(token)
       const reply = await this.copilotFetch(new Request("https://seat/check"), 8080)
       return reply.ok
         ? ((await reply.json()) as {
@@ -2948,10 +3046,12 @@ export class CopilotSeat extends Container<Env> {
     if (hit.owner === undefined || hit.owner !== (await this.ctx.storage.get<number>("github-id")))
       return null // made by a different account
     if (
+      (await this.idleOut()) ||
       !(await this.ctx.storage.get<string>("token")) ||
       ((await this.ctx.storage.get<number>("signed-in-until")) ?? 0) < Date.now()
     )
       return null
+    if (purpose === "mcp") await this.active() // an agent at work is activity
     if (!hit.lastUsed || Date.now() - hit.lastUsed > 60_000) {
       hit.lastUsed = Date.now()
       await this.ctx.storage.put("agent-tokens", tokens)
@@ -3054,7 +3154,6 @@ export class CopilotSeat extends Container<Env> {
     const token = await this.token()
     if (!token) return json(401, { error: "signed-out" })
     if (!(await this.takeAsk())) return json(429, { error: "capped" })
-    await this.ensureCloudSeat(token)
 
     // Build it: Copilot writes the prototype's first screen (data only, validated in the container), kept with the session.
     if (path === "/screen") {
@@ -3066,12 +3165,8 @@ export class CopilotSeat extends Container<Env> {
       const layout = (session as { layout?: string }).layout
         ? `\n\nStart from this layout and fill its blocks for the brief: ${(session as { layout?: string }).layout}`
         : ""
-      const brief =
-        session.messages
-          .filter((m) => m.role === "user")
-          .map((m) => m.text)
-          .join("\n\n")
-          .slice(-(4000 - layout.length)) + layout
+      // A revision starts from the current screen, which already holds the earlier fixes.
+      const brief = briefFrom(session.messages, 4000 - layout.length, { fixes: !revise }) + layout
       const planned = [...session.messages].reverse().find((m) => m.plan)
       const plan = planned?.plan ?? null
       const designImage = session.figma?.imageId
@@ -3184,14 +3279,7 @@ export class CopilotSeat extends Container<Env> {
         (await this.learningsPrompt()) +
         (await this.memoriesPrompt((session as { repo?: string }).repo))
       const brief =
-        session.messages
-          .filter((m) => m.role === "user")
-          .map((m) => m.text)
-          .join("\n\n")
-          .slice(-(4000 - team.length - layout.length)) +
-        layout +
-        team +
-        lensBlock
+        briefFrom(session.messages, 4000 - team.length - layout.length) + layout + team + lensBlock
       const started = Date.now()
       const reply = await this.copilotFetch(
         new Request("https://seat/brief", {
@@ -3221,10 +3309,7 @@ export class CopilotSeat extends Container<Env> {
       return json(200, { kind: "plan", plan, lenses, ms })
     }
 
-    const history = session.messages.slice(-60).map((m) => ({
-      role: m.role,
-      text: m.text,
-    }))
+    const history = chatHistory(session.messages)
     session.messages.push({
       role: "user",
       text: message,
@@ -3709,7 +3794,13 @@ interface FigmaTemplate extends FigmaRef {
 }
 const FIGMA_API = "https://api.figma.com/v1"
 // Seat keys that hold credentials: never exported, cleared on sign-out (figma) and on adoption.
-const CREDENTIAL_KEYS = new Set(["token", "figma-token", "agent-tokens", "session-generation"])
+const CREDENTIAL_KEYS = new Set([
+  "token",
+  "figma-token",
+  "agent-tokens",
+  "session-generation",
+  "seat-generation",
+])
 const FIGMA_TOKEN_RE = /^figd_[A-Za-z0-9_-]{20,200}$/
 // A frame link from the Figma editor: /design (or /file, /proto) /<fileKey>/...?node-id=12-34
 function parseFigmaLink(raw: string): { url: string; fileKey: string; nodeId: string } | null {
