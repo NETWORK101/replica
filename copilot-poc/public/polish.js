@@ -896,6 +896,13 @@
         ),
       )
     }
+    // Resolving or reopening from inside a note finishes with it: back to the active list, where the result shows.
+    function leaveThread(change, note) {
+      threadId = null
+      view = "active"
+      change([note.id])
+      panel.querySelector(".ppfilter, button")?.focus()
+    }
     function threadView(note) {
       const messages = el(
         "ol",
@@ -922,13 +929,21 @@
           note.status !== "resolved"
             ? el(
                 "button",
-                { type: "button", className: "btn small", onclick: () => resolve([note.id]) },
+                {
+                  type: "button",
+                  className: "btn small",
+                  onclick: () => leaveThread(resolve, note),
+                },
                 icon("check"),
                 "Mark as resolved",
               )
             : el(
                 "button",
-                { type: "button", className: "btn small", onclick: () => reopen([note.id]) },
+                {
+                  type: "button",
+                  className: "btn small",
+                  onclick: () => leaveThread(reopen, note),
+                },
                 icon("undo"),
                 "Return to active",
               ),
