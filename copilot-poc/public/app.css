@@ -6757,6 +6757,26 @@ button.card.figmacard {
 .figmaerr:empty {
   display: none;
 }
+.figmafail:empty {
+  display: none;
+}
+.figmafail {
+  margin-top: 8px;
+  border: 1px solid var(--danger);
+  background: var(--danger-bg);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.figmafail strong,
+.figmafail > span {
+  display: block;
+}
+.figmafail .figmarow:empty {
+  display: none;
+}
+.figmafail .figmarow {
+  margin-top: 8px;
+}
 .figmaerr {
   margin: 0;
   color: var(--fgColor-danger, #d1242f);

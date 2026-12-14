@@ -7823,7 +7823,120 @@ const FIGMA_ERRORS = {
   capped: "You've used your 20 Copilot asks for this hour. Try again later.",
   "signed-out": "Sign in again to use Copilot.",
 }
-const figmaError = (code) => FIGMA_ERRORS[code] ?? "Something went wrong. Try again."
+const figmaError = (code) =>
+  FIGMA_ERRORS[code] ??
+  REFUSALS[code]?.join(" ") ??
+  "That didn't work, and Replica can't tell why. Reload the page and try again. Your work is saved."
+// When Copilot can't build or change a template's screen: what happened, what to do next, and the button that does
+// it. `next` is "retry" (ask again), "reload" (the page is stale, or the answer may have landed) or "wait" (asking
+// again now can't work). Codes are the ones the seat and the container return.
+const BUILD_PROBLEMS = {
+  unreadable: [
+    "Copilot's screen came back in a form Replica couldn't read.",
+    "This happens now and then when Copilot rebuilds a screen from a picture, and a second try usually works.",
+    "retry",
+  ],
+  timeout: [
+    "Copilot took too long to answer.",
+    "Busy screens take longer. Try again; if it keeps happening, use a simpler screenshot.",
+    "retry",
+  ],
+  copilot: [
+    "Copilot couldn't answer just now.",
+    "Replica restarted your Copilot agent and asked again, with no luck. Give it a minute, then try again.",
+    "retry",
+  ],
+  "seat-down": [
+    "Your Copilot agent didn't start.",
+    "Replica tried to restart it. Give it a minute, then try again.",
+    "retry",
+  ],
+  "rate-limited": [
+    "GitHub is limiting your Copilot requests.",
+    "Wait a few minutes, then try again.",
+    "retry",
+  ],
+  "local-offline": [REFUSALS["local-offline"][0], REFUSALS["local-offline"][1], "retry"],
+  "local-timeout": [REFUSALS["local-timeout"][0], REFUSALS["local-timeout"][1], "retry"],
+  network: [
+    "The connection dropped before Copilot finished.",
+    "Copilot may have finished anyway. Reload the page to check; if the screen isn't there, build it again.",
+    "reload",
+  ],
+  "signed-out": [
+    "You're signed out.",
+    "Reload the page and sign in again, then come back to this template.",
+    "reload",
+  ],
+  "copilot-auth": [
+    "GitHub didn't accept your Copilot sign-in.",
+    "Sign out and sign in again to renew it, then come back to this template.",
+    "wait",
+  ],
+  "bad-origin": ["That request was refused.", "Reload the page and try again.", "reload"],
+  "not-found": [
+    "This template isn't here any more.",
+    "It may have been deleted in another tab. Reload the page to see your templates.",
+    "reload",
+  ],
+  capped: [
+    "You've used your 20 Copilot asks for this hour.",
+    "They come back gradually. Come back to this template later and build it then.",
+    "wait",
+  ],
+  quota: [REFUSALS.quota[0], "Check your usage in GitHub's Copilot settings.", "wait"],
+  policy: [REFUSALS.policy[0], REFUSALS.policy[1], "wait"],
+  "no-copilot": [REFUSALS["no-copilot"][0], REFUSALS["no-copilot"][1], "wait"],
+  "too-long": [
+    "This is too much for Copilot to take in at once.",
+    "Shorten the brief under Details, or ask for a smaller change, then try again.",
+    "retry",
+  ],
+}
+// fails: how many times in a row this has failed on this page. A second failure of the same kind gets different advice.
+function buildProblem(code, { building, fails = 1 } = {}) {
+  const [what, advice, next] = BUILD_PROBLEMS[code === "figma-unreachable" ? "network" : code] ?? [
+    building ? "Copilot couldn't build the screen." : "Copilot couldn't make that change.",
+    "Replica can't tell why. Try again; if it fails again, reload the page.",
+    "retry",
+  ]
+  const again =
+    next === "retry" && fails > 1
+      ? building
+        ? "That's twice in a row. Reload the page and try once more, or add a line above about what matters most on this screen."
+        : "That's twice in a row. Reload the page and try once more, or ask for a smaller change."
+      : advice
+  const kept = building
+    ? "Your template and its picture are saved."
+    : "The screen is unchanged and your request is still in the box."
+  return { what, advice: `${again} ${kept}`, next, reload: next === "reload" || fails > 1 }
+}
+function showBuildProblem(node, problem, retry) {
+  node.replaceChildren(
+    el("strong", { textContent: problem.what }),
+    el("span", { textContent: problem.advice }),
+    el(
+      "div",
+      { className: "figmarow" },
+      problem.next === "retry"
+        ? el("button", {
+            type: "button",
+            className: "btn",
+            textContent: "Try again",
+            onclick: retry,
+          })
+        : null,
+      problem.reload
+        ? el("button", {
+            type: "button",
+            className: "btn",
+            textContent: "Reload the page",
+            onclick: () => location.reload(),
+          })
+        : null,
+    ),
+  )
+}
 async function figmaPost(path, body = {}) {
   try {
     const r = await fetch(`api/figma/${path}`, {
@@ -8220,7 +8333,8 @@ function drawFigmaTemplate(page, t, rerender) {
       ? "Add a filter bar above the table"
       : "Optional: anything to change while building it",
   })
-  const changeStatus = el("p", { className: "small figmaerr", role: "status" })
+  const changeStatus = el("div", { className: "small figmafail", role: "alert" })
+  let buildFails = 0
   const apply = el("button", {
     type: "submit",
     className: "btn primary",
@@ -8275,7 +8389,14 @@ function drawFigmaTemplate(page, t, rerender) {
     })
     apply.disabled = false
     apply.textContent = label
-    if (!r.ok) return (changeStatus.textContent = figmaError(r.error))
+    if (!r.ok) {
+      buildFails += 1
+      return showBuildProblem(
+        changeStatus,
+        buildProblem(r.error, { building: !t.screen, fails: buildFails }),
+        () => changeForm.requestSubmit(),
+      )
+    }
     toast(t.screen ? "Copilot changed the template" : "Copilot built the template's screen")
     rerender(r.data.template)
   })
