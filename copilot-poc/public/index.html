@@ -669,6 +669,24 @@
               </svg>
               Templates</a
             >
+            <a class="snav" href="#/settings/security" data-set="security"
+              ><svg
+                class="ic"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"
+                />
+                <path d="m9 12 2 2 4-4" />
+              </svg>
+              Security</a
+            >
             <h2>Copilot</h2>
             <a class="snav" href="#/settings/copilot" data-set="copilot"
               ><svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
@@ -774,11 +792,63 @@
                 Restore all default templates
               </button>
             </section>
+            <section id="set-security" hidden>
+              <h2 class="sh">Security</h2>
+              <p class="muted">What protects your account, and what has happened on it.</p>
+              <div class="mcpblock">
+                <h3>How access works</h3>
+                <dl class="secfacts">
+                  <dt>Your GitHub sign-in</dt>
+                  <dd>
+                    Asks for no repository access. It's stored encrypted, and you're signed out
+                    after three minutes without activity, or after eight hours.
+                  </dd>
+                  <dt>Your computer (Local agent)</dt>
+                  <dd>
+                    Connects only after you approve a code. Its key lasts up to seven days, renews
+                    itself, and is kept in a file only your account on that computer can read. If an
+                    old key is used again, the computer is disconnected. The connection ends after
+                    30 days without Copilot work. <a href="#/settings/copilot">See your computer</a>
+                  </dd>
+                  <dt>Agent tokens (MCP)</dt>
+                  <dd>
+                    Last 30 days and work only while you're signed in. Replica keeps a fingerprint,
+                    not the token. <a href="#/settings/agents">See your tokens</a>
+                  </dd>
+                  <dt>Pull requests</dt>
+                  <dd>
+                    Open only when you choose Create PR, on a repository you can already push to.
+                  </dd>
+                </dl>
+              </div>
+              <div class="mcpblock">
+                <h3>Stay safe</h3>
+                <ul class="sectips">
+                  <li>Approve a code only if you just started the connector yourself.</li>
+                  <li>
+                    Keep agent tokens in an environment variable, never in a file you commit or a
+                    chat.
+                  </li>
+                  <li>
+                    See something below you don't recognize? Disconnect the computer or revoke the
+                    token, then sign out.
+                  </li>
+                </ul>
+              </div>
+              <div class="mcpblock">
+                <h3 id="seclogh">Recent activity</h3>
+                <p class="muted small">
+                  The last 100 events, kept for 90 days. The list is in your own account's storage.
+                </p>
+                <ul class="seclog" id="securitylog" aria-labelledby="seclogh"></ul>
+              </div>
+            </section>
             <section id="set-copilot" hidden>
               <h2 class="sh">Copilot connection</h2>
               <p class="muted">
                 Choose where Copilot runs. Your conversations stay here if you switch.
               </p>
+              <p class="kerr" id="pairnotice" role="alert" hidden></p>
               <div id="agentstatus"></div>
               <div class="agents" id="agentcards"></div>
               <div class="localsetup" id="localsetup" hidden></div>
@@ -807,7 +877,7 @@
                 <h3>Tokens</h3>
                 <p class="muted small">
                   Give each agent its own token, up to five. Messages show the token's name, and you
-                  can revoke one without affecting the others. Tokens last 90 days and work only
+                  can revoke one without affecting the others. Tokens last 30 days and work only
                   while you're signed in. Replica signs you out after three minutes without activity
                   from you or an agent, and eight hours after you sign in.
                 </p>

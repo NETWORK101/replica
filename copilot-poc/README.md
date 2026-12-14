@@ -28,7 +28,7 @@ Full guide to every capability: **[Replica Copilot documentation](https://networ
 | Area | What it does |
 | --- | --- |
 | **Sign in** | GitHub sign-in that asks for **no repository access**. Copilot runs on your own seat, 20 asks an hour. |
-| **Copilot connection** | A cloud agent (a private container, signed in as you) or a local agent (Copilot on your computer, through the `replica-local` connector). |
+| **Copilot connection** | A cloud agent (a private container, signed in as you) or a local agent (Copilot on your computer, through the `replica-local` connector, approved with a code). |
 | **Templates** | 12 low-fidelity starting layouts (dashboard, issue tracker, board, settings, docs and more), so there's never a blank canvas. Pastel accents: lavender for actions, mint for data, peach for people. |
 | **Lenses** | Product, Engineering, Design and Content. Each lens has an editable file (`product.md`, `engineering.md`, `design.md`, `content.md`) in **Customize**; ticked lenses shape every brief. |
 | **The + menu** | Attach files or a folder, pick repository files (`@`), issues (`#`) or past sessions (`&`), and start a document, spreadsheet, deck or Markdown file. |
@@ -124,7 +124,14 @@ Each person's Copilot runs in a container that can be gone, stuck or holding an 
 - **Sign-in asks for no repository scope.** The GitHub token is sealed with AES-GCM in the person's own Durable Object.
 - **Sessions are bound to the permanent GitHub id**, not just the login. If an account's owner can't be confirmed,
   sign-in is **held**; nothing is ever cleared automatically.
-- **Agent tokens** are stored only as SHA-256 hashes, at most five, last 90 days, are bound to the account that made
+- **Local agent.** A computer connects with a ten-character code the person approves while signed in (once, within
+  ten minutes). Its key lasts up to seven days and renews itself; a renewal key used twice ends the connection, and so
+  do 30 days without Copilot work. The server stores only hashes; the computer keeps the key in an owner-only file.
+  Approving and renewing check the account with GitHub. The rules, in `src/local-connection.ts`, match how Replica Hub
+  connects its canvas.
+- **Security activity** (sign-ins, computers, tokens, pull requests) is kept for 90 days in the person's own storage
+  and shown in Settings > Security.
+- **Agent tokens** are stored only as SHA-256 hashes, at most five, last 30 days, are bound to the account that made
   them, and work only while that person's sign-in is current.
 - **Create PR** runs only after an explicit click, only on a repository you can push to yourself (checked with your
   own sign-in), only where the app is installed, with a token scoped to that one repository for about an hour.
