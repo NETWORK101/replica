@@ -9,6 +9,7 @@ import {
   addPairing,
   checkAccess,
   cleanName,
+  networkOf,
   newGrant,
   normalizeCode,
   openPairing,
@@ -31,6 +32,13 @@ test("a computer's name can't carry markup or run long", () => {
   assert.equal(cleanName("<b>Dana's Mac</b>"), "bDanas Macb")
   assert.equal(cleanName("x".repeat(90)).length, 40)
   assert.equal(cleanName("\n"), "A computer")
+})
+test("the limit on new codes counts one connection once, however many addresses it has", () => {
+  assert.equal(networkOf("203.0.113.7"), "203.0.113.7")
+  assert.equal(networkOf("2001:db8:1:2:aaaa::1"), "2001:db8:1:2")
+  assert.equal(networkOf("2001:0DB8:1:2:3:4:5:6"), "2001:db8:1:2")
+  assert.equal(networkOf("2001:db8::1"), "2001:db8:0:0")
+  assert.notEqual(networkOf("2001:db8:1:3::1"), networkOf("2001:db8:1:2::1"))
 })
 test("a code ends after ten minutes, and works once", () => {
   const { pairings } = addPairing([], ask("ABCDE12345"), 0)

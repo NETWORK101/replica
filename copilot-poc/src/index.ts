@@ -2,12 +2,14 @@ import { Container, getContainer } from "@cloudflare/containers"
 import { briefFrom, chatHistory } from "./conversation"
 import { idledOut } from "./idle"
 import {
+  PAIR_MS,
   addPairing,
   checkAccess,
   cleanName,
   holdsKey,
   inactiveAt,
   livePairings,
+  networkOf,
   newGrant,
   normalizeCode,
   openPairing,
@@ -363,7 +365,7 @@ export default {
     if (path === "/mcp") {
       const origin = request.headers.get("origin")
       if (origin && origin !== url.origin) return json(403, { error: "bad-origin" })
-      const m = /^Bearer (rpk_([A-Za-z0-9-]{1,39})_[0-9a-f]{64})$/.exec(
+      const m = /^Bearer (rpk_([A-Za-z0-9_-]{1,39})_[0-9a-f]{64})$/.exec(
         request.headers.get("authorization") ?? "",
       )
       const unauthorized = () =>
@@ -408,14 +410,14 @@ export default {
           name: cleanName(body.name),
           client: await hmac(
             env.SESSION_SECRET,
-            `pairing:${request.headers.get("cf-connecting-ip") ?? "local"}`,
+            `pairing:${networkOf(request.headers.get("cf-connecting-ip") ?? "local")}`,
           ),
         })
         if (!started) return json(429, { error: "busy" })
         return json(200, {
           deviceCode,
           code: started.code,
-          expires: started.expires,
+          expiresInSeconds: PAIR_MS / 1000,
           intervalSeconds: 3,
           url: `${url.origin}${home}#/connect/${started.code}`,
         })
@@ -426,20 +428,26 @@ export default {
         const claim = await pairings(env).claimPairing(await sha256Hex(body.deviceCode))
         if (claim.status === "pending") return json(202, claim)
         if (claim.status !== "approved") return json(410, claim)
-        const keys = localKeys(claim.login)
-        const connected = allowed(env, claim.login)
-          ? await seat(env, claim.login).connectLocal({
-              name: claim.name,
-              generation: claim.generation,
-              accessHash: await sha256Hex(keys.access),
-              refreshHash: await sha256Hex(keys.refresh),
-            })
-          : null
+        if (!allowed(env, claim.login)) return json(410, { status: "expired" })
+        // The keys come from the device code, so asking again after a lost reply returns the same ones.
+        const derive = async (kind: string) =>
+          sha256Hex(await hmac(env.SESSION_SECRET, `local-${kind}:${body.deviceCode}`))
+        const keys = {
+          access: `rlc_${claim.login}_${await derive("access")}`,
+          refresh: `rlr_${claim.login}_${await derive("refresh")}`,
+        }
+        const connected = await seat(env, claim.login).connectLocal({
+          name: claim.name,
+          generation: claim.generation,
+          accessHash: await sha256Hex(keys.access),
+          refreshHash: await sha256Hex(keys.refresh),
+        })
+        if (connected === "later") return json(202, { status: "pending" })
         if (!connected) return json(410, { status: "expired" })
         return json(200, { status: "approved", login: claim.login, ...keys, ...connected })
       }
 
-      const key = /^Bearer ((rlc|rlr)_([A-Za-z0-9-]{1,39})_[0-9a-f]{64})$/.exec(
+      const key = /^Bearer ((rlc|rlr)_([A-Za-z0-9_-]{1,39})_[0-9a-f]{64})$/.exec(
         request.headers.get("authorization") ?? "",
       )
       if (!key || !allowed(env, key[3])) return json(401, { error: "bad-key" })
@@ -1450,7 +1458,7 @@ export class CopilotSeat extends Container<Env> {
       if (added === "busy") return null
       if (added === "taken") continue
       await this.ctx.storage.put("pairings", added.pairings)
-      return { code: added.pairing.code, expires: added.pairing.expires }
+      return { code: added.pairing.code }
     }
     return null
   }
@@ -1475,7 +1483,8 @@ export class CopilotSeat extends Container<Env> {
     await this.ctx.storage.put("pairings", list)
     return { name: hit.name }
   }
-  // The connector asks whether its code was approved. An approval can be collected once.
+  // The connector asks whether its code was approved. An approval stays until the code ends, so a lost reply can be
+  // asked for again; connectLocal makes sure it connects only once.
   async claimPairing(
     deviceHash: string,
   ): Promise<
@@ -1486,10 +1495,6 @@ export class CopilotSeat extends Container<Env> {
     const hit = list.find((p) => p.deviceHash === deviceHash)
     if (!hit) return { status: "expired" }
     if (!hit.approved && !hit.denied) return { status: "pending" }
-    await this.ctx.storage.put(
-      "pairings",
-      list.filter((p) => p !== hit),
-    )
     return hit.approved
       ? { status: "approved", ...hit.approved, name: hit.name }
       : { status: "refused" }
@@ -1508,16 +1513,28 @@ export class CopilotSeat extends Container<Env> {
       ? ((values.get("session-generation") as string | undefined) ?? null)
       : null
   }
-  // The approval belongs to the sign-in that gave it. One computer at a time: a new one replaces the old.
+  // The approval belongs to the sign-in that gave it, and connects once: asking again returns the same connection, or
+  // nothing if that connection has ended since. One computer at a time: a new one replaces the old. "later" means
+  // GitHub couldn't confirm the account right now.
   async connectLocal(input: {
     name: string
     generation: string
     accessHash: string
     refreshHash: string
   }) {
-    if ((await this.confirmOwner()) !== input.generation) return null
+    if ((await this.ctx.storage.get("session-generation")) !== input.generation) return null
+    const generation = await this.confirmOwner()
+    if (!generation) return "later" as const
+    if (generation !== input.generation) return null
     const owner = await this.ctx.storage.get<number>("github-id")
     if (owner === undefined) return null
+    const current = await this.grant()
+    if (current?.refreshHash === input.refreshHash)
+      return { name: current.name, accessUntil: current.accessUntil }
+    const used = (
+      (await this.ctx.storage.get<{ hash: string; at: number }[]>("local-approvals")) ?? []
+    ).filter((u) => u.at > Date.now() - 2 * PAIR_MS)
+    if (used.some((u) => u.hash === input.refreshHash)) return null
     this.localCancel()
     const grant = newGrant(
       {
@@ -1529,7 +1546,10 @@ export class CopilotSeat extends Container<Env> {
       },
       Date.now(),
     )
-    await this.ctx.storage.put("local-grant", grant)
+    await this.ctx.storage.put({
+      "local-grant": grant,
+      "local-approvals": [...used, { hash: input.refreshHash, at: Date.now() }],
+    })
     await this.recordSecurity("computer-connected", grant.name)
     return { name: grant.name, accessUntil: grant.accessUntil }
   }
@@ -4396,6 +4416,7 @@ const CREDENTIAL_KEYS = new Set([
   "figma-token",
   "agent-tokens",
   "local-grant",
+  "local-approvals",
   "pairings",
   "session-generation",
   "seat-generation",

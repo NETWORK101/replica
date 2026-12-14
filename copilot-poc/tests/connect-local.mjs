@@ -2,7 +2,7 @@
 // Copilot is the scripted one from tests/fake-copilot.mjs.
 //   npm install --prefix container && node tests/connect-local.mjs      (Node 24)
 import assert from "node:assert/strict"
-import { spawn } from "node:child_process"
+import { execFileSync, spawn } from "node:child_process"
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
@@ -75,6 +75,14 @@ const CODE = /Your code: {2}([A-F0-9]{5}-[A-F0-9]{5})/
 const saved = () => JSON.parse(readFileSync(path.join(keyDir, readdirSync(keyDir)[0]), "utf8"))
 const log = async () => (await web("api/security")).body.events.map((e) => e.what)
 const step = (name) => console.log(`✔ ${name}`)
+const childOf = (pid) => {
+  const line = execFileSync("ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8" })
+    .split("\n")
+    .map((l) => l.trim().split(/\s+/).map(Number))
+    .find(([, parent]) => parent === pid)
+  assert.ok(line, "the connector has its runtime")
+  return line[0]
+}
 let running
 try {
   running = connector()
@@ -149,6 +157,7 @@ try {
   const third = (await machine("renew", {}, second.refresh)).body
   assert.ok(third.refresh)
   running.clear()
+  const runtime = process.platform === "win32" ? null : childOf(running.child.pid)
   assert.equal((await machine("renew", {}, keys.refresh)).body.error, "bad-key")
   assert.equal((await web("api/local-status")).body.connection, null)
   assert.equal((await machine("poll", {}, third.access)).status, 401)
@@ -159,7 +168,11 @@ try {
   await web("api/local/refuse", { code })
   await running.see(/refused in Replica/)
   assert.equal(await running.exit, 1)
-  step("refusing a code stops the connector")
+  if (runtime) {
+    await sleep(500)
+    assert.throws(() => process.kill(runtime, 0), { code: "ESRCH" })
+  }
+  step("refusing a code stops the connector, and leaves nothing running")
 
   running = connector()
   ;[, code] = await running.see(CODE)
@@ -191,6 +204,30 @@ try {
   assert.equal((await web("api/local-status")).body.connection, null)
   step("--disconnect ends it from the computer")
 
+  const pair = async () => (await machine("pair", { name: "Test" })).body
+  const claim = (p) => machine("pair/claim", { deviceCode: p.deviceCode })
+  const first = await pair()
+  assert.equal((await claim(first)).status, 202)
+  await web("api/local/approve", { code: first.code })
+  app.github.user = null
+  assert.equal((await claim(first)).status, 202)
+  app.github.user = { login: "demo", id: 1 }
+  const got = await claim(first)
+  assert.equal(got.body.status, "approved")
+  assert.deepEqual((await claim(first)).body, got.body)
+  assert.equal((await machine("renew", {}, got.body.refresh)).status, 200)
+  step("a lost reply or a GitHub hiccup doesn't use up the approval")
+
+  await web("api/local/disconnect", {})
+  assert.equal((await claim(first)).status, 410)
+  const next = await pair()
+  await web("api/local/approve", { code: next.code })
+  const replaced = (await claim(next)).body
+  assert.equal((await claim(first)).status, 410)
+  assert.equal((await machine("renew", {}, replaced.refresh)).status, 200)
+  await web("api/local/disconnect", {})
+  step("an approval never brings back a connection that ended")
+
   const token = (await web("api/agent-tokens", { name: "Agent" })).body
   assert.match(token.token, /^rpk_demo_/)
   const listed = (await web("api/agent-tokens")).body.tokens[0]
@@ -203,6 +240,17 @@ try {
     ])
   assert.equal((await web("api/agent-tokens")).body.tokens.length, 0)
   step("agent tokens last 30 days, and old connector tokens are gone")
+
+  app.github.user = { login: "mona_corp", id: 2 }
+  await signIn()
+  const managed = await pair()
+  assert.equal((await web("api/local/approve", { code: managed.code })).status, 200)
+  const theirs = (await claim(managed)).body
+  assert.equal(theirs.login, "mona_corp")
+  const renewed = await machine("renew", {}, theirs.refresh)
+  assert.equal(renewed.status, 200)
+  assert.equal((await machine("disconnect", {}, renewed.body.refresh)).body.disconnected, true)
+  step("a company-managed account, with _ in its name, can connect")
 
   let busy = 0
   for (let i = 0; i < 12; i++) if ((await machine("pair", { name: "x" })).status === 429) busy++

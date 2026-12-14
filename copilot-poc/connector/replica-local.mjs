@@ -66,11 +66,14 @@ try {
   process.exit(1)
 }
 
-// A request to Replica: never follows a redirect, so a key only ever goes to this address.
+// A request to Replica: never follows a redirect, so a key only ever goes to this address. It gives up after a while;
+// Replica holds a poll open for 25 seconds.
+const PATIENCE = { poll: 45_000, result: 60_000 }
 const ask = (where, body, key) =>
   fetch(`${BASE}/local/${where}`, {
     method: "POST",
     redirect: "error",
+    signal: AbortSignal.timeout(PATIENCE[where] ?? 15_000),
     headers: {
       "content-type": "application/json",
       "user-agent": "replica-local/0.2",
@@ -124,7 +127,9 @@ async function connect() {
         "",
       ].join("\n"),
     )
-    while (Date.now() < pairing.expires + 5_000) {
+    // Counted on this computer's own timer, because its clock may be wrong.
+    const until = performance.now() + pairing.expiresInSeconds * 1000 + 5_000
+    while (performance.now() < until) {
       await wait(pairing.intervalSeconds * 1000)
       const r = await ask("pair/claim", { deviceCode: pairing.deviceCode })
       if (!r || r.status === 202 || r.status >= 500) continue
@@ -147,8 +152,13 @@ async function connect() {
 
 // ---- Renew ----
 // Only one connector on this computer renews at a time; the others pick up the key it saved.
+// Anything that goes wrong on the way (a dropped connection, a busy file) is tried again later.
 let retryAt = 0
 async function renew() {
+  retryAt = Date.now() + 60_000
+  return renewOnce().catch(() => "later")
+}
+async function renewOnce() {
   return store.lock(FILE, async () => {
     const saved = await store.read(FILE)
     if (saved && saved.access !== keys.access) {
@@ -163,7 +173,6 @@ async function renew() {
       retryAt = Date.now() + 3_600_000
       return "ok"
     }
-    retryAt = Date.now() + 60_000
     return r?.status === 401 && (await reason(r)) === "bad-key" ? "ended" : "later"
   })
 }
@@ -199,6 +208,7 @@ const runtime = spawn(process.execPath, [runtimePath], {
   },
   stdio: ["ignore", "ignore", "inherit"],
 })
+process.on("exit", () => runtime.kill()) // never leave it running, however the connector stops
 runtime.on("exit", (code) => {
   say(`The Copilot runtime stopped (${code ?? "signal"}). Exiting.`)
   process.exit(1)

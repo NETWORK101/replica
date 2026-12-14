@@ -47,6 +47,18 @@ export function cleanName(raw: unknown): string {
 }
 
 // ---- Codes ----
+// One connection often has a whole range of IPv6 addresses (a /64), so the limit counts the range as one.
+export function networkOf(address: string): string {
+  if (!address.includes(":")) return address
+  const [head, tail] = address.split("::")
+  const left = head ? head.split(":") : []
+  const right = tail ? tail.split(":") : []
+  const gap = tail === undefined ? 0 : Math.max(0, 8 - left.length - right.length)
+  return [...left, ...Array<string>(gap).fill("0"), ...right]
+    .slice(0, 4)
+    .map((group) => group.toLowerCase().replace(/^0+(?=.)/, ""))
+    .join(":")
+}
 export function livePairings(pairings: Pairing[], now: number) {
   return pairings.filter((p) => p.expires > now)
 }
