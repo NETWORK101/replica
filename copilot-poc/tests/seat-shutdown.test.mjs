@@ -111,7 +111,7 @@ test("a second signal ends the server at once, even during a request", async (t)
 
 test("a conversation over the size limit gets its own error, not a dropped connection", async (t) => {
   const { port } = await startServer(t)
-  const history = Array.from({ length: 60 }, () => ({ role: "user", text: "x".repeat(1000) }))
+  const history = Array.from({ length: 450 }, () => ({ role: "user", text: "x".repeat(1000) }))
   const reply = await fetch(`http://127.0.0.1:${port}/chat`, {
     method: "POST",
     body: JSON.stringify({ conversationId: "test-conversation", message: "", history }),

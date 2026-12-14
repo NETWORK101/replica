@@ -539,6 +539,7 @@ kbd {
   line-height: 1;
   white-space: nowrap;
   color: var(--fgColor-muted);
+  background: var(--bgColor-default); /* keeps 4.5:1 on a selected row */
 }
 .label.success {
   border-color: var(--borderColor-success-emphasis);

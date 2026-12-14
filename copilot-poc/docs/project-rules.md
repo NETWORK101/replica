@@ -4,23 +4,33 @@ The full list of default guardrails, skills, hooks and project defaults is on th
 [docs page](https://network101.github.io/replica/copilot/#project-rules). `DEFAULT_CUSTOM` in `src/index.ts` is the
 source. `tests/project-rules.test.mjs` fails when the two differ.
 
-## Can Copilot do it?
+## What went wrong (2026-12-13)
 
-| Rule type | Today | Feasible? |
-| --- | --- | --- |
-| Guardrails | Sent with the plan only (`customPrompt`) | Yes. Send them with builds and fixes too. Copilot reads them; nothing forces it to obey |
-| Skills | Sent with the plan only, as text | Partly. Copilot has no tools here, so a skill can change what it writes but can't run anything |
-| Project defaults | Sent with plans, builds, fixes and spec drafts (`defaultsPrompt`) | Works |
-| Lens files | Ticked lenses go with plans, builds, fixes and spec drafts (`lensPrompt`) | Works |
-| Learnings and memories | Sent with plans, builds, fixes and spec drafts | Works |
-| Accessibility check | Doesn't run | Yes, but not by Copilot: run axe on the preview and show its result. Copilot never sees the page |
-| Other hooks | Saved, don't run | Partly. "Attach screenshots" needs a browser step outside Copilot |
+- Guardrails and skills went with the plan only. Builds, Pick & polish fixes and chat replies never had them.
+- Hooks never ran, and the accessibility check was a sample step.
+- The brief and the rules shared one limit, so long briefs lost text and long rules were cut.
 
-## Requirements
+## The rules
 
-1. Guardrails and skills reach every plan, build and fix.
-2. The brief and the rules have separate limits. A rule is sent whole or not at all, and the page says how many didn't fit.
-3. The accessibility check runs axe on the built preview and reports what it found. If it can't run, it says so. It never
-   shows a pass it didn't measure.
-4. An automated pass is not a WCAG 2.2 AA claim. Keyboard and screen reader testing stay with the team.
-5. A change to a default rule updates the docs page in the same pull request.
+1. **One way in.** `teamSetup()` in `CopilotSeat` builds the setup for every plan, build, fix and chat reply. Don't add a
+   setting to one request by hand. Spec drafts get project defaults, lenses, learnings and memories.
+2. **Its own room.** The brief and the setup are separate fields. Each kind of setting has its own limit (`SETUP_PARTS`).
+   An item is sent whole or not at all, and the receipt says how many didn't fit.
+3. **Receipts are checked.** Each item has a ref (`[G1]`, `[M2]`). Copilot answers with the refs it applied and why, and the
+   server drops any ref it didn't send. The page says "Copilot says it applied", because it is Copilot's own account.
+4. **Hooks report what happened.** A before-brief step goes to Copilot with the request. After-build and before-PR steps run
+   on the built screen: accessibility steps run axe in the preview, and Copilot reviews the others in one extra ask. A step
+   that can't run says so. It never shows a pass it didn't measure.
+5. **An automated pass is not a WCAG 2.2 AA claim.** Keyboard and screen reader testing stay with the team.
+6. **Private stays private.** Receipts name memories, so agents connected over MCP don't get them.
+7. **Say it in the app.** Customize explains where each kind goes and what it can't do (`KIND_NOTE`). A build with no saved
+   receipt is from before these rules, so its conversation says so and offers to build it again (`oldBuildNote()`).
+8. **Docs change with the rules.** A change to a default updates the docs page in the same pull request.
+
+`node tests/team-setup.mjs` checks these against the real seat and container code, with a stand-in for Copilot.
+
+## Limits
+
+- Copilot reads guardrails. Nothing forces it to follow them.
+- Skills are text. Copilot has no tools here, so `/variations` gets two directions in words.
+- axe runs in the preview, so a prototype built over MCP isn't checked until someone builds or fixes it in the app.

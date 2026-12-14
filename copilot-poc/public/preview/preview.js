@@ -595,6 +595,48 @@
       ] || "Page"
     )
   }
+  // The accessibility hook: axe on the page as drawn. Loaded only when a build asks for it. The answer carries this
+  // page's version, so the canvas never mistakes an older page's result for the new build's.
+  const version = new URLSearchParams(location.search).get("v")
+  let checking = null
+  function checkAccessibility() {
+    // The page asks until it hears back, so a run in progress answers every ask. The next ask runs axe again.
+    if (checking) return
+    checking = new Promise((resolve, reject) => {
+      if (window.axe) return resolve()
+      const script = document.createElement("script")
+      script.src = "../vendor/axe.min.js"
+      script.onload = resolve
+      script.onerror = reject
+      document.head.append(script)
+    })
+      .then(() =>
+        window.axe.run(
+          { exclude: [[".pp-pins"], [".pp-outline"]] },
+          {
+            runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"],
+            preload: false, // the sandboxed frame can't re-read its own stylesheets
+          },
+        ),
+      )
+      .then((r) =>
+        post({
+          type: "a11y",
+          version,
+          passes: r.passes.length,
+          review: r.incomplete.length,
+          violations: r.violations.map((v) => ({
+            help: v.help,
+            count: v.nodes.length,
+            where: String(v.nodes[0]?.target?.[0] ?? "page").slice(0, 80),
+          })),
+        }),
+      )
+      .catch(() => post({ type: "a11y", version, passes: 0, violations: [] }))
+      .finally(() => {
+        checking = null
+      })
+  }
   function place(box, r) {
     Object.assign(box.style, {
       left: `${r.left - 3}px`,
@@ -624,6 +666,7 @@
   addEventListener("message", (event) => {
     if (event.source !== parent) return
     const data = event.data
+    if (data?.replica === "hooks" && data.type === "a11y") return checkAccessibility()
     if (!data || data.replica !== "polish") return
     if (data.type === "pick") {
       picking = Boolean(data.on)

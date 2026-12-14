@@ -20,7 +20,16 @@ const BASE = (process.env.REPLICA_URL ?? "https://replica.agentsandhumans.ai/cop
   "",
 )
 const TOKEN = process.env.REPLICA_TOKEN ?? ""
-const STEPS = new Set(["/brief", "/chat", "/screen", "/prd", "/check", "/learn", "/remember"])
+const STEPS = new Set([
+  "/brief",
+  "/chat",
+  "/screen",
+  "/prd",
+  "/check",
+  "/learn",
+  "/remember",
+  "/hooks",
+])
 const say = (line) => console.log(`[replica-local] ${line}`)
 
 if (!/^rlc_[A-Za-z0-9-]{1,39}_[0-9a-f]{64}$/.test(TOKEN)) {

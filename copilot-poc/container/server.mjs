@@ -5,6 +5,16 @@ import { CopilotClient } from "@github/copilot-sdk"
 import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
+import {
+  HOOKS,
+  TEAM_CHAT,
+  TEAM_JSON,
+  appliedSplitter,
+  cleanApplied,
+  cleanHookResults,
+  teamBlock,
+  teamText,
+} from "./team.mjs"
 
 const token = process.env.COPILOT_GITHUB_TOKEN
 // Local agent (replica-local): the same runtime on the person's machine, signed in as their own Copilot login,
@@ -391,18 +401,21 @@ function cleanImage(i) {
     ? { type: "blob", data: i.data, mimeType: i.mime, displayName: "design" }
     : null
 }
-async function writeImageScreen({ brief, image }) {
+async function writeImageScreen({ brief, image, team }) {
   const session = await openSession({
     model: "auto",
     availableTools: [],
-    systemMessage: { mode: "replace", content: IMAGE_SCREEN },
+    systemMessage: { mode: "replace", content: IMAGE_SCREEN + TEAM_JSON },
     onPermissionRequest: () => ({
       kind: "denied-no-approval-rule-and-could-not-request-from-user",
     }),
   })
   try {
     const reply = await session.sendAndWait(
-      { prompt: `Brief:\n<<<\n${brief}\n>>>\nRecreate the attached screen.`, attachments: [image] },
+      {
+        prompt: `Brief:\n<<<\n${brief}\n>>>\nRecreate the attached screen.${teamBlock(team)}`,
+        attachments: [image],
+      },
       150_000,
     )
     const text = String(reply?.data?.content ?? "")
@@ -413,21 +426,22 @@ async function writeImageScreen({ brief, image }) {
       regions: list.map((r, i) => ({ ...r, id: `r${i}`, texts: [] })),
     })
     if (!frame) throw Object.assign(new Error("unreadable"), { status: 502 })
-    return cleanFigmaScreen(
+    const screen = cleanFigmaScreen(
       { app: j?.app, regions: Object.fromEntries(list.map((r, i) => [`r${i}`, r?.content])) },
       frame,
     )
+    return { ...screen, applied: cleanApplied(j?.applied) }
   } catch (error) {
     throw failure(error, session)
   } finally {
     await session.disconnect().catch(() => {})
   }
 }
-async function writeFigmaScreen({ brief, frame, base, ask, image }) {
+async function writeFigmaScreen({ brief, frame, base, ask, image, team }) {
   const session = await openSession({
     model: "auto",
     availableTools: [],
-    systemMessage: { mode: "replace", content: FIGMA_SCREEN },
+    systemMessage: { mode: "replace", content: FIGMA_SCREEN + TEAM_JSON },
     onPermissionRequest: () => ({
       kind: "denied-no-approval-rule-and-could-not-request-from-user",
     }),
@@ -453,16 +467,15 @@ async function writeFigmaScreen({ brief, frame, base, ask, image }) {
           (ask ? `\n\nRequested change (content only; the layout stays):\n<<<\n${ask}\n>>>` : "") +
           (image
             ? "\n\nThe attached image is the design: match its words and what each region shows."
-            : ""),
+            : "") +
+          teamBlock(team),
         ...(image ? { attachments: [image] } : {}),
       },
       image ? 150_000 : 120_000,
     )
     const text = String(reply?.data?.content ?? "")
-    return cleanFigmaScreen(
-      JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)),
-      frame,
-    )
+    const j = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1))
+    return { ...cleanFigmaScreen(j, frame), applied: cleanApplied(j?.applied) }
   } catch (error) {
     throw failure(error, session)
   } finally {
@@ -473,9 +486,10 @@ async function writeFigmaScreen({ brief, frame, base, ask, image }) {
 async function writeScreen(req) {
   const body = await readJson(req, 1_700_000) // room for a design image
   const { plan, current, change, figma, image: img } = body
-  // A long conversation (plus memories and learnings) keeps its most recent 8000 characters rather than failing.
+  // A long conversation keeps its most recent 8000 characters rather than failing.
   const brief = typeof body.brief === "string" ? body.brief.slice(-8000) : body.brief
   const image = cleanImage(img)
+  const team = teamText(body.team)
   // A screen already made as a replica keeps its regions as the layout, even without frame data (image imports).
   const frame =
     cleanFigmaFrame(figma) ??
@@ -488,7 +502,7 @@ async function writeScreen(req) {
   if (!frame && image && !current) {
     if (typeof brief !== "string" || brief.trim().length < 3 || brief.length > 8000)
       throw Object.assign(new Error("bad-brief"), { status: 400 })
-    return writeImageScreen({ brief, image })
+    return writeImageScreen({ brief, image, team })
   }
   if (frame) {
     if (typeof brief !== "string" || brief.trim().length < 3 || brief.length > 8000)
@@ -504,7 +518,7 @@ async function writeScreen(req) {
           }
         : null
     const ask = typeof change === "string" ? change.trim().slice(0, 2000) : ""
-    return writeFigmaScreen({ brief, frame, base, ask, image })
+    return writeFigmaScreen({ brief, frame, base, ask, image, team })
   }
   // Revising: the current screen (validated again here) plus one requested change.
   let base = null
@@ -528,7 +542,7 @@ async function writeScreen(req) {
   const session = await openSession({
     model: "auto",
     availableTools: [],
-    systemMessage: { mode: "replace", content: SCREEN },
+    systemMessage: { mode: "replace", content: SCREEN + TEAM_JSON },
     onPermissionRequest: () => ({
       kind: "denied-no-approval-rule-and-could-not-request-from-user",
     }),
@@ -541,12 +555,14 @@ async function writeScreen(req) {
           (base
             ? `\n\nCurrent screen (JSON). Keep everything the change doesn't touch:\n<<<\n${JSON.stringify(base)}\n>>>`
             : "") +
-          (ask ? `\n\nRequested change:\n<<<\n${ask}\n>>>` : ""),
+          (ask ? `\n\nRequested change:\n<<<\n${ask}\n>>>` : "") +
+          teamBlock(team),
       },
       base ? 150_000 : 90_000, // a revision writes the whole screen again,
     )
     const text = String(reply?.data?.content ?? "")
-    return cleanScreen(JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)))
+    const j = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1))
+    return { ...cleanScreen(j), applied: cleanApplied(j?.applied) }
   } catch (error) {
     throw failure(error, session)
   } finally {
@@ -639,28 +655,31 @@ async function checkCopilot() {
   }
 }
 
-const conversations = new Map() // id -> session, newest last
-async function conversation(id) {
+const conversations = new Map() // id -> { session, team }, newest last
+// The team's setup is part of the instructions, so every reply has the current one exactly once. When the setup
+// changes, the conversation starts a new session and is rebuilt from its history.
+async function conversation(id, team) {
   const existing = conversations.get(id)
-  if (existing) {
-    conversations.delete(id)
+  conversations.delete(id)
+  if (existing?.team === team) {
     conversations.set(id, existing)
-    return { session: existing, fresh: false }
+    return { session: existing.session, fresh: false }
   }
+  await existing?.session.disconnect().catch(() => {})
   const session = await openSession({
     model: "auto",
     streaming: true,
     availableTools: [],
-    systemMessage: { mode: "replace", content: ADVISOR },
+    systemMessage: { mode: "replace", content: ADVISOR + TEAM_CHAT + teamBlock(team) },
     onPermissionRequest: () => ({
       kind: "denied-no-approval-rule-and-could-not-request-from-user",
     }),
   })
-  conversations.set(id, session)
+  conversations.set(id, { session, team })
   while (conversations.size > 5) {
     const [oldId, old] = conversations.entries().next().value
     conversations.delete(oldId)
-    await old.disconnect().catch(() => {})
+    await old.session.disconnect().catch(() => {})
   }
   return { session, fresh: true }
 }
@@ -696,32 +715,42 @@ function readJson(req, limit = 32_000) {
 }
 
 async function streamChat(req, res) {
-  const { conversationId, message, history } = await readJson(req)
+  const { conversationId, message, history, team, use } = await readJson(req, 400_000)
   if (typeof conversationId !== "string" || !/^[\w-]{8,64}$/.test(conversationId))
     throw Object.assign(new Error("bad-conversation"), { status: 400 })
   if (typeof message !== "string" || !message.trim() || message.length > 4000)
     throw Object.assign(new Error("bad-message"), { status: 400 })
-  const { session, fresh } = await conversation(conversationId)
-  const prompt = fresh ? primed(history, message) : message
+  const { session, fresh } = await conversation(conversationId, teamText(team))
+  const prompt =
+    (fresh ? primed(history, message) : message) +
+    (typeof use === "string" && use ? `\n\n${use.slice(0, 400)}` : "")
   res.writeHead(200, {
     "content-type": "text/event-stream",
     "cache-control": "no-store",
   })
   const write = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
+  const reply = appliedSplitter()
+  const say = (text) => {
+    if (text) write("delta", { text })
+  }
   await new Promise((resolve) => {
     // After a failure the next message starts a new conversation from the saved history.
     const fail = (code) => {
       if (finished) return
-      if (conversations.get(conversationId) === session) conversations.delete(conversationId)
+      if (conversations.get(conversationId)?.session === session)
+        conversations.delete(conversationId)
       session.disconnect().catch(() => {})
       write("error", { code })
       finish()
     }
     const timer = setTimeout(() => fail("timeout"), 120_000)
     const offs = [
-      session.on("assistant.message_delta", (e) => write("delta", { text: e.data.deltaContent })),
+      session.on("assistant.message_delta", (e) => say(reply.push(e.data.deltaContent))),
       session.on("session.error", () => fail(failures.get(session) ?? "copilot")),
       session.on("session.idle", () => {
+        const { text, applied } = reply.end()
+        say(text)
+        write("applied", { applied })
         write("done", {})
         finish()
       }),
@@ -942,13 +971,13 @@ async function suggestMemories(req) {
 }
 
 async function checkBrief(req) {
-  const { brief, lenses } = await readJson(req)
+  const { brief, lenses, team } = await readJson(req, 128_000)
   if (typeof brief !== "string" || brief.trim().length < 3 || brief.length > 9000)
     throw Object.assign(new Error("bad-brief"), { status: 400 })
   const session = await openSession({
     model: "auto",
     availableTools: [],
-    systemMessage: { mode: "replace", content: BRIEF },
+    systemMessage: { mode: "replace", content: BRIEF + TEAM_JSON },
     onPermissionRequest: () => ({
       kind: "denied-no-approval-rule-and-could-not-request-from-user",
     }),
@@ -963,7 +992,7 @@ async function checkBrief(req) {
                 .slice(0, 4)
                 .join(", ")
             : "Product"
-        }\n\nBrief:\n<<<\n${brief}\n>>>`,
+        }\n\nBrief:\n<<<\n${brief}\n>>>${teamBlock(teamText(team))}`,
       },
       90_000,
     )
@@ -975,7 +1004,44 @@ async function checkBrief(req) {
       productPoints: cleanList(json.productPoints),
       scopeClear: json.scopeClear === true,
       suggestions: cleanSuggestions(json.suggestions),
+      applied: cleanApplied(json.applied),
     }
+  } catch (error) {
+    throw failure(error, session)
+  } finally {
+    await session.disconnect().catch(() => {})
+  }
+}
+
+// Hooks: the team's own review steps, run on the finished screen.
+async function runHooks(req) {
+  const { screen, brief, hooks } = await readJson(req, 256_000)
+  const list = (Array.isArray(hooks) ? hooks : [])
+    .filter((h) => typeof h?.ref === "string" && typeof h?.text === "string")
+    .slice(0, 20)
+  if (!list.length || !screen || typeof screen !== "object")
+    throw Object.assign(new Error("bad-hooks"), { status: 400 })
+  const session = await openSession({
+    model: "auto",
+    availableTools: [],
+    systemMessage: { mode: "replace", content: HOOKS },
+    onPermissionRequest: () => ({
+      kind: "denied-no-approval-rule-and-could-not-request-from-user",
+    }),
+  })
+  try {
+    const steps = list
+      .map((h) => `[${h.ref.slice(0, 6)}] ${str(h.name, 60)}: ${str(h.text, 600)}`)
+      .join("\n")
+    const reply = await session.sendAndWait(
+      {
+        prompt: `Steps:\n<<<\n${steps}\n>>>\n\nBrief:\n<<<\n${str(brief, 4000)}\n>>>\n\nScreen (JSON):\n<<<\n${JSON.stringify(screen)}\n>>>`,
+      },
+      90_000,
+    )
+    const text = String(reply?.data?.content ?? "")
+    const j = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1))
+    return { results: cleanHookResults(j?.results) }
   } catch (error) {
     throw failure(error, session)
   } finally {
@@ -1004,6 +1070,7 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST" && req.url === "/chat") return await streamChat(req, res)
     if (req.method === "POST" && req.url === "/brief") return send(200, await checkBrief(req))
     if (req.method === "POST" && req.url === "/screen") return send(200, await writeScreen(req))
+    if (req.method === "POST" && req.url === "/hooks") return send(200, await runHooks(req))
     if (req.method === "POST" && req.url === "/prd") return send(200, await draftPrd(req))
     if (req.method === "POST" && req.url === "/learn") return send(200, await findLearnings(req))
     if (req.method === "POST" && req.url === "/remember")

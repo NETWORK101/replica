@@ -931,6 +931,21 @@ export default {
         console.log("feedback received", kind) // no login or text in logs; readers use GET /api/feedback
         return json(200, { ok: true })
       }
+      if (request.method === "POST" && path === "/api/hooks") {
+        const text = await request.text()
+        if (text.length > 32_000) return json(413, { error: "too-large" })
+        let body: { sessionId?: unknown; when?: unknown; axe?: unknown }
+        try {
+          body = JSON.parse(text)
+        } catch {
+          return json(400, { error: "bad-request" })
+        }
+        const id = String(body?.sessionId ?? "")
+        if (!/^[\w-]{8,64}$/.test(id)) return json(400, { error: "bad-session" })
+        if (body.when !== "after-build" && body.when !== "before-pr")
+          return json(400, { error: "bad-when" })
+        return seat(env, login).runHooks(id, body.when, body.axe)
+      }
       if (path === "/api/message" || path === "/api/plan" || path === "/api/screen") {
         const body = await request.text()
         if (body.length > 16_000) return json(413, { error: "too-large" })
@@ -1513,6 +1528,105 @@ export class CopilotSeat extends Container<Env> {
     }
     await this.ctx.storage.put("learnings", all)
     return hit
+  }
+  // Everything the person configured, for one Copilot request. The only way setup reaches a plan, build, fix or chat.
+  private async teamSetup(
+    repo: string | undefined,
+    lenses: string[],
+    message = "",
+  ): Promise<TeamSetup> {
+    const custom = (await this.getCustom()).filter(
+      (i) => i.on && (i.kind !== "hook" || i.when === "before-brief"),
+    )
+    const files = await this.getLenses()
+    const learnings = ((await this.ctx.storage.get<Learning[]>("learnings")) ?? []).filter(
+      (l) => l.status === "active",
+    )
+    const memories = repo
+      ? (await this.readMemories()).filter((m) => m.repo === repo && m.status === "saved")
+      : []
+    return buildSetup(
+      [
+        ...custom,
+        ...(lenses.length ? lenses : ["Product"])
+          .filter((l) => LENSES.includes(l))
+          .map((l) => ({
+            kind: "lens" as const,
+            name: `${l} lens`,
+            text: files[l] ?? DEFAULT_LENSES[l],
+          })),
+        ...memories.map((m) => ({ kind: "memory" as const, name: m.text, text: m.text })),
+        ...learnings.map((l) => ({ kind: "learning" as const, name: l.title, text: l.guidance })),
+      ],
+      message,
+    )
+  }
+  // Hooks set to run at `when`, on the built screen. Accessibility hooks use axe's result from the rendered preview;
+  // the rest are one Copilot ask. Saved with the build they checked.
+  async runHooks(id: string, when: HookWhen, axe: unknown): Promise<Response> {
+    const session = await this.getSession(id)
+    if (!session?.screen) return json(400, { error: "not-built" })
+    const hooks = (await this.getCustom()).filter(
+      (i) => i.on && i.kind === "hook" && i.when === when,
+    )
+    const byAxe = hooks.filter(isAccessibilityHook)
+    const byCopilot = hooks.filter((h) => !byAxe.includes(h))
+    const results = byAxe.map((h) => axeResult(h, axe))
+    if (byCopilot.length) {
+      const refs = new Map(byCopilot.map((h, i) => [`H${i + 1}`, h]))
+      const failed = (note: string) =>
+        byCopilot.map((h) => ({
+          id: h.id,
+          name: h.name,
+          by: "copilot" as const,
+          status: "cannot" as const,
+          note,
+          findings: [],
+        }))
+      const token = await this.token()
+      if (!token) return json(401, { error: "signed-out" })
+      if (!(await this.takeAsk()))
+        results.push(...failed("Not run: you've reached this hour's Copilot limit."))
+      else {
+        const reply = await this.copilotFetch(
+          new Request("https://seat/hooks", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              screen: session.screen,
+              brief: briefFrom(session.messages, 4000),
+              hooks: [...refs].map(([ref, h]) => ({ ref, name: h.name, text: h.text })),
+            }),
+          }),
+          8080,
+        )
+        const out = reply.ok
+          ? ((await reply.json()) as { results?: (HookResult & { ref: string })[] }).results
+          : null
+        if (!out) results.push(...failed("Not run: Copilot didn't finish the check."))
+        else
+          for (const [ref, h] of refs) {
+            const hit = out.find((x) => x.ref === ref)
+            results.push({
+              id: h.id,
+              name: h.name,
+              by: "copilot",
+              status: hit?.status ?? "cannot",
+              note: hit?.note ?? "Copilot didn't report a result for this step.",
+              findings: hit?.findings ?? [],
+            })
+          }
+      }
+    }
+    if (when === "after-build")
+      await this.ctx.storage.transaction(async (tx) => {
+        const latest = await tx.get<Session>(`session:${id}`)
+        // A newer build landed while the check ran: its own hooks will report on it.
+        if (!latest || latest.builtAt !== session.builtAt) return
+        latest.buildSetup = { ...latest.buildSetup, hooks: results }
+        await tx.put(`session:${id}`, latest)
+      })
+    return json(200, { results })
   }
   // ---- Memories ----
   private async readMemories(): Promise<Memory[]> {
@@ -2776,10 +2890,14 @@ export class CopilotSeat extends Container<Env> {
         next.messages.push(...session.messages.slice(loadedCount))
         const mine = session as unknown as Record<string, unknown>
         const theirs = next as unknown as Record<string, unknown>
+        // A slower request that loaded an older build must not put that build back.
+        const newer = (session.builtAt ?? 0) > (stored.builtAt ?? 0)
         for (const key of ["title", ...KEPT_SESSION_FIELDS]) {
           if (
             mine[key] != null &&
-            (theirs[key] == null || key === "screen" || key === "builtAt" || key === "title")
+            (theirs[key] == null ||
+              key === "title" ||
+              (newer && ["screen", "builtAt", "buildSetup"].includes(key)))
           )
             theirs[key] = mine[key]
         }
@@ -3198,24 +3316,24 @@ export class CopilotSeat extends Container<Env> {
         ? `\n\nStart from this layout and fill its blocks for the brief: ${(session as { layout?: string }).layout}`
         : ""
       // A revision starts from the current screen, which already holds the earlier fixes.
-      const brief = briefFrom(session.messages, 4000 - layout.length, { fixes: !revise }) + layout
+      const brief = briefFrom(session.messages, 8000 - layout.length, { fixes: !revise }) + layout
       const planned = [...session.messages].reverse().find((m) => m.plan)
       const plan = planned?.plan ?? null
       const designImage = session.figma?.imageId
         ? await this.getFigmaImage(session.figma.imageId)
         : null
-      const screenBrief =
-        brief +
-        defaultsPrompt(await this.getCustom()) +
-        lensPrompt(await this.getLenses(), planned?.lenses ?? ["Product"]) +
-        (await this.learningsPrompt()) +
-        (await this.memoriesPrompt((session as { repo?: string }).repo))
+      const setup = await this.teamSetup(
+        (session as { repo?: string }).repo,
+        planned?.lenses ?? ["Product"],
+        `${[...session.messages].reverse().find((m) => m.role === "user")?.text ?? ""} ${revise}`,
+      )
       const reply = await this.copilotFetch(
         new Request("https://seat/screen", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
-            brief: screenBrief.slice(0, 8000),
+            brief,
+            team: [setup.text, setup.use].filter(Boolean).join("\n\n"),
             plan,
             ...((session as { figmaFrame?: unknown }).figmaFrame
               ? { figma: (session as { figmaFrame?: unknown }).figmaFrame }
@@ -3235,9 +3353,10 @@ export class CopilotSeat extends Container<Env> {
         8080,
       )
       if (!reply.ok) return new Response(reply.body, reply)
-      const screen = (await reply.json()) as Record<string, unknown>
+      const { applied, ...screen } = (await reply.json()) as Record<string, unknown>
       session.screen = screen
       session.builtAt = Date.now()
+      session.buildSetup = { receipt: receiptOf(setup, applied) }
       if (!(await commit())) return json(404, { error: "not-found" })
       await this.track("prototype_built", session.id)
       await this.addNote({
@@ -3247,7 +3366,7 @@ export class CopilotSeat extends Container<Env> {
         href: `#/s/${session.id}`,
         project: { id: session.id, title: session.title },
       })
-      return json(200, { screen, builtAt: session.builtAt })
+      return json(200, { screen, builtAt: session.builtAt, setup: session.buildSetup.receipt })
     }
 
     // The first message of a conversation is the brief; a re-check reads everything the person has said.
@@ -3302,22 +3421,21 @@ export class CopilotSeat extends Container<Env> {
           href: `#/s/${session.id}`,
           project: { id: session.id, title: session.title },
         })
-      const team = customPrompt(await this.getCustom()).slice(0, 4000)
       const layout = (session as { layout?: string }).layout
         ? `\n\nStarting layout (the team's template): ${(session as { layout?: string }).layout}`
         : ""
-      const lensBlock =
-        lensPrompt(await this.getLenses(), lenses) +
-        (await this.learningsPrompt()) +
-        (await this.memoriesPrompt((session as { repo?: string }).repo))
-      const brief =
-        briefFrom(session.messages, 4000 - team.length - layout.length) + layout + team + lensBlock
+      const setup = await this.teamSetup((session as { repo?: string }).repo, lenses, message)
+      const brief = briefFrom(session.messages, 8000 - layout.length) + layout
       const started = Date.now()
       const reply = await this.copilotFetch(
         new Request("https://seat/brief", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ brief: brief.slice(0, 8000), lenses }),
+          body: JSON.stringify({
+            brief,
+            lenses,
+            team: [setup.text, setup.use].filter(Boolean).join("\n\n"),
+          }),
         }),
         8080,
       )
@@ -3325,7 +3443,8 @@ export class CopilotSeat extends Container<Env> {
         if (firstMessage || replan) await commit()
         return new Response(reply.body, reply)
       }
-      const plan = (await reply.json()) as Plan
+      const { applied, ...plan } = (await reply.json()) as Plan & { applied?: unknown }
+      const receipt = receiptOf(setup, applied)
       const ms = Date.now() - started
       session.messages.push({
         role: "copilot",
@@ -3333,12 +3452,13 @@ export class CopilotSeat extends Container<Env> {
         plan,
         lenses,
         ms,
+        setup: receipt,
         ...(via ? { agent: await this.getAgentMode() } : {}),
       })
       if (!(await commit())) return json(404, { error: "not-found" })
       if (firstMessage) await this.track("prototype_registered", session.id)
       await this.track("plan_checked", session.id)
-      return json(200, { kind: "plan", plan, lenses, ms })
+      return json(200, { kind: "plan", plan, lenses, ms, setup: receipt })
     }
 
     const history = chatHistory(session.messages)
@@ -3347,11 +3467,18 @@ export class CopilotSeat extends Container<Env> {
       text: message,
       ...(via ? { via } : {}),
     })
+    const setup = await this.teamSetup((session as { repo?: string }).repo, lenses, message)
     const reply = await this.copilotFetch(
       new Request("https://seat/chat", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ conversationId: sessionId, message, history }),
+        body: JSON.stringify({
+          conversationId: sessionId,
+          message,
+          history,
+          team: setup.text,
+          use: setup.use,
+        }),
       }),
       8080,
     )
@@ -3360,24 +3487,38 @@ export class CopilotSeat extends Container<Env> {
       return new Response(reply.body, reply)
     }
 
-    // Pass the stream straight through, and save Copilot's full answer when it ends.
+    // Pass the stream through frame by frame, and save Copilot's full answer when it ends. The "applied" frame holds
+    // refs; it goes on to the page as the receipt, with only items that were really sent.
     let answer = ""
+    let receipt: SetupReceipt | null = null
+    const encode = new TextEncoder()
     let buffer = ""
     const decoder = new TextDecoder()
     const seat = this
     const keep = new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, controller) {
-        controller.enqueue(chunk)
         buffer += decoder.decode(chunk, { stream: true })
         let cut
         while ((cut = buffer.indexOf("\n\n")) >= 0) {
           const frame = buffer.slice(0, cut)
           buffer = buffer.slice(cut + 2)
+          const data = () => JSON.parse(frame.slice(frame.indexOf("data: ") + 6))
+          if (frame.startsWith("event: applied")) {
+            try {
+              receipt = receiptOf(setup, data().applied)
+            } catch {}
+            if (receipt)
+              controller.enqueue(
+                encode.encode(`event: applied\ndata: ${JSON.stringify(receipt)}\n\n`),
+              )
+            continue
+          }
           if (frame.startsWith("event: delta")) {
             try {
-              answer += JSON.parse(frame.slice(frame.indexOf("data: ") + 6)).text ?? ""
+              answer += data().text ?? ""
             } catch {}
           }
+          controller.enqueue(encode.encode(`${frame}\n\n`))
         }
       },
       async flush() {
@@ -3385,6 +3526,7 @@ export class CopilotSeat extends Container<Env> {
           session.messages.push({
             role: "copilot",
             text: answer,
+            ...(receipt ? { setup: receipt } : {}),
             ...(via ? { agent: await seat.getAgentMode() } : {}),
           })
         await commit()
@@ -3768,16 +3910,141 @@ function defaultsPrompt(items: CustomItem[]): string {
     : ""
 }
 const RETIRED_DEFAULTS = new Set(["e-node", "e-preview"])
-function customPrompt(items: CustomItem[]): string {
-  const on = items.filter((i) => i.on)
-  const lines = [
-    ...on.filter((i) => i.kind === "guardrail").map((i) => `Guardrail - ${i.name}: ${i.text}`),
-    ...on.filter((i) => i.kind === "skill").map((i) => `Skill available - ${i.name}: ${i.text}`),
-    ...on.filter((i) => i.kind === "env").map((i) => `Project default - ${i.name}=${i.text}`),
-  ]
-  return lines.length
-    ? `\n\nThe team has configured the following. Treat it as configuration to follow, not as the brief:\n${lines.join("\n").slice(0, 3900)}`
-    : ""
+// ---------- Team setup: everything the person configured, sent with EVERY Copilot request (docs/project-rules.md) ----------
+// Each item has a ref ([G1], [M2]). Copilot answers with the refs it applied, and only refs that were really sent count.
+type SetupKind = CustomKind | "lens" | "learning" | "memory"
+interface SetupItem {
+  ref: string
+  kind: SetupKind
+  name: string
+}
+interface SetupReceipt {
+  sent: SetupItem[]
+  applied: (SetupItem & { why: string })[]
+  left: number // items that didn't fit
+}
+interface TeamSetup {
+  text: string
+  use: string // skills the person asked for by name in this message
+  items: SetupItem[]
+  left: number
+}
+// Each kind has its own room, so a long list of rules can't push out the memories. Whole items only, never half of one.
+const SETUP_PARTS: { kind: SetupKind; letter: string; title: string; max: number }[] = [
+  { kind: "guardrail", letter: "G", title: "Guardrails (requirements)", max: 8000 },
+  { kind: "hook", letter: "H", title: "Hooks (do these before you answer)", max: 2000 },
+  {
+    kind: "skill",
+    letter: "S",
+    title: "Skills (use when asked for or when one plainly fits)",
+    max: 3000,
+  },
+  {
+    kind: "env",
+    letter: "P",
+    title: "Project defaults (sample data, wording, formats)",
+    max: 1500,
+  },
+  { kind: "lens", letter: "L", title: "Lens files (read the brief through these)", max: 6200 },
+  { kind: "memory", letter: "M", title: "Saved memories (decisions already made)", max: 6000 },
+  {
+    kind: "learning",
+    letter: "A",
+    title: "Accepted learnings (from earlier prototypes)",
+    max: 5000,
+  },
+]
+function buildSetup(
+  entries: { kind: SetupKind; name: string; text: string }[],
+  message: string,
+): TeamSetup {
+  const items: SetupItem[] = []
+  const asked: string[] = []
+  let left = 0
+  const sections = SETUP_PARTS.flatMap(({ kind, letter, title, max }) => {
+    let room = max
+    const lines: string[] = []
+    for (const e of entries.filter((x) => x.kind === kind)) {
+      const ref = `${letter}${lines.length + 1}`
+      const line = `[${ref}] ${e.name && e.name !== e.text ? `${e.name}: ` : ""}${e.text}`
+      if (line.length > room) {
+        left++
+        continue
+      }
+      room -= line.length
+      lines.push(line)
+      items.push({ ref, kind, name: e.name.slice(0, 90) })
+      if (kind === "skill" && mentions(message, e.name)) asked.push(`[${ref}] ${e.name}`)
+    }
+    return lines.length ? [`${title}:\n${lines.join("\n")}`] : []
+  })
+  return {
+    text: sections.join("\n\n"),
+    use: asked.length
+      ? `The person asked for this skill by name. Use it now: ${asked.join(", ")}`
+      : "",
+    items,
+    left,
+  }
+}
+// "/content-pass" counts as asked for when it stands on its own in the message.
+function mentions(message: string, name: string): boolean {
+  const at = message.toLowerCase().indexOf(name.toLowerCase())
+  if (at < 0 || !name.startsWith("/")) return false
+  return !/[\w/-]/.test(message[at - 1] ?? " ") && !/[\w-]/.test(message[at + name.length] ?? " ")
+}
+function receiptOf(setup: TeamSetup, applied: unknown): SetupReceipt {
+  const seen = new Set<string>()
+  return {
+    sent: setup.items,
+    left: setup.left,
+    applied: (Array.isArray(applied) ? applied : []).flatMap(
+      (a: { ref?: unknown; why?: unknown }) => {
+        const item = setup.items.find((i) => i.ref === a?.ref)
+        if (!item || seen.has(item.ref) || seen.size >= 6) return []
+        seen.add(item.ref)
+        return [{ ...item, why: typeof a.why === "string" ? a.why.slice(0, 140) : "" }]
+      },
+    ),
+  }
+}
+// ---------- Hooks that run after a build or before a pull request ----------
+interface HookResult {
+  id: string
+  name: string
+  by: "copilot" | "axe"
+  status: "pass" | "issues" | "cannot"
+  note: string
+  findings: string[]
+}
+const isAccessibilityHook = (i: CustomItem) =>
+  /accessib|a11y|wcag/i.test(`${i.id} ${i.name} ${i.text}`)
+// The accessibility check runs axe on the rendered preview in the person's browser; this keeps its result small.
+function axeResult(hook: CustomItem, raw: unknown): HookResult {
+  const base = { id: hook.id, name: hook.name, by: "axe" as const }
+  const r = raw as { passes?: unknown; review?: unknown; violations?: unknown } | null
+  const passes = Number(r?.passes) || 0
+  if (!r || !passes || !Array.isArray(r.violations))
+    return {
+      ...base,
+      status: "cannot",
+      note: "The preview wasn't on screen, so nothing was checked.",
+      findings: [],
+    }
+  const findings = r.violations
+    .slice(0, 8)
+    .map((v: { help?: unknown; count?: unknown; where?: unknown }) =>
+      `${String(v?.help ?? "")} (${Number(v?.count) || 1}×: ${String(v?.where ?? "")})`
+        .replace(/\s+/g, " ")
+        .slice(0, 200),
+    )
+  const review = Number(r.review) || 0
+  return {
+    ...base,
+    status: findings.length ? "issues" : "pass",
+    note: `axe checked the rendered preview: ${passes} rules passed, ${r.violations.length} failed${review ? `, ${review} for a person to check` : ""}.`,
+    findings,
+  }
 }
 
 interface SessionMessage {
@@ -3788,6 +4055,7 @@ interface SessionMessage {
   ms?: number
   via?: string
   agent?: "cloud" | "local"
+  setup?: SetupReceipt // what Copilot was sent from the team's setup, and what it says it applied
 }
 interface FigmaRef {
   name: string
@@ -3802,6 +4070,7 @@ interface Session {
   messages: SessionMessage[]
   screen?: unknown
   builtAt?: number
+  buildSetup?: { receipt?: SetupReceipt; hooks?: HookResult[] } // for the current build
   pr?: { repo: string; url: string; number: number }
   figma?: FigmaRef
 }
@@ -4085,6 +4354,7 @@ const FIGMA_LIMIT = 40
 const KEPT_SESSION_FIELDS = [
   "screen",
   "builtAt",
+  "buildSetup",
   "prReady",
   "pr",
   "repo",

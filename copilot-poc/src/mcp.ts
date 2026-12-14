@@ -53,6 +53,16 @@ export interface AgentSeat {
 export type Renderer = (url: string, width: number) => Promise<Uint8Array | null>
 
 const PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"]
+// Receipts name the person's private memories, so they stay out of what connected agents read.
+function withoutSetup(session: Record<string, unknown>) {
+  const { buildSetup: _build, ...rest } = session
+  return {
+    ...rest,
+    messages: ((session.messages as Record<string, unknown>[]) ?? []).map(
+      ({ setup: _setup, ...m }) => m,
+    ),
+  }
+}
 const LENSES = ["Product", "Engineering", "Design", "Content"]
 const ID = {
   type: "string",
@@ -314,7 +324,11 @@ async function callTool(
     const type = r.headers.get("content-type") ?? ""
     if (type.includes("text/event-stream"))
       return { ok: r.ok, body: { kind: "answer", text: await readAnswer(r) } }
-    const parsed = (await r.json().catch(() => ({}))) as Record<string, unknown>
+    // The setup receipt lists private memories; agents get the answer, not the list.
+    const { setup: _private, ...parsed } = (await r.json().catch(() => ({}))) as Record<
+      string,
+      unknown
+    >
     if (!r.ok)
       throw new Error(
         ERRORS[String(parsed.error)] ??
@@ -427,7 +441,7 @@ async function callTool(
       const session = await seat.getSession(sessionId)
       if (!session) throw new Error("No session with that id.")
       return withLink(
-        text({ ...session, links: links(sessionId, session) }),
+        text({ ...withoutSetup(session), links: links(sessionId, session) }),
         session.screen ? previewLink(origin, session) : null,
         String(session.title ?? "prototype"),
       )

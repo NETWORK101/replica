@@ -755,6 +755,163 @@ function memoryTool(running) {
     body: memoryList(),
   })
 }
+// What Copilot was sent from the team's setup with one request, and what it says it applied (message.setup).
+const SETUP_KINDS = {
+  guardrail: "Guardrails",
+  skill: "Skills",
+  hook: "Hooks",
+  env: "Project defaults",
+  lens: "Lenses",
+  memory: "Memories",
+  learning: "Learnings",
+}
+function setupTool(setup) {
+  const { sent = [], applied = [], left = 0 } = setup
+  const used = applied.map((a) =>
+    el(
+      "div",
+      { className: "mem" },
+      el("div", { textContent: a.name }),
+      el("small", { textContent: a.why || SETUP_KINDS[a.kind] }),
+    ),
+  )
+  const kinds = Object.entries(SETUP_KINDS).flatMap(([kind, label]) => {
+    const names = sent.filter((i) => i.kind === kind).map((i) => i.name)
+    return names.length
+      ? [
+          el(
+            "div",
+            {},
+            el("dt", { textContent: `${label} · ${names.length}` }),
+            el("dd", { textContent: names.join(" · ") }),
+          ),
+        ]
+      : []
+  })
+  const row = parts.tool({
+    icon: "tool",
+    title: "Apply your customizations",
+    detail: `${applied.length} applied · ${sent.length} sent`,
+    running: false,
+    body: el(
+      "div",
+      { className: "setup" },
+      el("h4", { textContent: "Copilot says it applied" }),
+      used.length
+        ? el("div", { className: "mems" }, ...used)
+        : el("p", { className: "tempty", textContent: "Nothing in particular for this reply." }),
+      el("h4", { textContent: "Sent with this request" }),
+      el("dl", {}, ...kinds),
+      left
+        ? el("p", {
+            className: "tempty",
+            textContent: `${left} ${left === 1 ? "item" : "items"} didn't fit and weren't sent. Shorten or switch off some in Customize.`,
+          })
+        : null,
+    ),
+  })
+  return untimed(row)
+}
+// A receipt isn't a step that took time, so it shows no duration.
+function untimed(row) {
+  row.querySelector(".tlabel").textContent = ""
+  return row
+}
+// The same, in one line under the reply, so you can see it without opening anything.
+function appliedLine(setup) {
+  if (!setup?.applied?.length) return null
+  return el(
+    "p",
+    { className: "applied" },
+    el("span", { textContent: "Applied" }),
+    ...setup.applied.map((a) => el("b", { textContent: a.name, title: a.why })),
+  )
+}
+const HOOK_BY = { axe: "", copilot: "Checked by Copilot. " }
+function hookTool(result) {
+  const row = parts.tool({
+    icon: result.status === "pass" ? "check" : "run",
+    title: `Hook: ${result.name}`,
+    detail:
+      result.status === "pass"
+        ? "no issues found"
+        : result.status === "issues"
+          ? `${result.findings.length} to look at`
+          : "couldn't run",
+    running: false,
+    ms: result.ms ?? 0,
+    open: result.status === "issues",
+    body: el(
+      "div",
+      { className: "setup" },
+      el("p", {
+        className: "tempty",
+        textContent: (result.status === "cannot" ? "" : HOOK_BY[result.by]) + result.note,
+      }),
+      result.findings.length
+        ? el("ul", {}, ...result.findings.map((f) => el("li", { textContent: f })))
+        : null,
+    ),
+  })
+  return result.ms ? row : untimed(row)
+}
+// Asks the preview frame to run axe on the page it's showing now. Null when it can't answer in time.
+function checkPreview(timeout = 15_000) {
+  const frame = $("preview")
+  // axe skips what it can't see, so a hidden preview would give a partial result that looks like a full one.
+  if (!frame.offsetWidth) return Promise.resolve(null)
+  // The version of the page on screen; previewVersion can move on without a reload.
+  const wanted = frame.dataset.version
+  return new Promise((resolve) => {
+    const finish = (value) => {
+      clearInterval(ask)
+      clearTimeout(stop)
+      window.removeEventListener("message", hear)
+      resolve(value)
+    }
+    const hear = (event) => {
+      if (event.source !== frame.contentWindow) return
+      const d = event.data
+      if (d?.replica === "preview" && d.type === "a11y" && d.version === wanted) finish(d)
+    }
+    window.addEventListener("message", hear)
+    const send = () => frame.contentWindow?.postMessage({ replica: "hooks", type: "a11y" }, "*")
+    const ask = setInterval(send, 400)
+    const stop = setTimeout(() => finish(null), timeout)
+    send()
+  })
+}
+// Runs the hooks set for this moment and shows a row for each result. Never stops the build or the pull request.
+async function runHooks(when, group, sid) {
+  const hooks = (await customization()).filter((i) => i.on && i.kind === "hook" && i.when === when)
+  if (!hooks.length) return
+  const waiting = hooks.map((h) =>
+    parts.tool({
+      icon: "run",
+      title: `Hook: ${h.name}`,
+      detail: when === "before-pr" ? "before the pull request" : "after the build",
+      running: true,
+    }),
+  )
+  waiting.forEach((row) => {
+    group.append(row)
+    reveal(row)
+  })
+  scrollDown()
+  const started = Date.now()
+  try {
+    const axe = await checkPreview()
+    const { results } = await (await post("api/hooks", { sessionId: sid, when, axe })).json()
+    const ms = Date.now() - started
+    waiting.forEach((row) => row.remove())
+    group.append(...results.map((r) => hookTool({ ...r, ms })))
+    if (when === "after-build" && current?.id === sid)
+      current.buildSetup = { ...current.buildSetup, hooks: results }
+  } catch {
+    waiting.forEach((row) => row.fail("The check didn't run. The prototype is unchanged."))
+  }
+  scrollDown()
+}
 function briefTool(lenses, running, ms) {
   return parts.tool({
     icon: "check",
@@ -904,8 +1061,12 @@ function renderTurn(message, active = false) {
     return el(
       "div",
       { className: "turn" },
-      parts.group(memoryTool(false), briefTool(message.lenses, false, message.ms ?? 0)),
+      parts.group(
+        message.setup ? setupTool(message.setup) : memoryTool(false),
+        briefTool(message.lenses, false, message.ms ?? 0),
+      ),
       el("div", { className: "body" }, markdown(planMarkdown(message.plan))),
+      appliedLine(message.setup),
       byCopilot(message),
       suggestionPicker(message.plan, active),
     )
@@ -922,6 +1083,8 @@ function renderTurn(message, active = false) {
     "div",
     { className: "turn" },
     el("div", { className: "body" }, markdown(message.text)),
+    appliedLine(message.setup),
+    message.setup ? parts.group(setupTool(message.setup)) : null,
     byCopilot(message),
   )
 }
@@ -986,6 +1149,34 @@ function setMode(session, animate = true) {
   shell.classList.toggle("session", session)
   if (animate) motion.flip(moving, before, [false, true])
 }
+// Every build saves a record of the setup it was sent (buildSetup). A build without one is from before guardrails went
+// with builds and hooks really ran, when the page still showed an accessibility check passing.
+function oldBuildNote() {
+  const pr = current.pr
+  return el(
+    "div",
+    { className: "memnudge oldbuild", role: "note" },
+    el(
+      "span",
+      {},
+      el("strong", { textContent: "Built with an earlier version of Replica. " }),
+      "Your guardrails were sent with the plan, but not with the build or any fixes. Any accessibility check shown then was a sample, so this prototype hasn't been checked." +
+        (pr ? "" : " Build it again to use your guardrails and run the check."),
+    ),
+    pr
+      ? null
+      : el("button", {
+          type: "button",
+          className: "btn small",
+          textContent: "Build it again",
+          onclick: (event) => {
+            if (busy) return
+            event.currentTarget.closest(".oldbuild").remove()
+            build({ again: true })
+          },
+        }),
+  )
+}
 function renderSession() {
   const link = $("doclink")
   link.hidden = !current?.docId
@@ -1002,6 +1193,21 @@ function renderSession() {
     const turns = current.messages.map((m, i) => renderTurn(m, i === current.messages.length - 1))
     if (current.figma) thread.append(figmaFrameCard(current.figma))
     thread.append(...turns)
+    const last = isBuilt(current) ? current.buildSetup : null
+    if (last?.receipt || last?.hooks?.length)
+      thread.append(
+        el(
+          "div",
+          { className: "turn" },
+          el("p", { className: "tempty", textContent: "The current build" }),
+          parts.group(
+            ...(last.receipt ? [setupTool(last.receipt)] : []),
+            ...(last.hooks ?? []).map(hookTool),
+          ),
+          appliedLine(last.receipt),
+        ),
+      )
+    if (isBuilt(current) && !last) thread.append(oldBuildNote())
     turns.slice(-6).forEach((turn, i) => motion.enter(turn, { from: 6, delay: i * 40 }))
   }
   $("title").textContent = current?.title || templateBy(current?.template).name
@@ -1064,6 +1270,7 @@ function setPreview(state, { flash = false } = {}) {
   const src = `preview/?v=${++previewVersion}#${encodeURIComponent(JSON.stringify(state))}`
   if (frame.dataset.state === JSON.stringify(state) && !flash) return
   frame.dataset.state = JSON.stringify(state)
+  frame.dataset.version = previewVersion
   if (flash) {
     $("rebuild").hidden = false
     frame.addEventListener(
@@ -1413,36 +1620,17 @@ async function send(event) {
       await thinking.stop()
       const team = await customization()
       const on = team.filter((i) => i.on)
-      const setup = parts.tool({
+      // One row while Copilot works; its receipt (what was sent, what was applied) replaces it with the reply.
+      const sending = parts.tool({
         icon: "tool",
         title: "Apply your customizations",
         detail: setupDetail(on),
         running: true,
         body: setupList(on),
       })
-      const group = parts.group(setup)
+      const group = parts.group(sending)
       turn.append(group)
       reveal(group)
-      await new Promise((r) => setTimeout(r, 300))
-      setup.done()
-      for (const hook of on.filter((i) => i.kind === "hook" && i.when === "before-brief")) {
-        const row = parts.tool({
-          icon: "run",
-          title: `Hook: ${hook.name}`,
-          detail: "preview only, not run",
-          running: true,
-          body: el("p", { className: "tempty", textContent: hook.text }),
-        })
-        group.append(row)
-        reveal(row)
-        await new Promise((r) => setTimeout(r, 250))
-        row.done()
-      }
-      const memories = memoryTool(true)
-      group.append(memories)
-      reveal(memories)
-      await new Promise((r) => setTimeout(r, 400))
-      memories.done()
       const brief = briefTool(lenses, true)
       group.append(brief)
       reveal(brief)
@@ -1451,17 +1639,22 @@ async function send(event) {
       try {
         response = await request
       } catch (error) {
+        sending.fail()
         brief.fail()
         throw error
       }
-      const { plan, ms } = await response.json()
+      const { plan, ms, setup } = await response.json()
       brief.done(ms)
-      const message = { role: "copilot", plan, lenses, ms }
+      if (setup) sending.replaceWith(setupTool(setup))
+      else sending.done(ms)
+      const message = { role: "copilot", plan, lenses, ms, setup }
       target.messages.push(message)
       if (first) target.title = (typed || text).replace(/\s+/g, " ").slice(0, 60)
       const body = el("div", { className: "body" })
       turn.append(body)
       await typeInto(body, planMarkdown(plan))
+      const line = appliedLine(setup)
+      if (line) turn.append(line)
       const picker = suggestionPicker(plan, true)
       if (picker) {
         turn.append(picker)
@@ -1504,6 +1697,7 @@ async function stream(response, turn, thinking, target = current) {
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
   let buffer = ""
   let text = ""
+  let setup = null
   let started = false
   for (;;) {
     const { value, done } = await reader.read()
@@ -1528,6 +1722,7 @@ async function stream(response, turn, thinking, target = current) {
         body.replaceChildren(md)
         scrollDown()
       }
+      if (type === "applied") setup = data
       if (type === "error") throw new Error(data.code ?? "failed")
     }
   }
@@ -1538,7 +1733,13 @@ async function stream(response, turn, thinking, target = current) {
   // An empty reply means the answer was cut off (for example the container restarted); say so and offer a retry.
   if (!text.trim()) throw new Error("empty-reply")
   body.replaceChildren(markdown(text))
-  target.messages.push({ role: "copilot", text })
+  if (setup) {
+    const line = appliedLine(setup)
+    if (line) turn.append(line)
+    turn.append(parts.group(setupTool(setup)))
+    scrollDown()
+  }
+  target.messages.push({ role: "copilot", text, ...(setup ? { setup } : {}) })
 }
 
 // ---------- build + Changes pane (sample) ----------
@@ -2008,7 +2209,7 @@ async function fixNotes(notes) {
           .then(async (r) => {
             const j = await r.json().catch(() => ({}))
             return r.ok && j.screen
-              ? { screen: j.screen, builtAt: j.builtAt }
+              ? { screen: j.screen, builtAt: j.builtAt, setup: j.setup }
               : { error: j.error ?? `http-${r.status}` }
           })
           .catch((error) => ({ error: error instanceof TypeError ? "network" : error.message }))
@@ -2046,6 +2247,16 @@ async function fixNotes(notes) {
     markBuilt(current.id)
     setPreview(previewState(), { flash: true })
     refreshBuild()
+    if (result.screen) {
+      current.buildSetup = { receipt: result.setup }
+      if (result.setup) {
+        group.append(setupTool(result.setup))
+        const line = appliedLine(result.setup)
+        if (line) turn.append(line)
+      }
+      await runHooks("after-build", group, fixSid)
+      if (current?.id !== fixSid) return
+    }
     // After each build, offer to keep what was decided. One Copilot ask, only if the person chooses it.
     const sid = current.id,
       stitle = current.title
@@ -2330,19 +2541,19 @@ const KIND_COPY = {
   guardrail: {
     tab: "Guardrails",
     add: "Add a guardrail",
-    desc: "Rules Copilot follows when it plans a prototype, such as design-system and accessibility rules.",
+    desc: "Rules for every prototype, such as design-system and accessibility rules.",
     text: "The rule",
   },
   skill: {
     tab: "Skills",
     add: "Add a skill",
-    desc: "Instructions Copilot can use when it plans. Name one in your brief, such as /variations, to ask for it.",
+    desc: "Named instructions Copilot can use, such as /variations for two directions.",
     text: "What the skill does",
   },
   hook: {
     tab: "Hooks",
     add: "Add a hook",
-    desc: "Steps for a set moment, such as a check after each build. Hooks are a preview: you can set them up, but they don't run yet.",
+    desc: "Steps for a set moment, such as a check after each build.",
     text: "What runs",
   },
   env: {
@@ -2386,6 +2597,13 @@ const DEFAULT_PRESETS = [
   },
 ]
 const presetFor = (name) => DEFAULT_PRESETS.find((p) => p.name === name)
+const KIND_NOTE = {
+  guardrail:
+    "Sent to Copilot with every plan, build, fix and chat reply. Copilot is asked to follow them, but nothing enforces them, so check the result.",
+  skill:
+    "Sent with every plan, build, fix and chat reply. Type its name in a message to ask for it. Copilot reads a skill as text and can't run anything.",
+  hook: "The accessibility check runs axe on the preview. Copilot reviews the screen against any other step, which uses one ask. A step that can't run says so.",
+}
 let customKind = "guardrail"
 async function renderCustom(enter = false) {
   const items = await customization()
@@ -2423,7 +2641,19 @@ async function renderCustom(enter = false) {
   }
   const copy = KIND_COPY[customKind]
   const list = items.filter((i) => i.kind === customKind)
-  $("kintro").replaceChildren(el("p", { className: "kdesc", textContent: copy.desc }))
+  $("kintro").replaceChildren(
+    el("p", { className: "kdesc", textContent: copy.desc }),
+    ...(KIND_NOTE[customKind]
+      ? [
+          el(
+            "p",
+            { className: "knote" },
+            svgUse("#i-info"),
+            el("span", { textContent: KIND_NOTE[customKind] }),
+          ),
+        ]
+      : []),
+  )
   $("klist").replaceChildren(
     ...list.map((item) => {
       const toggle = el("button", {
@@ -2496,8 +2726,8 @@ async function renderCustom(enter = false) {
     customKind === "env"
       ? "Applies to the next plan, build and spec. Names like API_KEY or TOKEN are refused."
       : customKind === "hook"
-        ? ""
-        : "Applies to the next brief."
+        ? "Applies the next time that moment comes."
+        : "Applies to the next plan, build, fix and chat reply."
   // Suggested defaults the project doesn't have yet: one click fills the form.
   $("kadd").querySelector(".kpresets")?.remove()
   if (customKind === "env") {
@@ -2601,6 +2831,11 @@ async function createPr() {
     was = label.textContent
   label.textContent = "Opening…"
   try {
+    const checks = parts.group()
+    const holder = el("div", { className: "turn" }, checks)
+    $("thread").append(holder)
+    await runHooks("before-pr", checks, current.id)
+    if (!checks.childElementCount) holder.remove()
     const r = await fetch("api/create-pr", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -2705,25 +2940,16 @@ async function build(options) {
         textContent: "Test Files  4 passed (4)\n     Tests  23 passed (23)",
       }),
     },
-    ...(await customization())
-      .filter((i) => i.on && i.kind === "hook" && i.when === "after-build")
-      .map((hook) => ({
-        icon: "check",
-        title: `Hook: ${hook.name}`,
-        detail: "preview only, not run",
-        ms: 1200,
-        body: el("p", {
-          className: "tempty",
-          textContent: hook.text,
-        }),
-      })),
   ]
   // Copilot designs the first screen (app, navigation, table of domain data) while the build runs.
   const buildSid = current.id
   const screenRequest = post("api/screen", { sessionId: current.id })
     .then((r) => r.json())
     .then((j) => {
-      if (j.builtAt && current?.id === buildSid) current.builtAt = j.builtAt
+      if (j.builtAt && current?.id === buildSid) {
+        current.builtAt = j.builtAt
+        current.buildSetup = { receipt: j.setup }
+      }
       return j.screen ?? null
     })
     .catch(() => null)
@@ -2743,6 +2969,8 @@ async function build(options) {
   current.screen = await screenRequest
   if (current.screen) design.done(Date.now() - started)
   else design.fail("Copilot couldn't design the screen, so the preview uses a starter layout.")
+  const receipt = current.screen && current.id === buildSid ? current.buildSetup?.receipt : null
+  if (receipt) group.append(setupTool(receipt))
   for (const step of steps) {
     const row = parts.tool({ ...step, running: true })
     group.append(row)
@@ -2756,12 +2984,16 @@ async function build(options) {
   markBuilt(current.id)
   showCanvasOnPhone()
   setPreview(previewState(), { flash: true })
+  if (current.screen) await runHooks("after-build", group, buildSid)
+  if (current?.id !== buildSid) return setBusy(false)
   const text =
     (local ? "Built on your computer. " : "Built in the cloud. ") +
     "Your prototype is in the preview, filled with sample data. The steps marked sample and the diff in **Changes** show what a code build would look like; no code was written. **Create PR** adds the brief, plan and screen to your repository."
   const body = el("div", { className: "body" })
   turn.append(body)
   await typeInto(body, text)
+  const line = appliedLine(receipt)
+  if (line) turn.append(line)
   current.messages.push({
     role: "copilot",
     text,
