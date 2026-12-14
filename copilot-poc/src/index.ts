@@ -1,6 +1,8 @@
 import { Container, getContainer } from "@cloudflare/containers"
 import { briefFrom, chatHistory } from "./conversation"
 import { idledOut } from "./idle"
+import { allowedUrl } from "./source-link"
+import { pictureCandidates, projectContext, type RepoEntry } from "./source-repo"
 import { withRecovery } from "./seat-recovery"
 
 interface Env {
@@ -3100,6 +3102,85 @@ export class CopilotSeat extends Container<Env> {
           label: `#${x.number} ${(x.title as string).slice(0, 140)}`,
           detail: `${x.pull_request ? "pull request" : "issue"} · ${x.state === "closed" ? "closed" : "open"}`,
         })),
+    }
+  }
+  // Add a source: what a public repository folder says about a project. Names, description, README and one picture.
+  async readRepoSource(
+    repo: string,
+    folder: string,
+  ): Promise<
+    | { context: string; picture?: { mime: string; data: string }; homepage?: string }
+    | { error: string; status: number }
+  > {
+    const notFound = { error: "source-repo-not-found", status: 404 }
+    if (
+      !/^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(repo) ||
+      repo.split("/").some((part) => part === "." || part === "..") ||
+      folder.split("/").includes("..")
+    )
+      return notFound
+    const token = await this.token()
+    if (!token) return { error: "source-signed-out", status: 401 }
+    const headers = {
+      authorization: `Bearer ${token}`,
+      accept: "application/vnd.github+json",
+      "user-agent": "replica-copilot-poc",
+      "x-github-api-version": "2022-11-28",
+    }
+    const raw = { ...headers, accept: "application/vnd.github.raw" }
+    const failure = (status: number) =>
+      status === 404
+        ? notFound
+        : status === 401
+          ? { error: "source-signed-out", status: 401 }
+          : status === 403 || status === 429
+            ? { error: "source-rate-github", status: 429 }
+            : { error: "source-unreachable", status: 502 }
+    const path = folder.split("/").filter(Boolean).map(encodeURIComponent).join("/")
+    const contents = `https://api.github.com/repos/${repo}/contents${path ? `/${path}` : ""}`
+    try {
+      const info = await fetch(`https://api.github.com/repos/${repo}`, { headers })
+      if (!info.ok) return failure(info.status)
+      const meta = (await info.json()) as { description?: unknown; homepage?: unknown }
+      const list = await fetch(contents, { headers })
+      if (!list.ok) return failure(list.status)
+      const listing = (await list.json()) as unknown
+      if (!Array.isArray(listing)) return notFound
+      const entries: RepoEntry[] = listing
+        .filter((e) => e && typeof e.name === "string")
+        .map((e) => ({
+          name: e.name as string,
+          type: e.type === "dir" ? "dir" : "file",
+          size: typeof e.size === "number" ? e.size : 0,
+        }))
+      const readmeResponse = await fetch(`https://api.github.com/repos/${repo}/readme`, {
+        headers: raw,
+      })
+      if (!readmeResponse.ok && readmeResponse.status !== 404) return failure(readmeResponse.status)
+      const readme = readmeResponse.ok ? (await readmeResponse.text()).slice(0, 20000) : ""
+      let picture: { mime: string; data: string } | undefined
+      for (const name of pictureCandidates(entries)) {
+        const file = await fetch(`${contents}/${encodeURIComponent(name)}`, { headers: raw })
+        if (!file.ok) continue
+        const data = bytesToB64(new Uint8Array(await file.arrayBuffer()))
+        if (data.length > 1_500_000) continue
+        picture = { mime: /\.png$/i.test(name) ? "image/png" : "image/jpeg", data }
+        break
+      }
+      const homepage = typeof meta.homepage === "string" ? meta.homepage.trim() : ""
+      return {
+        context: projectContext({
+          repo,
+          folder,
+          description: typeof meta.description === "string" ? meta.description : "",
+          entries,
+          readme,
+        }),
+        ...(picture ? { picture } : {}),
+        ...(homepage && allowedUrl(homepage) ? { homepage } : {}),
+      }
+    } catch {
+      return { error: "source-unreachable", status: 502 }
     }
   }
   async listRepos(q: string): Promise<{

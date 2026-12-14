@@ -10,7 +10,7 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g
 
 // Validates what the dialog's repository fields send. The folder has no leading or trailing slash.
 export function repoSource(repo: string, folder = ""): { repo: string; folder: string } | null {
-  if (!REPO.test(repo)) return null
+  if (!REPO.test(repo) || repo.split("/").some((part) => part === "." || part === "..")) return null
   const dir = folder.replace(/^\/+|\/+$/g, "")
   if (dir.length > 300 || dir.includes("\\") || dir.split("/").includes("..")) return null
   return { repo, folder: dir }

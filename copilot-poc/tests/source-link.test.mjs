@@ -49,6 +49,10 @@ test("repository fields are validated", () => {
     ["a/b/c", ""],
     ["primer/react", "../secrets"],
     ["primer/react", "a\\b"],
+    ["../..", ""],
+    ["./react", ""],
+    ["primer/..", ""],
+    ["../react", ""],
   ])
     assert.equal(repoSource(r, f), null)
 })
