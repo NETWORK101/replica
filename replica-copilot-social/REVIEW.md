@@ -27,6 +27,12 @@ What was checked before delivery, and how. The mix was measured, not listened to
   just before that written start. `tools/build.py` now counts whole frames and writes each start rounded down, so
   every clip is on from its first frame. The six clips whose start moved (03, 06, 09, 12, 15, 18) were rendered
   again, and `tools/verify.py` now compares frames 0 and 1 of every clip.
+- **Revision: end card and captions.** The end card now opens with the GitHub mark, and its text sits about 115 px
+  lower. Captions went from 58 to 66 px and labels from 28 to 34 px. A first try at 70 px captions 780 px wide put
+  text under TikTok's buttons (below y 840 they start at x 780), and 68 px wraps one caption to four lines, so captions
+  stay 660 px wide at 66 px. The lowered credit line (661 px of text) is set to end above y 840. The check after the
+  change: layout 0 issues across 120 samples, contrast 65/65. All twenty clips were rendered again and pass the table
+  below; the contact sheets were read for the mark and the new sizes.
 - **Music offset.** The rendered audio of clips 03 (first drop) and 02 (second drop) was cross-correlated against
   `orbis-cut.flac`. Each starts at its drop, 21.788 s and 76.348 s, to within 0.25 ms.
 
@@ -38,21 +44,21 @@ and a true peak at or below −1 dBTP.
 
 | Clip | Length | Frames (got / planned) | Size | First frame (diff) | Loudness | True peak | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 01-trailer | 29.100 s | 873 / 873 | 1080x1920 | 0.07 | -14.3 LUFS | -4.0 dBTP | pass |
+| 01-trailer | 29.100 s | 873 / 873 | 1080x1920 | 0.06 | -14.3 LUFS | -4.0 dBTP | pass |
 | 02-connect | 23.667 s | 710 / 710 | 1080x1920 | 0.07 | -14.3 LUFS | -3.0 dBTP | pass |
 | 03-spec | 23.667 s | 710 / 710 | 1080x1920 | 0.05 | -14.4 LUFS | -4.1 dBTP | pass |
 | 04-templates | 23.667 s | 710 / 710 | 1080x1920 | 0.04 | -14.3 LUFS | -4.1 dBTP | pass |
 | 05-lenses | 23.667 s | 710 / 710 | 1080x1920 | 0.07 | -14.4 LUFS | -4.0 dBTP | pass |
-| 06-questions | 23.667 s | 710 / 710 | 1080x1920 | 0.04 | -14.3 LUFS | -3.9 dBTP | pass |
+| 06-questions | 23.667 s | 710 / 710 | 1080x1920 | 0.03 | -14.3 LUFS | -3.9 dBTP | pass |
 | 07-you-decide | 23.667 s | 710 / 710 | 1080x1920 | 0.05 | -14.4 LUFS | -4.0 dBTP | pass |
-| 08-build | 23.667 s | 710 / 710 | 1080x1920 | 0.04 | -14.3 LUFS | -4.0 dBTP | pass |
+| 08-build | 23.667 s | 710 / 710 | 1080x1920 | 0.03 | -14.3 LUFS | -4.0 dBTP | pass |
 | 09-changes | 23.667 s | 710 / 710 | 1080x1920 | 0.10 | -14.4 LUFS | -4.1 dBTP | pass |
 | 10-pick-polish | 23.667 s | 710 / 710 | 1080x1920 | 0.06 | -14.3 LUFS | -3.4 dBTP | pass |
 | 11-fix-all | 23.667 s | 710 / 710 | 1080x1920 | 0.06 | -14.4 LUFS | -3.9 dBTP | pass |
-| 12-suggest-memories | 23.667 s | 710 / 710 | 1080x1920 | 0.05 | -14.3 LUFS | -4.1 dBTP | pass |
-| 13-memory-graph | 23.667 s | 710 / 710 | 1080x1920 | 0.03 | -14.4 LUFS | -4.0 dBTP | pass |
+| 12-suggest-memories | 23.667 s | 710 / 710 | 1080x1920 | 0.04 | -14.3 LUFS | -4.1 dBTP | pass |
+| 13-memory-graph | 23.667 s | 710 / 710 | 1080x1920 | 0.04 | -14.4 LUFS | -4.0 dBTP | pass |
 | 14-learnings | 23.667 s | 710 / 710 | 1080x1920 | 0.04 | -14.3 LUFS | -4.1 dBTP | pass |
-| 15-guardrails | 23.667 s | 710 / 710 | 1080x1920 | 0.08 | -14.4 LUFS | -4.0 dBTP | pass |
+| 15-guardrails | 23.667 s | 710 / 710 | 1080x1920 | 0.07 | -14.4 LUFS | -4.0 dBTP | pass |
 | 16-skills | 23.667 s | 710 / 710 | 1080x1920 | 0.06 | -14.3 LUFS | -3.9 dBTP | pass |
 | 17-hooks | 23.667 s | 710 / 710 | 1080x1920 | 0.03 | -14.4 LUFS | -4.0 dBTP | pass |
 | 18-share | 23.667 s | 710 / 710 | 1080x1920 | 0.04 | -14.3 LUFS | -4.0 dBTP | pass |
