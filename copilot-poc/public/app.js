@@ -3265,8 +3265,9 @@ function localSteps(into, onDone) {
           el("h4", { textContent: "Start the connector" }),
           el("p", {
             textContent:
-              "Create a connector token in Settings → Copilot connection. The command to start the connector is there too.",
+              "It shows a short code and a link. Open the link, check that the code matches, and approve it. There's no token to copy.",
           }),
+          command("node replica/copilot-poc/connector/replica-local.mjs"),
         ),
       ),
     ),
@@ -3331,7 +3332,7 @@ function connect(startKind = null) {
       $("connectlede").textContent =
         kind === "cloud"
           ? "Replica is checking your sign-in, Copilot seat and repository."
-          : "Three steps on your computer."
+          : "Three steps on your computer, then you approve it here."
       const steps = el("div")
       body.replaceChildren(steps)
       actions.replaceChildren(back, notNow)
@@ -3353,7 +3354,7 @@ function connect(startKind = null) {
       $("connectlede").textContent =
         kind === "cloud"
           ? "Copilot builds in the cloud and shows the preview here."
-          : "Copilot answers once replica-local is running. Settings shows when it's connected."
+          : "Copilot answers once you've approved this computer's code. Settings shows when it's connected."
       const go = el("button", {
         type: "button",
         className: "btn small primary",
@@ -3391,15 +3392,23 @@ function renderAgentSettings() {
       ? el(
           "div",
           { className: "status" },
-          el("span", { className: "dotok" }),
-          el("span", { textContent: `Connected · ${AGENTS[now].name}` }),
-          el("span", { className: "grow" }),
-          el("button", {
-            type: "button",
-            className: "link",
-            textContent: "Disconnect",
-            onclick: () => setAgent(null),
+          // The local agent's real state, and its Disconnect, are under "Your computer".
+          now === "cloud" ? el("span", { className: "dotok" }) : null,
+          el("span", {
+            textContent:
+              now === "cloud"
+                ? `Connected · ${AGENTS.cloud.name}`
+                : "You're using the local agent. Your computer is below.",
           }),
+          el("span", { className: "grow" }),
+          now === "cloud"
+            ? el("button", {
+                type: "button",
+                className: "link",
+                textContent: "Disconnect",
+                onclick: () => setAgent(null),
+              })
+            : null,
         )
       : el(
           "div",
@@ -3421,95 +3430,289 @@ function renderAgentSettings() {
   $("agentcards").replaceChildren(agentCard("cloud", pick), agentCard("local", pick))
   renderLocalSetup()
 }
-// The Local agent: live connector status and the three setup steps.
+// ---------- Local agent: connect a computer with a code ----------
+const postJson = (path, body = {}) =>
+  fetch(path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  })
+    .then(async (r) => ({ ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) }))
+    .catch(() => ({ ok: false, status: 0, data: {} }))
+const CONNECT_COMMAND = "node connector/replica-local.mjs"
+const dayOf = (t) => new Date(t).toLocaleDateString(undefined, { dateStyle: "medium" })
+const timeOf = (t) =>
+  new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+let localTimer = 0
 async function renderLocalSetup() {
   const box = $("localsetup")
+  clearTimeout(localTimer)
   if (!box) return
   box.hidden = agent() !== "local"
   if (box.hidden) return
   const r = await fetch("api/local-status").catch(() => null)
   const st = r?.ok ? await r.json() : null
-  const code = (t) => el("pre", { className: "tcode", textContent: t })
-  const tokOut = el("input", {
+  const linked = st?.connection
+  // Keep looking while this page is open and nothing is running yet, but never replace a code being typed.
+  if (st && !st.online)
+    localTimer = setTimeout(() => {
+      if (
+        !$("v-settings").hidden &&
+        !$("set-copilot").hidden &&
+        !box.contains(document.activeElement)
+      )
+        renderLocalSetup()
+    }, 4000)
+  const error = el("p", { className: "kerr", role: "alert", hidden: true })
+  const input = el("input", {
+    id: "paircode",
     className: "mono",
-    readOnly: true,
-    hidden: true,
-    "aria-label": "Your connector token",
+    placeholder: "ABCDE-12345",
+    maxLength: 14,
+    autocomplete: "off",
+    spellcheck: false,
+    required: true,
+    "aria-describedby": "pairhelp",
   })
-  const tokBtn = el("button", {
-    type: "button",
-    className: "btn small",
-    textContent: "Create connector token",
-    onclick: async () => {
-      const r = await fetch("api/agent-tokens", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name: "replica-local", purpose: "local" }),
-      }).catch(() => null)
-      const body = r ? await r.json().catch(() => ({})) : {}
-      if (!r?.ok) {
-        tokBtn.textContent =
-          body.error === "too-many"
-            ? "You have five tokens: revoke one"
-            : "Couldn't create it, try again"
-        return
-      }
-      tokOut.value = body.token
-      tokOut.hidden = false
-      tokOut.select()
-      tokBtn.textContent = "Copy"
-      tokBtn.onclick = () => copyText(tokOut.value, tokBtn)
+  const codeForm = el(
+    "form",
+    {
+      className: "pairform",
+      onsubmit: async (e) => {
+        e.preventDefault()
+        error.hidden = true
+        const problem = await reviewCode(input.value)
+        if (!problem) return
+        error.textContent = problem
+        error.hidden = false
+        input.focus()
+      },
     },
-  })
+    el("label", { htmlFor: "paircode", textContent: "Code from your terminal" }),
+    el(
+      "div",
+      { className: "localtok" },
+      input,
+      el("button", { type: "submit", className: "btn small", textContent: "Check code" }),
+    ),
+    el("p", {
+      id: "pairhelp",
+      className: "muted small",
+      textContent: "The link in your terminal fills this in for you.",
+    }),
+    error,
+  )
   box.replaceChildren(
-    el("h3", { textContent: "Local agent connector" }),
+    el("h3", { textContent: "Your computer" }),
     el(
       "div",
       { className: "status" },
       el("span", { className: st?.online ? "dotok" : "dotoff" }),
-      el("span", {
-        textContent: st?.online
-          ? `Connected · replica-local (token "${st.via}")`
-          : "Not running. Copilot can't answer until you start it.",
-      }),
+      el(
+        "div",
+        { className: "linkedinfo" },
+        el("span", {
+          textContent: !linked
+            ? "No computer connected. Copilot can't answer until you connect one."
+            : st.online
+              ? `Connected · ${linked.name}`
+              : `${linked.name} is approved, but the connector isn't running.`,
+        }),
+        linked
+          ? el("small", {
+              className: "muted",
+              textContent: `Approved ${dayOf(linked.created)}. Ends ${dayOf(linked.ends)} if Copilot isn't used on it before then.`,
+            })
+          : null,
+      ),
       el("span", { className: "grow" }),
-      el("button", {
-        type: "button",
-        className: "btn small",
-        textContent: "Check again",
-        onclick: renderLocalSetup,
-      }),
+      linked
+        ? el("button", {
+            type: "button",
+            className: "btn small danger",
+            textContent: "Disconnect",
+            onclick: async () => {
+              if (
+                !(await confirmDialog({
+                  title: "Disconnect this computer?",
+                  body: `${linked.name} stops doing Copilot work right away, and its key stops working. To use it again, approve a new code.`,
+                  confirmLabel: "Disconnect",
+                  closeLabel: "Close disconnect confirmation",
+                }))
+              )
+                return
+              const done = await postJson("api/local/disconnect")
+              toast(done.ok ? `Disconnected ${linked.name}` : "Couldn't disconnect. Try again.")
+              renderLocalSetup()
+            },
+          })
+        : null,
     ),
+    linked
+      ? st.online
+        ? ""
+        : el(
+            "div",
+            {},
+            el("p", {
+              className: "muted",
+              textContent: "Start it again from the copilot-poc folder. You don't need a new code.",
+            }),
+            command(CONNECT_COMMAND),
+          )
+      : el(
+          "ol",
+          { className: "localsteps" },
+          el(
+            "li",
+            {},
+            "Sign in to Copilot on your computer (run ",
+            el("code", { textContent: "copilot" }),
+            " once), then install the connector from the copilot-poc folder:",
+            command("npm install --prefix container"),
+          ),
+          el("li", {}, "Start it and leave it running:", command(CONNECT_COMMAND)),
+          el("li", {}, "Open the link it shows, and approve the code.", codeForm),
+        ),
     el(
-      "ol",
-      { className: "localsteps" },
-      el(
-        "li",
-        {},
-        "Create a connector token and put it in your shell. A new token replaces the old one.",
-        el("div", { className: "localtok" }, tokBtn, tokOut),
-        code("export REPLICA_TOKEN=<your connector token>"),
-      ),
-      el(
-        "li",
-        {},
-        "Make sure Copilot is signed in on this computer (run ",
-        el("code", { textContent: "copilot" }),
-        " once), and install the runtime from the copilot-poc folder:",
-        code("npm install --prefix container"),
-      ),
-      el(
-        "li",
-        {},
-        "Start the connector and leave it running:",
-        code("node connector/replica-local.mjs"),
-      ),
+      "p",
+      { className: "muted small" },
+      "The connector only sends requests out to Replica, and can't be used to run commands. ",
+      el("a", { href: "#/settings/security", textContent: "How this is kept secure" }),
     ),
-    el("p", {
-      className: "muted small",
-      textContent:
-        "The connector only sends requests out to Replica and runs only Replica's Copilot steps. Stop it with Ctrl+C.",
-    }),
+  )
+}
+// Look a code up, show whose computer it is, and approve or refuse it. Returns what went wrong, if anything did.
+const CODE_PROBLEMS = {
+  400: "That isn't a full code. It's ten characters, like ABCDE-12345.",
+  401: "Your sign-in couldn't be confirmed with GitHub. Sign out, sign in again, then try the code.",
+  404: "That code has ended or was already used. Start the connector again for a new one.",
+  429: "Too many tries. Wait ten minutes, then start the connector again.",
+}
+const codeProblem = (r) => CODE_PROBLEMS[r.status] ?? "Couldn't reach Replica. Try again."
+async function reviewCode(raw) {
+  const found = await postJson("api/local/request", { code: raw })
+  if (!found.ok) return codeProblem(found)
+  const { code, name, created, expires } = found.data
+  const choice = await connectDialog({ code, name, created, expires })
+  if (choice === "refuse") {
+    await postJson("api/local/refuse", { code })
+    toast("Refused. Nothing was connected.")
+    return null
+  }
+  if (choice !== "approve") return null
+  const done = await postJson("api/local/approve", { code })
+  if (!done.ok) return codeProblem(done)
+  setAgent("local")
+  toast(`Approved ${name}. Your terminal shows when it's ready.`)
+  return null
+}
+function connectDialog({ code, name, created, expires }) {
+  return new Promise((resolve) => {
+    const back = document.activeElement
+    const dialog = el("dialog", {
+      className: "sheet confirmsheet pairsheet",
+      "aria-labelledby": "pair-t",
+      "aria-describedby": "pair-d",
+    })
+    const done = (choice) => {
+      dialog.close()
+      dialog.remove()
+      back?.focus?.()
+      resolve(choice)
+    }
+    const button = (className, textContent, choice) =>
+      el("button", { type: "button", className, textContent, onclick: () => done(choice) })
+    dialog.append(
+      el(
+        "header",
+        { className: "confirmhead" },
+        el("h2", { id: "pair-t", textContent: "Connect this computer?" }),
+      ),
+      el("p", {
+        id: "pair-d",
+        textContent:
+          "Approve only if you just started the connector yourself and your terminal shows this code.",
+      }),
+      el(
+        "dl",
+        { className: "pairfacts" },
+        el("dt", { textContent: "Code" }),
+        el("dd", { className: "paircode", textContent: `${code.slice(0, 5)}-${code.slice(5)}` }),
+        el("dt", { textContent: "Computer" }),
+        el("dd", { textContent: name }),
+        el("dt", { textContent: "Asked for" }),
+        el("dd", { textContent: `${timeOf(created)}. The code ends ${timeOf(expires)}.` }),
+      ),
+      el("p", {
+        className: "muted small",
+        textContent:
+          "This computer will get your briefs, chats and rules to run Copilot on, and send the answers back. It replaces any other connected computer. You can disconnect it any time.",
+      }),
+      el(
+        "div",
+        { className: "confirmactions" },
+        button("btn", "I didn't start this", "refuse"),
+        button("btn primary", "Approve", "approve"),
+      ),
+    )
+    dialog.addEventListener("cancel", (e) => {
+      e.preventDefault()
+      done(null)
+    })
+    document.body.append(dialog)
+    dialog.showModal()
+    dialog.focus()
+  })
+}
+// A link from the terminal opens #/connect/<code>. Signing in drops the part after #, so it waits in this tab.
+const CONNECT_KEY = "replica-connect-code"
+function connectCodeFromLink() {
+  const [, head, code = ""] = location.hash.split("/")
+  return head === "connect" && /^[A-Fa-f0-9-]{10,14}$/.test(code) ? code : null
+}
+
+// ---------- Settings: security ----------
+const SECURITY_EVENTS = {
+  "signed-in": "Signed in with GitHub",
+  "signed-out": "Signed out",
+  "signed-out-idle": "Signed out after three minutes without activity",
+  "connection-approved": "Approved a connection code",
+  "connection-refused": "Refused a connection code",
+  "computer-connected": "Connected a computer",
+  "computer-disconnected": "Disconnected a computer",
+  "key-reused": "Disconnected a computer because an old key was used again",
+  "token-created": "Created an agent token",
+  "token-revoked": "Revoked an agent token",
+  "pull-request": "Opened a pull request",
+}
+async function renderSecurity() {
+  const r = await fetch("api/security").catch(() => null)
+  const events = r?.ok ? (await r.json()).events : null
+  $("securitylog").replaceChildren(
+    ...(events?.length
+      ? events.map((e) =>
+          el(
+            "li",
+            { className: e.what === "key-reused" ? "alert" : "" },
+            el("span", {
+              textContent: `${SECURITY_EVENTS[e.what] ?? e.what}${e.detail ? `: ${e.detail}` : ""}`,
+            }),
+            el("time", {
+              className: "muted small",
+              dateTime: new Date(e.at).toISOString(),
+              textContent: timeOf(e.at),
+            }),
+          ),
+        )
+      : [
+          el("li", {
+            className: "muted",
+            textContent: events
+              ? "Nothing yet. Sign-ins, approved computers, tokens and pull requests show here."
+              : "Couldn't load your activity. Reload the page to try again.",
+          }),
+        ]),
   )
 }
 
@@ -6816,19 +7019,34 @@ async function route() {
     show("v-customize")
     return renderCustom(true)
   }
+  if (head === "connect") {
+    const code = connectCodeFromLink()
+    history.replaceState(null, "", "#/settings/copilot")
+    await route()
+    const problem = code ? await reviewCode(code) : CODE_PROBLEMS[400]
+    $("pairnotice").textContent = problem ?? ""
+    $("pairnotice").hidden = !problem
+    return
+  }
   if (head === "settings") {
-    const section = ["appearance", "templates", "agents"].includes(arg) ? arg : "copilot"
+    const section = ["appearance", "templates", "security", "agents"].includes(arg)
+      ? arg
+      : "copilot"
     routeMarks("settings")
     show("v-settings")
     document
       .querySelectorAll(".snav[data-set]")
       .forEach((a) => a.setAttribute("aria-current", a.dataset.set === section ? "page" : "false"))
-    ;["appearance", "templates", "copilot", "agents"].forEach((k) => {
+    ;["appearance", "templates", "security", "copilot", "agents"].forEach((k) => {
       $(`set-${k}`).hidden = k !== section
     })
     if (section === "templates") renderTemplateSettings()
+    if (section === "security") renderSecurity()
     if (section === "agents") renderAgentAccess()
-    if (section === "copilot") renderAgentSettings()
+    if (section === "copilot") {
+      $("pairnotice").hidden = true
+      renderAgentSettings()
+    }
     return
   }
   routeMarks("create")
@@ -6982,6 +7200,10 @@ async function boot() {
     })
     .catch(() => null)
   if (!me) {
+    try {
+      const code = connectCodeFromLink()
+      if (code) sessionStorage.setItem(CONNECT_KEY, code)
+    } catch {}
     const options = await fetch("auth/options")
       .then((r) => r.json())
       .catch(() => ({}))
@@ -7395,6 +7617,11 @@ async function boot() {
   setAgent(agent())
   const legacy = location.hash.slice(1)
   if (/^[\w-]{8,64}$/.test(legacy)) history.replaceState(null, "", `#/s/${legacy}`)
+  try {
+    const code = sessionStorage.getItem(CONNECT_KEY)
+    sessionStorage.removeItem(CONNECT_KEY)
+    if (code) history.replaceState(null, "", `#/connect/${code}`)
+  } catch {}
   await route()
 }
 boot()

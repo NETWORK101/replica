@@ -7240,3 +7240,110 @@ button.card.figmacard {
 .top:has(.betalabel) .title {
   flex: 0 1 auto;
 }
+
+/* Settings: connecting a computer, and security */
+.linkedinfo {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.localsteps {
+  grid-template-columns: minmax(0, 1fr);
+}
+.localsteps .cmd {
+  margin-top: 6px;
+}
+.localsteps .cmd code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.localsteps .localtok {
+  flex-wrap: wrap;
+}
+.localsetup p a,
+.secfacts a {
+  color: var(--accent);
+}
+.pairsheet > .muted {
+  margin: 0 0 16px;
+}
+.pairform {
+  margin-top: 8px;
+}
+.pairform label {
+  font-size: 12px;
+  font-weight: 600;
+}
+.pairform #paircode {
+  text-transform: uppercase;
+  max-width: 220px;
+}
+.pairform p {
+  margin: 0;
+}
+.pairfacts,
+.secfacts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(96px, auto) 1fr;
+  gap: 8px 16px;
+  font-size: 13px;
+}
+.pairfacts {
+  margin: 12px 0;
+}
+.secfacts {
+  grid-template-columns: 180px 1fr;
+}
+.pairfacts dt,
+.secfacts dt {
+  font-weight: 600;
+}
+.pairfacts dd,
+.secfacts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.pairfacts .paircode {
+  font:
+    700 20px/1.2 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  letter-spacing: 0.06em;
+}
+.sectips {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.seclog {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+}
+.seclog li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.seclog .alert {
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .secfacts {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .secfacts dd {
+    margin-bottom: 10px;
+  }
+}

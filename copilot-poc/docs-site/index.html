@@ -462,6 +462,7 @@
         <h2>Agents</h2>
         <a href="#mcp">Agent access (MCP)</a>
         <a href="#local-agent">Local agent connector</a>
+        <a href="#security">Security</a>
         <h2>Reference</h2>
         <a href="#limits">Limits and privacy</a>
         <a href="#feedback">Feedback</a>
@@ -1296,9 +1297,11 @@
               </tr>
               <tr>
                 <td>Copilot connection</td>
-                <td>
-                  Choose the Cloud or Local agent, and create connector tokens for the local agent.
-                </td>
+                <td>Choose the Cloud or Local agent, and approve or disconnect your computer.</td>
+              </tr>
+              <tr>
+                <td>Security</td>
+                <td>How access works, and your recent sign-ins, computers, tokens and PRs.</td>
               </tr>
               <tr>
                 <td>Agent access (MCP)</td>
@@ -1368,7 +1371,8 @@ bearer_token_env_var = "REPLICA_TOKEN"</code></pre>
             </table>
             <p>
               Messages an agent sends show "via <i>token name</i> (MCP)". You can have five tokens.
-              Each lasts 90 days and works only while you're signed in to Replica.
+              Each lasts 30 days and works only while you're signed in to Replica. When one runs
+              out, create a new one.
             </p>
           </section>
 
@@ -1379,27 +1383,136 @@ bearer_token_env_var = "REPLICA_TOKEN"</code></pre>
               when your agent is set to <b>Local</b>. It only sends requests out to Replica, and
               Replica can't use it to run commands.
             </p>
+            <h3 id="connect-computer">Connect your computer</h3>
+            <p>You approve a short code once. There's no token to copy.</p>
             <ol>
-              <li>
-                In <b>Settings → Copilot connection → Local agent</b>, choose
-                <b>Create connector token</b>. Connector tokens start with <code>rlc_</code>; MCP
-                tokens won't work here.
-              </li>
               <li>
                 Install Node 24 and the Copilot CLI, then run <code>copilot</code> once to sign in.
               </li>
               <li>
                 Clone <a href="https://github.com/NETWORK101/replica">the repository</a> and run
                 this from its <code>copilot-poc</code> folder:
+                <pre><code>npm install --prefix container      # once
+node connector/replica-local.mjs</code></pre>
+              </li>
+              <li>
+                Your terminal shows a code and a link. Open the link, and sign in to Replica if it
+                asks.
+              </li>
+              <li>
+                Check that the code and the computer's name match, then choose <b>Approve</b>. The
+                code works for ten minutes.
               </li>
             </ol>
-            <pre><code>export REPLICA_TOKEN=rlc_…          # your connector token
-npm install --prefix container      # once
-node connector/replica-local.mjs</code></pre>
             <p>
               Leave the window open while you prototype. Copilot can't answer when the connector
-              isn't running.
+              isn't running. Next time, run the second command again; you don't need a new code. If
+              you sign out of Replica, the connector waits and carries on when you sign in.
             </p>
+            <h3 id="disconnect-computer">Disconnect</h3>
+            <p>
+              Choose <b>Disconnect</b> in <b>Settings → Copilot connection</b>, or run this on the
+              computer:
+            </p>
+            <pre><code>node connector/replica-local.mjs --disconnect</code></pre>
+            <p>
+              One computer can be connected at a time, so approving another one also disconnects the
+              first.
+            </p>
+          </section>
+
+          <section id="security">
+            <h2>Security</h2>
+            <a class="open" href="https://replica.agentsandhumans.ai/copilot/#/settings/security"
+              >Open Security <svg aria-hidden="true"><use href="#ext" /></svg
+            ></a>
+            <table>
+              <tr>
+                <th>What</th>
+                <th>How it's protected</th>
+              </tr>
+              <tr>
+                <td>GitHub sign-in</td>
+                <td>
+                  Asks for no repository access and is stored encrypted. You're signed out after
+                  three minutes without activity, or eight hours after signing in.
+                </td>
+              </tr>
+              <tr>
+                <td>Connecting a computer</td>
+                <td>
+                  A ten-character code, approved by you while signed in. It works once, for ten
+                  minutes. Replica checks your account with GitHub when you approve it and each time
+                  the key renews.
+                </td>
+              </tr>
+              <tr>
+                <td>The computer's key</td>
+                <td>
+                  Lasts up to seven days and renews itself. If an old key is used again, someone may
+                  have copied it, so the computer is disconnected. The connection ends after 30 days
+                  without Copilot work.
+                </td>
+              </tr>
+              <tr>
+                <td>Where the key is kept</td>
+                <td>
+                  On the computer, in <code>~/.config/replica/copilot</code>, readable only by your
+                  account there. Replica stores a fingerprint (a SHA-256 hash), not the key.
+                </td>
+              </tr>
+              <tr>
+                <td>Agent tokens (MCP)</td>
+                <td>
+                  Last 30 days, work only while you're signed in, and are stored as fingerprints.
+                </td>
+              </tr>
+              <tr>
+                <td>Pull requests</td>
+                <td>
+                  Need your click and a repository you can push to. The key used is for that
+                  repository only and lasts about an hour.
+                </td>
+              </tr>
+              <tr>
+                <td>Your activity</td>
+                <td>
+                  Sign-ins, approved computers, tokens and pull requests are listed in
+                  <b>Settings → Security</b> for 90 days.
+                </td>
+              </tr>
+            </table>
+            <h3 id="stay-safe">Stay safe</h3>
+            <ul>
+              <li>
+                Approve a code only if you just started the connector yourself. Someone else's code
+                would send your briefs and chats to their computer.
+              </li>
+              <li>
+                Keep agent tokens in an environment variable, never in a file you commit or a chat.
+              </li>
+              <li>
+                If you see activity you don't recognize, disconnect the computer or revoke the
+                token, then sign out.
+              </li>
+            </ul>
+            <h3 id="security-limits">What to know</h3>
+            <ul>
+              <li>
+                This is a proof of concept. Whoever runs the service holds the key that encrypts
+                stored GitHub sign-ins. For company work, run your own copy and have it reviewed.
+              </li>
+              <li>
+                Your conversations are stored with your account on Cloudflare, with either agent.
+              </li>
+              <li>
+                The computer's name is sent to Replica, so you can recognize it when you approve.
+              </li>
+              <li>
+                The saved key is protected from other accounts on the computer, not from programs
+                running as you.
+              </li>
+            </ul>
           </section>
 
           <section id="limits">
@@ -1421,8 +1534,8 @@ node connector/replica-local.mjs</code></pre>
                 you can push to.
               </li>
               <li>
-                <b>Agent and connector tokens</b> are stored only as hashes and can be revoked at
-                any time.
+                <b>Tokens and keys</b> can be revoked at any time. See
+                <a href="#security">Security</a>.
               </li>
               <li><b>Analytics, learnings and memories are private</b> to your account.</li>
             </ul>

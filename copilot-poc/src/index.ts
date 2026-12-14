@@ -1,6 +1,22 @@
 import { Container, getContainer } from "@cloudflare/containers"
 import { briefFrom, chatHistory } from "./conversation"
 import { idledOut } from "./idle"
+import {
+  PAIR_MS,
+  addPairing,
+  checkAccess,
+  cleanName,
+  holdsKey,
+  inactiveAt,
+  livePairings,
+  networkOf,
+  newGrant,
+  normalizeCode,
+  openPairing,
+  renewGrant,
+  type Grant,
+  type Pairing,
+} from "./local-connection"
 import { withRecovery } from "./seat-recovery"
 
 interface Env {
@@ -161,6 +177,19 @@ async function githubUser(token: string): Promise<{ login: string; id: number } 
 function feedbackInbox(env: Env) {
   return getContainer(env.COPILOT_SEAT, "inbox:feedback")
 }
+// Connection codes waiting for approval, before Replica knows whose computer it is. Same idea as the feedback inbox.
+function pairings(env: Env) {
+  return getContainer(env.COPILOT_SEAT, "inbox:pairings")
+}
+const randomHex = (bytes: number) =>
+  [...crypto.getRandomValues(new Uint8Array(bytes))]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("")
+// The keys a connected computer holds. Replica stores only their hashes.
+const localKeys = (login: string) => ({
+  access: `rlc_${login}_${randomHex(32)}`,
+  refresh: `rlr_${login}_${randomHex(32)}`,
+})
 const FEEDBACK_PER_HOUR = 5
 const FEEDBACK_KEPT_PER_LOGIN = 20
 const FEEDBACK_KEPT_TOTAL = 1000
@@ -328,7 +357,7 @@ export default {
     if (path === "/auth/logout" && request.method === "POST") {
       if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
       const login = await readSession(env, request, { allowExpired: true })
-      if (login) await seat(env, login).forget()
+      if (login) await seat(env, login).signOut()
       return json(200, { ok: true }, { "set-cookie": setCookie("cps", "", 0, secure, cookiePath) })
     }
 
@@ -336,7 +365,7 @@ export default {
     if (path === "/mcp") {
       const origin = request.headers.get("origin")
       if (origin && origin !== url.origin) return json(403, { error: "bad-origin" })
-      const m = /^Bearer (rpk_([A-Za-z0-9-]{1,39})_[0-9a-f]{64})$/.exec(
+      const m = /^Bearer (rpk_([A-Za-z0-9_-]{1,39})_[0-9a-f]{64})$/.exec(
         request.headers.get("authorization") ?? "",
       )
       const unauthorized = () =>
@@ -359,38 +388,100 @@ export default {
       )
     }
 
-    // Local agent connector: the person's own machine asks for Copilot work and posts results, with the same tokens as MCP.
-    if (path === "/local/poll" || path === "/local/result") {
+    // Local agent connector: the person's own machine. It connects with a code the person approves in Settings, then
+    // asks for Copilot work and posts results with a key that renews itself (src/local-connection.ts). A browser
+    // never calls these, so a request with an Origin is refused.
+    if (path.startsWith("/local/")) {
       if (request.method !== "POST") return json(405, { error: "method" })
       if (request.headers.get("origin")) return json(403, { error: "bad-origin" })
-      const m = /^Bearer (rlc_([A-Za-z0-9-]{1,39})_[0-9a-f]{64})$/.exec(
-        request.headers.get("authorization") ?? "",
-      )
-      if (!m || !allowed(env, m[2])) return json(401, { error: "bad-token" })
-      const owner = seat(env, m[2])
-      const hash = await sha256Hex(m[1])
-      const via = await owner.checkAgentToken(hash, "local")
-      if (!via) return json(401, { error: "bad-token" })
-      if (path === "/local/poll") {
-        const job = await owner.localPoll(via, hash)
-        return job ? json(200, job) : new Response(null, { status: 204 })
-      }
       const text = await request.text()
       if (text.length > 1_100_000) return json(413, { error: "too-large" })
-      let body: {
-        id?: unknown
-        status?: unknown
-        contentType?: unknown
-        body?: unknown
-      } = {}
+      let body: Record<string, unknown>
       try {
-        body = JSON.parse(text)
+        body = (JSON.parse(text || "{}") ?? {}) as Record<string, unknown>
       } catch {
         return json(400, { error: "bad-json" })
       }
-      return json(200, {
-        accepted: typeof body.id === "string" && (await owner.localResult(body.id, body, via)),
-      })
+
+      if (path === "/local/pair") {
+        const deviceCode = randomHex(32)
+        const started = await pairings(env).startPairing({
+          deviceHash: await sha256Hex(deviceCode),
+          name: cleanName(body.name),
+          client: await hmac(
+            env.SESSION_SECRET,
+            `pairing:${networkOf(request.headers.get("cf-connecting-ip") ?? "local")}`,
+          ),
+        })
+        if (!started) return json(429, { error: "busy" })
+        return json(200, {
+          deviceCode,
+          code: started.code,
+          expiresInSeconds: PAIR_MS / 1000,
+          intervalSeconds: 3,
+          url: `${url.origin}${home}#/connect/${started.code}`,
+        })
+      }
+      if (path === "/local/pair/claim") {
+        if (typeof body.deviceCode !== "string" || !/^[0-9a-f]{64}$/.test(body.deviceCode))
+          return json(410, { status: "expired" })
+        const claim = await pairings(env).claimPairing(await sha256Hex(body.deviceCode))
+        if (claim.status === "pending") return json(202, claim)
+        if (claim.status !== "approved") return json(410, claim)
+        if (!allowed(env, claim.login)) return json(410, { status: "expired" })
+        // The keys come from the device code, so asking again after a lost reply returns the same ones.
+        const derive = async (kind: string) =>
+          sha256Hex(await hmac(env.SESSION_SECRET, `local-${kind}:${body.deviceCode}`))
+        const keys = {
+          access: `rlc_${claim.login}_${await derive("access")}`,
+          refresh: `rlr_${claim.login}_${await derive("refresh")}`,
+        }
+        const connected = await seat(env, claim.login).connectLocal({
+          name: claim.name,
+          generation: claim.generation,
+          accessHash: await sha256Hex(keys.access),
+          refreshHash: await sha256Hex(keys.refresh),
+        })
+        if (connected === "later") return json(202, { status: "pending" })
+        if (!connected) return json(410, { status: "expired" })
+        return json(200, { status: "approved", login: claim.login, ...keys, ...connected })
+      }
+
+      const key = /^Bearer ((rlc|rlr)_([A-Za-z0-9_-]{1,39})_[0-9a-f]{64})$/.exec(
+        request.headers.get("authorization") ?? "",
+      )
+      if (!key || !allowed(env, key[3])) return json(401, { error: "bad-key" })
+      const owner = seat(env, key[3])
+      const hash = await sha256Hex(key[1])
+      if (key[2] === "rlr") {
+        if (path === "/local/disconnect")
+          return json(200, { disconnected: await owner.disconnectLocalKey(hash) })
+        if (path !== "/local/renew") return json(404, { error: "not-found" })
+        const keys = localKeys(key[3])
+        const renewed = await owner.renewLocal(hash, {
+          accessHash: await sha256Hex(keys.access),
+          refreshHash: await sha256Hex(keys.refresh),
+        })
+        if (renewed.status === "ok")
+          return json(200, { login: key[3], ...keys, accessUntil: renewed.accessUntil })
+        return json(renewed.status === "limited" ? 429 : 401, {
+          error: renewed.status === "signed-out" ? "signed-out" : renewed.status,
+        })
+      }
+      const access = await owner.checkLocal(hash)
+      if (access !== "ok")
+        return json(401, {
+          error: { expired: "expired-key", "signed-out": "signed-out", unknown: "bad-key" }[access],
+        })
+      if (path === "/local/poll") {
+        const job = await owner.localPoll(hash)
+        return job ? json(200, job) : new Response(null, { status: 204 })
+      }
+      if (path === "/local/result")
+        return json(200, {
+          accepted: typeof body.id === "string" && (await owner.localResult(body.id, body)),
+        })
+      return json(404, { error: "not-found" })
     }
 
     if (path.startsWith("/api/")) {
@@ -731,6 +822,8 @@ export default {
         })
         if (!result.reused) await seat(env, login).track("pull_request_opened", sessionId)
         if (!result.reused)
+          await seat(env, login).recordSecurity("pull-request", `${repo} #${result.number}`)
+        if (!result.reused)
           await seat(env, login).addNote({
             kind: "pr",
             title: `Pull request #${result.number} opened`,
@@ -811,6 +904,36 @@ export default {
       }
       if (path === "/api/local-status" && request.method === "GET")
         return json(200, await seat(env, login).localStatus())
+      // Approving or refusing a connection code, and disconnecting the computer.
+      const connection = /^\/api\/local\/(request|approve|refuse|disconnect)$/.exec(path)
+      if (connection) {
+        if (request.method !== "POST") return json(405, { error: "method" })
+        if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
+        const me = seat(env, login)
+        if (connection[1] === "disconnect")
+          return json(200, { disconnected: await me.disconnectLocal() })
+        const input = (await request.json().catch(() => null)) as { code?: unknown } | null
+        const code = normalizeCode(input?.code)
+        if (!code) return json(400, { error: "bad-code" })
+        if (!(await me.takeCodeTry())) return json(429, { error: "rate" })
+        if (connection[1] === "request") {
+          const found = await pairings(env).findPairing(code)
+          return found ? json(200, found) : json(404, { error: "expired" })
+        }
+        if (connection[1] === "refuse") {
+          const refused = await pairings(env).refusePairing(code)
+          if (refused) await me.recordSecurity("connection-refused", refused.name)
+          return json(200, { refused: Boolean(refused) })
+        }
+        const generation = await me.confirmOwner()
+        if (!generation) return json(401, { error: "signed-out" })
+        const approved = await pairings(env).approvePairing(code, login, generation)
+        if (!approved) return json(404, { error: "expired" })
+        await me.recordSecurity("connection-approved", approved.name)
+        return json(200, { approved: true, name: approved.name })
+      }
+      if (path === "/api/security" && request.method === "GET")
+        return json(200, { events: await seat(env, login).listSecurity() })
       if (path === "/api/agent-mode") {
         if (request.method === "GET")
           return json(200, { mode: await seat(env, login).getAgentMode() })
@@ -864,7 +987,6 @@ export default {
         const input = (await request.json().catch(() => null)) as {
           name?: unknown
           id?: unknown
-          purpose?: unknown
         } | null
         if (path === "/api/agent-tokens/revoke")
           return json(200, {
@@ -879,16 +1001,8 @@ export default {
                 .slice(0, 40)
             : ""
         if (!name) return json(400, { error: "bad-name" })
-        const secret = [...crypto.getRandomValues(new Uint8Array(32))]
-          .map((b) => b.toString(16).padStart(2, "0"))
-          .join("")
-        const purpose: TokenPurpose = input?.purpose === "local" ? "local" : "mcp"
-        const token = `${purpose === "local" ? "rlc" : "rpk"}_${login}_${secret}`
-        const record = await seat(env, login).createAgentToken(
-          name,
-          await sha256Hex(token),
-          purpose,
-        )
+        const token = `rpk_${login}_${randomHex(32)}`
+        const record = await seat(env, login).createAgentToken(name, await sha256Hex(token))
         return record ? json(200, { token, record }) : json(409, { error: "too-many" })
       }
       if (path === "/api/customize") {
@@ -1065,6 +1179,7 @@ export class CopilotSeat extends Container<Env> {
       "session-generation": generation,
       token: `${b64url(iv)}.${b64url(sealed)}`,
     })
+    await this.recordSecurity("signed-in")
     await this.retireSeat() // the next request starts a container with the new token
     return generation
   }
@@ -1080,6 +1195,7 @@ export class CopilotSeat extends Container<Env> {
         [
           "token",
           "agent-tokens",
+          "local-grant",
           "customize",
           "lenses",
           "github-id",
@@ -1150,6 +1266,7 @@ export class CopilotSeat extends Container<Env> {
       "token",
       "signed-in-until",
       "agent-tokens",
+      "local-grant",
       "held-signin",
       "session-generation",
       "figma-token",
@@ -1175,10 +1292,9 @@ export class CopilotSeat extends Container<Env> {
   // work (long poll) and posts results back. Nothing falls back to the cloud silently.
   private localJobs: LocalJob[] = []
   private localWaiters = new Map<string, (r: LocalResult) => void>()
-  private localHolder = new Map<string, string>() // job id → the connector token that took it
+  private localHolder = new Map<string, string>() // job id → the connection that took it
   private localWake: (() => void) | null = null
   private localSeen = 0
-  private localVia = ""
   private localOnline() {
     return Date.now() - this.localSeen < 45_000
   }
@@ -1235,6 +1351,7 @@ export class CopilotSeat extends Container<Env> {
     if (this.cloudAsks > 0 || !idledOut(last, Date.now())) return false
     if (await this.ctx.storage.get("token")) {
       console.log("seat: signed out after inactivity")
+      await this.recordSecurity("signed-out-idle")
       await this.forget()
     }
     return true
@@ -1307,9 +1424,9 @@ export class CopilotSeat extends Container<Env> {
       headers: { "content-type": r.contentType },
     })
   }
-  async localPoll(via: string, hash: string): Promise<LocalJob | null> {
+  async localPoll(hash: string): Promise<LocalJob | null> {
+    const via = (await this.grant())?.id ?? ""
     this.localSeen = Date.now()
-    this.localVia = via
     if (!this.localJobs.length) {
       await new Promise<void>((resolve) => {
         this.localWake = resolve
@@ -1317,8 +1434,8 @@ export class CopilotSeat extends Container<Env> {
       })
       this.localWake = null
     }
-    // Check again after the wait: the token may have been revoked, or the person may have switched back to Cloud.
-    if (!(await this.checkAgentToken(hash, "local")) || (await this.getAgentMode()) !== "local") {
+    // Check again after the wait: the computer may have been disconnected, or the person may have switched to Cloud.
+    if ((await this.checkLocal(hash)) !== "ok" || (await this.getAgentMode()) !== "local") {
       this.localSeen = 0
       return null
     }
@@ -1327,15 +1444,186 @@ export class CopilotSeat extends Container<Env> {
     const job = this.localJobs.shift()
     if (!job) return null
     this.localHolder.set(job.id, via)
+    const grant = await this.grant()
+    if (grant) await this.ctx.storage.put("local-grant", { ...grant, lastWork: Date.now() })
     return job
   }
-  async localResult(
-    id: string,
-    raw: { status?: unknown; contentType?: unknown; body?: unknown },
-    via: string,
-  ) {
+
+  // ---- Connecting a computer (rules in src/local-connection.ts) ----
+  // These four run on the shared "inbox:pairings" object.
+  async startPairing(input: { deviceHash: string; name: string; client: string }) {
+    const list = (await this.ctx.storage.get<Pairing[]>("pairings")) ?? []
+    for (let i = 0; i < 3; i++) {
+      const added = addPairing(list, { ...input, code: randomHex(5).toUpperCase() }, Date.now())
+      if (added === "busy") return null
+      if (added === "taken") continue
+      await this.ctx.storage.put("pairings", added.pairings)
+      return { code: added.pairing.code }
+    }
+    return null
+  }
+  async findPairing(code: string) {
+    const list = (await this.ctx.storage.get<Pairing[]>("pairings")) ?? []
+    const hit = openPairing(list, code, Date.now())
+    return hit ? { code, name: hit.name, created: hit.created, expires: hit.expires } : null
+  }
+  async approvePairing(code: string, login: string, generation: string) {
+    const list = livePairings((await this.ctx.storage.get<Pairing[]>("pairings")) ?? [], Date.now())
+    const hit = openPairing(list, code, Date.now())
+    if (!hit) return null
+    hit.approved = { login, generation }
+    await this.ctx.storage.put("pairings", list)
+    return { name: hit.name }
+  }
+  async refusePairing(code: string) {
+    const list = livePairings((await this.ctx.storage.get<Pairing[]>("pairings")) ?? [], Date.now())
+    const hit = openPairing(list, code, Date.now())
+    if (!hit) return null
+    hit.denied = true
+    await this.ctx.storage.put("pairings", list)
+    return { name: hit.name }
+  }
+  // The connector asks whether its code was approved. An approval stays until the code ends, so a lost reply can be
+  // asked for again; connectLocal makes sure it connects only once.
+  async claimPairing(
+    deviceHash: string,
+  ): Promise<
+    | { status: "pending" | "expired" | "refused" }
+    | { status: "approved"; login: string; generation: string; name: string }
+  > {
+    const list = livePairings((await this.ctx.storage.get<Pairing[]>("pairings")) ?? [], Date.now())
+    const hit = list.find((p) => p.deviceHash === deviceHash)
+    if (!hit) return { status: "expired" }
+    if (!hit.approved && !hit.denied) return { status: "pending" }
+    return hit.approved
+      ? { status: "approved", ...hit.approved, name: hit.name }
+      : { status: "refused" }
+  }
+
+  private grant() {
+    return this.ctx.storage.get<Grant>("local-grant")
+  }
+  // Still signed in, and GitHub still says this sign-in belongs to this account. Returns the current session.
+  async confirmOwner(): Promise<string | null> {
+    if ((await this.idleOut()) || !(await this.signedInNow())) return null
+    const token = await this.token().catch(() => null)
+    const user = token ? await githubUser(token).catch(() => null) : null
+    const values = await this.ctx.storage.get(["github-id", "session-generation"])
+    return user && user.id === values.get("github-id")
+      ? ((values.get("session-generation") as string | undefined) ?? null)
+      : null
+  }
+  // The approval belongs to the sign-in that gave it, and connects once: asking again returns the same connection, or
+  // nothing if that connection has ended since. One computer at a time: a new one replaces the old. "later" means
+  // GitHub couldn't confirm the account right now.
+  async connectLocal(input: {
+    name: string
+    generation: string
+    accessHash: string
+    refreshHash: string
+  }) {
+    if ((await this.ctx.storage.get("session-generation")) !== input.generation) return null
+    const generation = await this.confirmOwner()
+    if (!generation) return "later" as const
+    if (generation !== input.generation) return null
+    const owner = await this.ctx.storage.get<number>("github-id")
+    if (owner === undefined) return null
+    const current = await this.grant()
+    if (current?.refreshHash === input.refreshHash)
+      return { name: current.name, accessUntil: current.accessUntil }
+    const used = (
+      (await this.ctx.storage.get<{ hash: string; at: number }[]>("local-approvals")) ?? []
+    ).filter((u) => u.at > Date.now() - 2 * PAIR_MS)
+    if (used.some((u) => u.hash === input.refreshHash)) return null
+    this.localCancel()
+    const grant = newGrant(
+      {
+        id: crypto.randomUUID().slice(0, 8),
+        name: input.name,
+        owner,
+        accessHash: input.accessHash,
+        refreshHash: input.refreshHash,
+      },
+      Date.now(),
+    )
+    await this.ctx.storage.put({
+      "local-grant": grant,
+      "local-approvals": [...used, { hash: input.refreshHash, at: Date.now() }],
+    })
+    await this.recordSecurity("computer-connected", grant.name)
+    return { name: grant.name, accessUntil: grant.accessUntil }
+  }
+  async checkLocal(hash: string): Promise<"ok" | "expired" | "unknown" | "signed-out"> {
+    const grant = await this.grant()
+    const access = checkAccess(grant, hash, Date.now())
+    if (!grant || access === "unknown") return "unknown"
+    if (grant.owner !== (await this.ctx.storage.get<number>("github-id"))) return "unknown"
+    if ((await this.idleOut()) || !(await this.signedInNow())) return "signed-out"
+    if (access === "ok" && Date.now() - (grant.lastSeen ?? 0) > 60_000)
+      await this.ctx.storage.put("local-grant", { ...grant, lastSeen: Date.now() })
+    return access
+  }
+  async renewLocal(presented: string, next: { accessHash: string; refreshHash: string }) {
+    const known = holdsKey(await this.grant(), presented)
+    if (!known) return { status: "bad-key" as const }
+    const confirmed = await this.confirmOwner()
+    const grant = await this.grant()
+    const result = renewGrant(grant, presented, next, Date.now())
+    if (grant && result.status === "reused") {
+      await this.endLocal()
+      await this.recordSecurity("key-reused", grant.name)
+      return { status: "bad-key" as const }
+    }
+    if (!confirmed) return { status: "signed-out" as const }
+    if (result.status === "limited") return { status: "limited" as const }
+    if (result.status !== "ok") return { status: "bad-key" as const }
+    await this.ctx.storage.put("local-grant", result.grant)
+    return { status: "ok" as const, accessUntil: result.grant.accessUntil }
+  }
+  private async endLocal() {
+    await this.ctx.storage.delete("local-grant")
+    this.localCancel()
+  }
+  async disconnectLocal(): Promise<boolean> {
+    const grant = await this.grant()
+    if (!grant) return false
+    await this.endLocal()
+    await this.recordSecurity("computer-disconnected", grant.name)
+    return true
+  }
+  async disconnectLocalKey(hash: string): Promise<boolean> {
+    return holdsKey(await this.grant(), hash) ? this.disconnectLocal() : false
+  }
+  // Twenty code checks in ten minutes, so codes can't be guessed.
+  async takeCodeTry(): Promise<boolean> {
+    const now = Date.now()
+    const tries = ((await this.ctx.storage.get<number[]>("code-tries")) ?? []).filter(
+      (t) => t > now - 600_000,
+    )
+    if (tries.length >= 20) return false
+    await this.ctx.storage.put("code-tries", [...tries, now])
+    return true
+  }
+
+  // ---- Security activity: the last 100 events, kept 90 days, only for the person ----
+  async recordSecurity(what: SecurityEvent["what"], detail = "") {
+    const since = Date.now() - EVENT_RETENTION_MS
+    const events = ((await this.ctx.storage.get<SecurityEvent[]>("security-log")) ?? []).filter(
+      (e) => e.at > since,
+    )
+    events.unshift({ at: Date.now(), what, detail: detail.slice(0, 120) })
+    await this.ctx.storage.put("security-log", events.slice(0, 100))
+  }
+  async listSecurity(): Promise<SecurityEvent[]> {
+    const since = Date.now() - EVENT_RETENTION_MS
+    return ((await this.ctx.storage.get<SecurityEvent[]>("security-log")) ?? []).filter(
+      (e) => e.at > since,
+    )
+  }
+  async localResult(id: string, raw: { status?: unknown; contentType?: unknown; body?: unknown }) {
     const resolve = this.localWaiters.get(id)
-    if (!resolve || this.localHolder.get(id) !== via) return false // only the connector that took the job can answer it
+    const via = (await this.grant())?.id
+    if (!resolve || !via || this.localHolder.get(id) !== via) return false // only the computer that took the job can answer it
     this.localWaiters.delete(id)
     this.localHolder.delete(id)
     const status =
@@ -1364,11 +1652,17 @@ export class CopilotSeat extends Container<Env> {
     this.localWake?.()
   }
   async localStatus() {
+    const grant = await this.grant()
+    const live = grant && inactiveAt(grant) > Date.now() ? grant : null
     return {
-      online: this.localOnline(),
-      via: this.localOnline() ? this.localVia : null,
-      lastSeen: this.localSeen || null,
+      online: Boolean(live) && this.localOnline(),
       mode: await this.getAgentMode(),
+      connection: live && {
+        name: live.name,
+        created: live.created,
+        lastWork: live.lastWork,
+        ends: inactiveAt(live),
+      },
     }
   }
   // Where Copilot works for this person (chosen in the app): MCP calls follow the same choice.
@@ -1403,6 +1697,10 @@ export class CopilotSeat extends Container<Env> {
     return values.get("github-id") === id && values.get("session-generation") === generation
   }
 
+  async signOut() {
+    if (await this.ctx.storage.get("token")) await this.recordSecurity("signed-out")
+    await this.forget()
+  }
   async forget() {
     await this.ctx.storage.delete([
       "token",
@@ -3150,22 +3448,19 @@ export class CopilotSeat extends Container<Env> {
   }
   // ---------- agent access (MCP) tokens: stored as SHA-256 hashes, at most five ----------
   async listAgentTokens(): Promise<(Omit<AgentToken, "hash"> & { expires: number })[]> {
-    return ((await this.ctx.storage.get<AgentToken[]>("agent-tokens")) ?? []).map(
-      ({ hash: _h, ...t }) => ({
-        ...t,
-        expires: t.created + AGENT_TOKEN_DAYS * 86_400_000,
-      }),
+    return (await this.agentTokens()).map(({ hash: _h, ...t }) => ({
+      ...t,
+      expires: t.created + AGENT_TOKEN_DAYS * 86_400_000,
+    }))
+  }
+  // Connector tokens from before connection codes ("local") no longer work, and drop off the list.
+  private async agentTokens() {
+    return ((await this.ctx.storage.get<AgentToken[]>("agent-tokens")) ?? []).filter(
+      (t) => t.purpose !== "local",
     )
   }
-  async createAgentToken(
-    name: string,
-    hash: string,
-    purpose: TokenPurpose = "mcp",
-  ): Promise<Omit<AgentToken, "hash"> | null> {
-    // One connector token at a time: a new one replaces the old.
-    const tokens = ((await this.ctx.storage.get<AgentToken[]>("agent-tokens")) ?? []).filter(
-      (t) => purpose !== "local" || t.purpose !== "local",
-    )
+  async createAgentToken(name: string, hash: string): Promise<Omit<AgentToken, "hash"> | null> {
+    const tokens = await this.agentTokens()
     if (tokens.length >= 5) return null
     const owner = await this.ctx.storage.get<number>("github-id")
     if (owner === undefined) return null
@@ -3176,23 +3471,27 @@ export class CopilotSeat extends Container<Env> {
       created: Date.now(),
       lastUsed: null,
       owner,
-      purpose,
     }
     await this.ctx.storage.put("agent-tokens", [...tokens, record])
+    await this.recordSecurity("token-created", name)
     const { hash: _h, ...shown } = record
     return shown
   }
   async revokeAgentToken(id: string): Promise<boolean> {
-    const tokens = (await this.ctx.storage.get<AgentToken[]>("agent-tokens")) ?? []
-    const left = tokens.filter((t) => t.id !== id)
-    if (tokens.some((t) => t.id === id && t.purpose === "local")) this.localCancel()
-    await this.ctx.storage.put("agent-tokens", left)
-    return left.length < tokens.length
+    const tokens = await this.agentTokens()
+    const gone = tokens.find((t) => t.id === id)
+    if (!gone) return false
+    await this.ctx.storage.put(
+      "agent-tokens",
+      tokens.filter((t) => t !== gone),
+    )
+    await this.recordSecurity("token-revoked", gone.name)
+    return true
   }
-  async checkAgentToken(hash: string, purpose: TokenPurpose = "mcp"): Promise<string | null> {
-    const tokens = (await this.ctx.storage.get<AgentToken[]>("agent-tokens")) ?? []
-    const hit = tokens.find((t) => t.hash === hash && (t.purpose ?? "mcp") === purpose)
-    // Tokens expire after 90 days, and work only while the owner's sign-in is current (8 hours from signing in), so
+  async checkAgentToken(hash: string): Promise<string | null> {
+    const tokens = await this.agentTokens()
+    const hit = tokens.find((t) => t.hash === hash)
+    // Tokens expire after 30 days, and work only while the owner's sign-in is current (8 hours from signing in), so
     // signing out, or the sign-in running out, stops every agent too.
     if (!hit || Date.now() - hit.created > AGENT_TOKEN_DAYS * 86_400_000) return null
     if (hit.owner === undefined || hit.owner !== (await this.ctx.storage.get<number>("github-id")))
@@ -3203,7 +3502,7 @@ export class CopilotSeat extends Container<Env> {
       ((await this.ctx.storage.get<number>("signed-in-until")) ?? 0) < Date.now()
     )
       return null
-    if (purpose === "mcp") await this.active() // an agent at work is activity
+    await this.active() // an agent at work is activity
     if (!hit.lastUsed || Date.now() - hit.lastUsed > 60_000) {
       hit.lastUsed = Date.now()
       await this.ctx.storage.put("agent-tokens", tokens)
@@ -3545,7 +3844,7 @@ export class CopilotSeat extends Container<Env> {
 }
 
 const LENSES = ["Product", "Engineering", "Design", "Content"]
-const AGENT_TOKEN_DAYS = 90
+const AGENT_TOKEN_DAYS = 30
 interface AgentToken {
   id: string
   name: string
@@ -3553,10 +3852,24 @@ interface AgentToken {
   created: number
   lastUsed: number | null
   owner?: number
-  purpose?: TokenPurpose
+  purpose?: "mcp" | "local" // only on tokens from before connection codes
 }
-// "mcp" tokens (rpk_) are for agents over MCP; a "local" token (rlc_) is only for the replica-local connector.
-type TokenPurpose = "mcp" | "local"
+interface SecurityEvent {
+  at: number
+  what:
+    | "signed-in"
+    | "signed-out"
+    | "signed-out-idle"
+    | "connection-approved"
+    | "connection-refused"
+    | "computer-connected"
+    | "computer-disconnected"
+    | "key-reused"
+    | "token-created"
+    | "token-revoked"
+    | "pull-request"
+  detail: string
+}
 type LensFiles = Record<string, string>
 const LENS_MAX = 1500
 // The lens files a team starts with (product.md, engineering.md, design.md, content.md), editable in Customize.
@@ -4102,6 +4415,9 @@ const CREDENTIAL_KEYS = new Set([
   "token",
   "figma-token",
   "agent-tokens",
+  "local-grant",
+  "local-approvals",
+  "pairings",
   "session-generation",
   "seat-generation",
 ])
