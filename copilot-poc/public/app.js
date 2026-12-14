@@ -8029,6 +8029,75 @@ const IMAGE_ERRORS = {
   "source-signed-out": "Sign in again to read from GitHub.",
   "source-no-browser": "Link import isn't available here. Upload an image.",
 }
+// A link Replica can never read, spotted before it is sent: the code of the message to show, or "".
+function sourceRefusal(linkText) {
+  if (!linkText) return ""
+  if (/^(https?:\/\/)?([\w-]+\.)*figma\.com(\/|$)/i.test(linkText)) return "source-figma"
+  if (/^(file:|~|\/|[a-z]:\\)/i.test(linkText)) return "source-local"
+  if (/^(https?:\/\/)?(localhost|127\.|0\.0\.0\.0|\[::1\])/i.test(linkText)) return "source-local"
+  return ""
+}
+// What Copilot and Replica will do with the chosen source, as short steps for the review page of Add a source.
+// It describes the import as the server runs it; keep the two in step (src/source-link.ts, src/source-repo.ts).
+function sourcePlan({ f, linkText, repoText, folderText, nameText }) {
+  const build = (context) => [
+    "Copilot recreates the screen in Primer",
+    `Copilot works from the picture${context ? " and the project context" : ""} and rebuilds it with Primer components. Then you can ask for changes or start prototypes from it.`,
+  ]
+  const save = [
+    "Save it as a template",
+    `${nameText ? `Named "${nameText}".` : "Replica names it after the source; you can rename it."} It appears under Templates.`,
+  ]
+  if (f)
+    return {
+      title: "What happens to your image",
+      steps: [
+        [
+          "Prepare the image",
+          `${f.name} is scaled down in your browser if it is large, then uploaded.`,
+        ],
+        save,
+        build(false),
+      ],
+      note: "Uses 1 of your 20 Copilot asks this hour.",
+    }
+  const isImage = /\.(png|jpe?g)([?#].*)?$/i.test(linkText)
+  const gh = isImage
+    ? null
+    : /^(?:https?:\/\/)?(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/tree\/[^/]+(?:\/(.+?))?)?\/?$/i.exec(
+        linkText,
+      )
+  const repoShown = repoText || (gh ? `${gh[1]}/${gh[2]}` : "")
+  const folderShown = folderText || gh?.[3] || ""
+  const page = gh ? "" : linkText
+  let host = page
+  try {
+    host = new URL(/^https?:\/\//i.test(page) ? page : `https://${page}`).host
+  } catch {}
+  const steps = []
+  if (repoShown)
+    steps.push([
+      `Read ${repoShown}`,
+      `With your GitHub sign-in, Replica reads the repository's description, up to 60 file names${folderShown ? ` from ${folderShown}` : ""} and the start of the README. It only reads: nothing is written to the repository.`,
+    ])
+  if (page && isImage) steps.push(["Fetch the image", `From ${host}. It must be a PNG or JPEG.`])
+  else if (page)
+    steps.push([
+      "Take a screenshot of the page",
+      `Replica opens ${host} once, in a clean browser with no sign-in, and takes one picture of the top of the page.`,
+    ])
+  else
+    steps.push([
+      "Find a picture",
+      `The first PNG or JPEG in ${folderShown || "the repository's top folder"}. If there is none, a screenshot of the repository's website.`,
+    ])
+  steps.push(save, build(Boolean(repoShown)))
+  return {
+    title: "What Copilot will do",
+    steps,
+    note: "Uses 1 of your 10 sources and 1 of your 20 Copilot asks this hour. You can go back and change the source first.",
+  }
+}
 function imageImportForm(close) {
   const prefill = currentRepo === DEMO_REPO ? "" : currentRepo
   let repoTouched = false
@@ -8124,9 +8193,19 @@ function imageImportForm(close) {
   })
   folder.addEventListener("focus", suggestFolders)
   const status = el("p", { className: "small figmaerr", role: "alert" })
-  const go = el("button", { type: "submit", className: "btn primary", textContent: "Add source" })
-  const form = el(
-    "form",
+  const go = el("button", { type: "submit", className: "btn primary", textContent: "Continue" })
+  const back = el("button", { type: "button", className: "btn", textContent: "Back", hidden: true })
+  // Two steps: choose the source, then read what Copilot will do with it before anything is sent.
+  const stepSource = el("li", { textContent: "Source" })
+  const stepReview = el("li", { textContent: "Review" })
+  const stepper = el(
+    "ol",
+    { className: "stepper", "aria-label": "Add a source" },
+    stepSource,
+    stepReview,
+  )
+  const fields = el(
+    "div",
     { className: "figmalinkform imageform" },
     el("p", {
       className: "muted small",
@@ -8166,40 +8245,95 @@ function imageImportForm(close) {
     file,
     el("label", { htmlFor: "importname", className: "flabel", textContent: "Name" }),
     name,
-    el("div", { className: "figmaconnectrow" }, go),
-    status,
   )
+  const reviewTitle = el("h3", { className: "plantitle", tabIndex: -1 })
+  const planList = el("ol", { className: "plan" })
+  const planNote = el("p", { className: "muted small" })
+  const review = el("div", { className: "planstep", hidden: true }, reviewTitle, planList, planNote)
+  const form = el(
+    "form",
+    { className: "sourcewizard" },
+    stepper,
+    fields,
+    review,
+    status,
+    el("div", { className: "figmaconnectrow" }, back, go),
+  )
+  // What the person chose, read from the fields. A repository still holding the untouched prefill counts only on
+  // its own: not with a file or a link.
+  const chosen = () => {
+    const f = file.files?.[0]
+    const linkText = link.value.trim()
+    return {
+      f,
+      linkText,
+      repoText: (f || linkText) && !repoTouched ? "" : repo.value.trim(),
+      folderText: folder.value.trim(),
+      nameText: name.value.trim(),
+    }
+  }
+  let reviewing = false
+  const show = (step, message = "") => {
+    reviewing = step === "review"
+    fields.hidden = reviewing
+    review.hidden = !reviewing
+    back.hidden = !reviewing
+    go.disabled = false
+    go.textContent = reviewing ? "Add source" : "Continue"
+    stepSource.classList.toggle("done", reviewing)
+    ;(reviewing ? stepSource : stepReview).removeAttribute("aria-current")
+    ;(reviewing ? stepReview : stepSource).setAttribute("aria-current", "step")
+    status.textContent = message
+  }
+  show("source")
+  back.addEventListener("click", () => {
+    show("source")
+    ;(link.value.trim() ? link : repo).focus()
+  })
   form.addEventListener("submit", async (e) => {
     e.preventDefault()
     status.textContent = ""
-    const f = file.files?.[0]
-    const linkText = link.value.trim()
-    // A repository still holding the untouched prefill counts only on its own: not with a file or a link.
-    const repoText = (f || linkText) && !repoTouched ? "" : repo.value.trim()
-    if (!f && !repoText && !linkText)
-      return (status.textContent = "Enter a repository or a link, or choose an image.")
-    if (f && (repoText || linkText))
-      return (status.textContent = "Use a file on its own, or a repository and a link.")
-    if (f && !name.value.trim()) return (status.textContent = IMAGE_ERRORS["image-no-name"])
+    const c = chosen()
+    if (!reviewing) {
+      if (!c.f && !c.repoText && !c.linkText)
+        return (status.textContent = "Enter a repository or a link, or choose an image.")
+      if (c.f && (c.repoText || c.linkText))
+        return (status.textContent = "Use a file on its own, or a repository and a link.")
+      if (c.f && !c.nameText) return (status.textContent = IMAGE_ERRORS["image-no-name"])
+      // Sources Replica can never read are turned away here, before a try is spent on them.
+      const early = sourceRefusal(c.linkText)
+      if (early) return (status.textContent = IMAGE_ERRORS[early])
+      const plan = sourcePlan(c)
+      reviewTitle.textContent = plan.title
+      planList.replaceChildren(
+        ...plan.steps.map(([title, text]) =>
+          el("li", {}, el("strong", { textContent: title }), el("span", { textContent: text })),
+        ),
+      )
+      planNote.textContent = plan.note
+      show("review")
+      return reviewTitle.focus()
+    }
     go.disabled = true
+    back.disabled = true
     try {
       let r
-      if (f) {
+      if (c.f) {
         go.textContent = "Preparing the image…"
-        const img = await prepareImage(f)
+        const img = await prepareImage(c.f)
         go.textContent = "Importing…"
-        r = await figmaPost("import-image", { name: name.value.trim(), ...img })
+        r = await figmaPost("import-image", { name: c.nameText, ...img })
       } else {
         go.textContent = "Reading the source…"
         const body = {
-          repo: repoText,
-          folder: folder.value.trim(),
-          link: linkText,
-          name: name.value.trim(),
+          repo: c.repoText,
+          folder: c.folderText,
+          link: c.linkText,
+          name: c.nameText,
         }
         for (const k of Object.keys(body)) if (!body[k]) delete body[k]
         // The folder goes with a repository or a GitHub link; a typed folder wins over one in the link.
-        if (!body.repo && !/^(https?:\/\/)?(www\.)?github\.com\//i.test(linkText))
+        if (!body.repo && !/^(https?:\/\/)?(www\.)?github\.com\//i.test(c.linkText))
           delete body.folder
         r = await figmaPost("import-source", body)
       }
@@ -8211,9 +8345,10 @@ function imageImportForm(close) {
       location.hash = `#/figma/${r.data.template.id}`
     } catch (error) {
       if (form.cancelled) return
-      status.textContent = IMAGE_ERRORS[error.message] ?? figmaError(error.message)
-      go.disabled = false
-      go.textContent = "Add source"
+      // Back to the fields, which still hold what was typed, with the reason beside them.
+      back.disabled = false
+      show("source", IMAGE_ERRORS[error.message] ?? figmaError(error.message))
+      ;(c.linkText ? link : c.f ? file : repo).focus()
     }
   })
   return form
