@@ -171,7 +171,7 @@ interface FeedbackNote {
   page: string | null
   at: number
 }
-import { handleMcp } from "./mcp"
+import { handleMcp, TEMPLATES } from "./mcp"
 import puppeteer from "@cloudflare/puppeteer"
 import { appCanPush, appReposFor, openPullRequest, type AppConfig, type PrFile } from "./github-app"
 import "../public/prd-template.js"
@@ -444,6 +444,24 @@ export default {
         return json(200, {
           templates: await seat(env, login).listFigmaTemplates(),
         })
+      // Default templates ship with the app, so archiving one is saved per account and can be undone.
+      if (path === "/api/templates/archived") {
+        if (request.method === "GET")
+          return json(200, { archived: await seat(env, login).archivedTemplates() })
+        if (request.method !== "POST") return json(405, { error: "method" })
+        if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
+        const body = (await request.json().catch(() => null)) as {
+          slug?: unknown
+          archived?: unknown
+          restoreAll?: unknown
+        } | null
+        if (body?.restoreAll === true)
+          return json(200, { archived: await seat(env, login).restoreTemplates() })
+        const slug = TEMPLATES.find((t) => t.slug === body?.slug)?.slug
+        if (!slug) return json(404, { error: "not-found" })
+        if (typeof body?.archived !== "boolean") return json(400, { error: "bad-request" })
+        return json(200, { archived: await seat(env, login).archiveTemplate(slug, body.archived) })
+      }
       // Figma connection (personal access token, sealed in the seat) and link imports.
       if (path === "/api/figma/connection" && request.method === "GET")
         return json(200, await seat(env, login).figmaConnection())
@@ -1055,6 +1073,7 @@ export class CopilotSeat extends Container<Env> {
           "learnings",
           "events",
           "memories",
+          "archived-templates",
         ].includes(k),
     )
   }
@@ -1895,6 +1914,19 @@ export class CopilotSeat extends Container<Env> {
       importedAt: Number(v.importedAt) || Date.now(),
     }
   }
+  async archivedTemplates(): Promise<string[]> {
+    return (await this.ctx.storage.get<string[]>("archived-templates")) ?? []
+  }
+  async archiveTemplate(slug: string, archived: boolean): Promise<string[]> {
+    const others = (await this.archivedTemplates()).filter((s) => s !== slug)
+    const next = archived ? [...others, slug] : others
+    await this.ctx.storage.put("archived-templates", next)
+    return next
+  }
+  async restoreTemplates(): Promise<string[]> {
+    await this.ctx.storage.delete("archived-templates")
+    return []
+  }
   async listFigmaTemplates(): Promise<FigmaTemplate[]> {
     return (await this.ctx.storage.get<FigmaTemplate[]>("figma-templates")) ?? []
   }
@@ -2321,7 +2353,7 @@ export class CopilotSeat extends Container<Env> {
           id: crypto.randomUUID().slice(0, 12),
           kind: "build",
           title: "Build ready",
-          text: `copilot/${summary.id.slice(0, 8)} is ready to review and share.`,
+          text: `"${summary.title}" is ready to review and share.`,
           href: `#/s/${summary.id}`,
           project: { id: summary.id, title: summary.title },
           at: summary.updatedAt,
@@ -2564,7 +2596,7 @@ export class CopilotSeat extends Container<Env> {
     const doc: Doc = {
       id,
       kind: input.kind === "upload" || existing?.kind === "upload" ? "upload" : "prd",
-      title: title || "Untitled PRD",
+      title: title || "Untitled spec",
       sections,
       source,
       fileName:
@@ -2679,7 +2711,7 @@ export class CopilotSeat extends Container<Env> {
     await this.track("spec_drafted", id)
     await this.addNote({
       kind: "prd",
-      title: only ? "Copilot rewrote a PRD section" : "Copilot drafted your PRD",
+      title: only ? "Copilot rewrote a spec section" : "Copilot drafted your spec",
       text: only
         ? `"${PRD.find((p) => p.key === only)?.title}" in ${doc.title}.`
         : `Empty sections of ${doc.title} are filled in. Review and edit them.`,
@@ -3211,7 +3243,7 @@ export class CopilotSeat extends Container<Env> {
       await this.addNote({
         kind: "build",
         title: "Build ready",
-        text: `copilot/${session.id.slice(0, 8)} is ready to review and share.`,
+        text: `"${session.title}" is ready to review and share.`,
         href: `#/s/${session.id}`,
         project: { id: session.id, title: session.title },
       })
@@ -3651,8 +3683,8 @@ const DEFAULT_CUSTOM: CustomItem[] = [
     kind: "hook",
     on: true,
     when: "before-brief",
-    name: "Load team decisions",
-    text: "Read the team's memories before answering, and say which ones applied.",
+    name: "Load your memories",
+    text: "Read your saved memories before answering, and say which ones applied.",
   },
   {
     id: "h-shots",

@@ -10,7 +10,8 @@ type Template = {
   areas: string[]
   blocks: Record<string, [string, string, number?]>
 }
-const TEMPLATES = (globalThis as { REPLICA_TEMPLATE_DATA?: Template[] }).REPLICA_TEMPLATE_DATA ?? []
+export const TEMPLATES =
+  (globalThis as { REPLICA_TEMPLATE_DATA?: Template[] }).REPLICA_TEMPLATE_DATA ?? []
 const layoutLine = (t: Template) =>
   `${t.name}: ${[
     ...new Set(
@@ -40,6 +41,7 @@ export interface AgentSeat {
   saveLenses(value: unknown): Promise<Record<string, string> | null>
   takeRender(): Promise<boolean>
   getAgentMode(): Promise<"cloud" | "local">
+  archivedTemplates(): Promise<string[]>
   putFigmaImage(mime: string, data: string): Promise<string | null>
   addFigmaTemplate(
     ref: { name: string; url: string; imageId: string; importedAt: number },
@@ -62,7 +64,7 @@ const TOOLS = [
   {
     name: "list_learnings",
     description:
-      "The team's accepted learnings: guidance from earlier prototypes that Copilot follows when it checks a plan, builds a screen or drafts a spec. Read-only; the owner accepts or rejects learnings in Replica.",
+      "Your accepted learnings: guidance from earlier prototypes that Copilot follows when it checks a plan, builds a screen or drafts a spec. Read-only; the owner accepts or rejects learnings in Replica.",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -152,7 +154,7 @@ const TOOLS = [
   },
   {
     name: "get_lens_files",
-    description: "The team's lens files (product.md, engineering.md, design.md, content.md).",
+    description: "The owner's lens files (product.md, engineering.md, design.md, content.md).",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -338,15 +340,17 @@ async function callTool(
           : "No accepted learnings yet.",
       })
     }
-    case "list_templates":
+    case "list_templates": {
+      const archived = await seat.archivedTemplates()
       return text({
-        templates: TEMPLATES.map((t) => ({
+        templates: TEMPLATES.filter((t) => !archived.includes(t.slug)).map((t) => ({
           slug: t.slug,
           name: t.name,
           blurb: t.blurb,
           layout: layoutLine(t),
         })),
       })
+    }
     case "start_prototype": {
       const brief = typeof args.brief === "string" ? args.brief.trim() : ""
       if (brief.length < 3 || brief.length > 3000)

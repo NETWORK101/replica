@@ -7064,8 +7064,24 @@ button.card.figmacard {
   position: relative;
   display: grid;
 }
-.figmawrap > button.card {
+.figmawrap > .card {
   height: 100%;
+}
+.tplempty {
+  grid-column: 1 / -1;
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+.tplempty p {
+  margin: 0;
+}
+#tplarchived {
+  margin: 18px 0;
+}
+#tplarchived small {
+  display: block;
+  color: var(--fgColor-muted);
 }
 .figmadel {
   position: absolute;
@@ -7078,6 +7094,10 @@ button.card.figmacard {
 .figmadel:hover,
 .figmadel:focus-visible {
   color: var(--fgColor-danger);
+}
+.tplarchive:hover,
+.tplarchive:focus-visible {
+  color: var(--fgColor-default);
 }
 /* Prototype cards are all the same size: every row of the grid is as tall as the tallest card, the card fills the
    space above its actions, and the actions row sits on one line at the same height on every card. */
