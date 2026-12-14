@@ -3,18 +3,20 @@ import { briefFrom, chatHistory } from "./conversation"
 import { idledOut } from "./idle"
 import {
   allowedUrl,
+  briefAfterEdit,
   briefWithContext,
   fitsImageLimit,
-  pictureSource,
+  repoHomepage,
+  runSourceImport,
   sourceFields,
-  sourceName,
-  sourceRequest,
 } from "./source-link"
 import {
   fetchSourceImage,
   pictureCandidates,
   projectContext,
   readCapped,
+  repoReadFailure,
+  sniffImage,
   type RepoEntry,
 } from "./source-repo"
 import { withRecovery } from "./seat-recovery"
@@ -2262,9 +2264,11 @@ export class CopilotSeat extends Container<Env> {
     }
   }
   // Import image: a screenshot or mock-up becomes a template; Copilot reads its layout from the picture. Add a source
-  // also comes here, with the link (`from`), the repository (`fromRepo`) and the project's context for the brief.
+  // also comes here, with the link (`from`), the repository (`fromRepo`) and the project's context for the brief in
+  // `source`, which only the Worker's importSource passes: the public import-image route never sets it.
   async importImage(
     body: Record<string, unknown>,
+    source: Record<string, unknown> = {},
   ): Promise<{ template: FigmaTemplate } | { error: string; status: number }> {
     const name = String(body.name ?? "")
       .replace(/[\u0000-\u001f]/g, "")
@@ -2273,7 +2277,7 @@ export class CopilotSeat extends Container<Env> {
     if (!name) return { error: "image-no-name", status: 400 }
     const imageId = await this.putFigmaImage(String(body.mime ?? ""), String(body.data ?? ""))
     if (!imageId) return { error: "image-bad", status: 400 }
-    const { from, fromRepo, context } = sourceFields(body)
+    const { from, fromRepo, context } = sourceFields(source)
     const t = await this.addFigmaTemplate({ name, url: "", imageId, importedAt: Date.now() }, "")
     await this.track(from || fromRepo ? "source_added" : "image_imported", t.id)
     return {
@@ -2332,10 +2336,10 @@ export class CopilotSeat extends Container<Env> {
           .slice(0, 12)
         t.regionsEdited = true
       }
-      // A brief someone wrote themselves is kept; otherwise it follows the details.
+      // A brief someone wrote themselves, or an imported one, is kept; otherwise it follows the details.
       const brief = clean(v.brief, 3000)
       if (brief) t.briefEdited = true
-      t.brief = brief || (t.briefEdited ? t.brief : templateBrief(t))
+      t.brief = briefAfterEdit(t, brief, () => templateBrief(t))
     })
   }
   // Re-reads the same link. Edits (name, description, brief, edited regions) and Copilot's screen are kept.
@@ -3138,10 +3142,12 @@ export class CopilotSeat extends Container<Env> {
         })),
     }
   }
-  // Add a source: what a public repository folder says about a project. Names, description, README and one picture.
+  // Add a source: what a public repository folder says about a project. Names, description, README and, when
+  // `wantPicture`, one picture. `ref` is a tree link's branch, used for the folder's listing and picture.
   async readRepoSource(
     repo: string,
     folder: string,
+    opts: { ref?: string; wantPicture: boolean } = { wantPicture: true },
   ): Promise<
     | { context: string; picture?: { mime: string; data: string }; homepage?: string }
     | { error: string; status: number }
@@ -3162,27 +3168,22 @@ export class CopilotSeat extends Container<Env> {
       "x-github-api-version": "2022-11-28",
     }
     const raw = { ...headers, accept: "application/vnd.github.raw" }
-    const failure = (status: number) =>
-      status === 404
-        ? notFound
-        : status === 401
-          ? { error: "source-signed-out", status: 401 }
-          : status === 403 || status === 429
-            ? { error: "source-rate-github", status: 429 }
-            : { error: "source-unreachable", status: 502 }
+    const failure = (r: Response) => repoReadFailure(r.status, r.headers)
     const path = folder.split("/").filter(Boolean).map(encodeURIComponent).join("/")
     const contents = `https://api.github.com/repos/${repo}/contents${path ? `/${path}` : ""}`
+    const ref =
+      opts.ref && /^[\w.-]{1,100}$/.test(opts.ref) ? `?ref=${encodeURIComponent(opts.ref)}` : ""
     try {
       const info = await fetch(`https://api.github.com/repos/${repo}`, { headers })
-      if (!info.ok) return failure(info.status)
+      if (!info.ok) return failure(info)
       const meta = (await info.json()) as {
         description?: unknown
         homepage?: unknown
         private?: unknown
       }
       if (meta.private === true) return notFound
-      const list = await fetch(contents, { headers })
-      if (!list.ok) return failure(list.status)
+      const list = await fetch(`${contents}${ref}`, { headers })
+      if (!list.ok) return failure(list)
       const listing = (await list.json()) as unknown
       if (!Array.isArray(listing)) return notFound
       const entries: RepoEntry[] = listing
@@ -3195,28 +3196,30 @@ export class CopilotSeat extends Container<Env> {
       const readmeResponse = await fetch(`https://api.github.com/repos/${repo}/readme`, {
         headers: raw,
       })
-      if (!readmeResponse.ok && readmeResponse.status !== 404) return failure(readmeResponse.status)
+      if (!readmeResponse.ok && readmeResponse.status !== 404) return failure(readmeResponse)
       const readmeBytes = readmeResponse.ok
         ? await readCapped(readmeResponse, 80_000, { truncate: true })
         : null
       const readme = readmeBytes ? new TextDecoder().decode(readmeBytes).slice(0, 20000) : ""
       let picture: { mime: string; data: string } | undefined
-      for (const name of pictureCandidates(entries)) {
+      for (const name of opts.wantPicture ? pictureCandidates(entries) : []) {
         try {
-          const file = await fetch(`${contents}/${encodeURIComponent(name)}`, { headers: raw })
+          const file = await fetch(`${contents}/${encodeURIComponent(name)}${ref}`, {
+            headers: raw,
+          })
           if (!file.ok) continue
           const bytes = await readCapped(file, 1_125_000)
-          if (!bytes?.length) continue
-          picture = {
-            mime: /\.png$/i.test(name) ? "image/png" : "image/jpeg",
-            data: bytesToB64(bytes),
-          }
+          // The bytes decide: a Git LFS pointer or anything else that isn't PNG or JPEG is skipped.
+          const mime = bytes && sniffImage(bytes)
+          if (!bytes || !mime) continue
+          picture = { mime, data: bytesToB64(bytes) }
           break
         } catch {
           // this picture could not be read: try the next one
         }
       }
-      const homepage = typeof meta.homepage === "string" ? meta.homepage.trim() : ""
+      const homepage =
+        typeof meta.homepage === "string" ? repoHomepage(meta.homepage)?.url : undefined
       return {
         context: projectContext({
           repo,
@@ -3226,7 +3229,7 @@ export class CopilotSeat extends Container<Env> {
           readme,
         }),
         ...(picture ? { picture } : {}),
-        ...(homepage && allowedUrl(homepage) ? { homepage } : {}),
+        ...(homepage ? { homepage } : {}),
       }
     } catch {
       return { error: "source-unreachable", status: 502 }
@@ -4730,43 +4733,20 @@ async function forwardTarget(
   return { login: to }
 }
 
-// Add a source: a link or repository becomes a template. Every outside read happens before importImage, so a failed
-// import leaves no template behind; the rate limit is taken first, so failures count against it.
+// Add a source: a link or repository becomes a template. The order (rate limit first, every outside read before
+// importImage) lives in runSourceImport; this only wires in the seat and the browser.
 async function importSource(
   env: Env,
   s: ReturnType<typeof seat>,
   body: Record<string, unknown>,
 ): Promise<{ template: unknown } | { error: string; status: number }> {
-  const req = sourceRequest(body)
-  if ("error" in req) return req
-  if (!(await s.takeSourceImport())) return { error: "source-rate", status: 429 }
-  const repo = req.repo ? await s.readRepoSource(req.repo, req.folder) : undefined
-  if (repo && "error" in repo) return repo
-  const choice = pictureSource(req.link, repo)
-  if (!choice) return { error: "source-repo-no-picture", status: 422 }
-  let picture: { mime: string; data: string }
-  let title = ""
-  if ("capture" in choice) {
-    if (choice.capture.kind === "page" && !env.BROWSER)
-      return { error: "source-no-browser", status: 503 }
-    const shot = await captureSource(env, choice.capture.kind, choice.capture.url)
-    if ("error" in shot) return shot
-    picture = { mime: shot.mime, data: shot.data }
-    title = shot.title
-  } else picture = choice.picture
-  const fromRepo = req.repo && (req.folder ? `${req.repo}/${req.folder}` : req.repo)
-  const name =
-    req.name ||
-    (req.link
-      ? sourceName(req.link.url, title)
-      : req.folder.split("/").pop() || req.repo?.split("/")[1] || "Source")
-  return await s.importImage({
-    name,
-    mime: picture.mime,
-    data: picture.data,
-    ...(req.link ? { from: req.link.url } : {}),
-    ...(fromRepo ? { fromRepo } : {}),
-    ...(repo ? { context: repo.context } : {}),
+  return runSourceImport<{ template: unknown }>(body, {
+    hasBrowser: Boolean(env.BROWSER),
+    takeSourceImport: () => s.takeSourceImport(),
+    readRepoSource: (repo, folder, opts) => s.readRepoSource(repo, folder, opts),
+    capture: (url) => captureSource(env, "page", url),
+    fetchImage: (url) => captureSource(env, "image", url),
+    importImage: (input, source) => s.importImage(input, source),
   })
 }
 

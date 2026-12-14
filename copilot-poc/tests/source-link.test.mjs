@@ -12,6 +12,9 @@ import {
   pictureSource,
   sourceFields,
   briefWithContext,
+  briefAfterEdit,
+  repoHomepage,
+  runSourceImport,
 } from "../src/source-link.ts"
 
 const kind = (s) => classifySource(s).kind
@@ -46,6 +49,7 @@ test("a GitHub repository or folder link is a repository, not a page", () => {
     kind: "github",
     repo: "primer/react",
     folder: "packages/react/src",
+    ref: "main",
   })
   // Other GitHub pages (issues, a file view) are ordinary pages.
   assert.equal(kind("https://github.com/primer/react/issues/1"), "page")
@@ -145,6 +149,7 @@ test("an import request is a link, a repository, or both", () => {
   assert.deepEqual(sourceRequest({ link: "https://github.com/primer/react/tree/main/docs" }), {
     repo: "primer/react",
     folder: "docs",
+    ref: "main",
     name: "",
   })
   assert.deepEqual(sourceRequest({ repo: "primer/react", folder: "/docs/" }), {
@@ -168,12 +173,13 @@ test("an import request is refused with the table's codes", () => {
   assert.equal(code({ link: "http://localhost:6006" }), "400 source-local")
   assert.equal(code({ link: "https://169.254.169.254/" }), "400 source-local")
   assert.equal(code({ link: "http://example.com/" }), "400 source-bad")
-  assert.equal(code({ repo: "primer" }), "400 source-bad")
-  assert.equal(code({ repo: "primer/react", folder: "../x" }), "400 source-bad")
+  assert.equal(code({ repo: "primer" }), "400 source-repo-bad")
+  assert.equal(code({ repo: "primer/react", folder: "../x" }), "400 source-repo-bad")
   assert.equal(code({}), "400 source-bad")
   assert.equal(code({ link: "", repo: "" }), "400 source-bad")
   // Fields of the wrong type count as absent.
   assert.equal(code({ link: 42, repo: ["primer/react"] }), "400 source-bad")
+  assert.equal(code({ link: 42, repo: ["primer/react"], folder: "docs" }), "400 source-bad")
   assert.equal(code({ repo: "primer/react", folder: { a: 1 }, name: 7 }), "ok")
   assert.deepEqual(sourceRequest({ repo: "primer/react", folder: 3, name: 7 }), {
     repo: "primer/react",
@@ -242,4 +248,301 @@ test("context follows the brief after a blank line, within 3,000 characters", ()
   assert.equal(briefWithContext("Brief.", ""), "Brief.")
   assert.equal(briefWithContext("Brief.", "About it."), "Brief.\n\nAbout it.")
   assert.equal(briefWithContext("b".repeat(2000), "c".repeat(1800)).length, 3000)
+})
+
+// F4, M1, M2, M5: the repository field and GitHub links.
+test("tree links keep a one-segment branch as ref; an unusable ref is dropped", () => {
+  assert.deepEqual(classifySource("https://github.com/primer/react/tree/v37.0.0"), {
+    kind: "github",
+    repo: "primer/react",
+    folder: "",
+    ref: "v37.0.0",
+  })
+  assert.deepEqual(classifySource("https://github.com/primer/react/tree/a~b/docs"), {
+    kind: "github",
+    repo: "primer/react",
+    folder: "docs",
+  })
+  assert.equal("ref" in classifySource("https://github.com/primer/react"), false)
+})
+test("GitHub pages that are not repositories stay pages; www.github.com is GitHub", () => {
+  for (const u of [
+    "https://github.com/orgs/primer",
+    "https://github.com/topics/design-system",
+    "https://github.com/features/copilot",
+    "https://github.com/settings/profile",
+    "https://github.com/marketplace/actions",
+    "https://github.com/explore/x",
+    "https://github.com/sponsors/x",
+    "https://github.com/about/careers",
+    "https://github.com/pricing/x",
+    "https://github.com/login/oauth",
+    "https://github.com/search/x",
+    "https://github.com/notifications/x",
+    "https://github.com/pulls/assigned",
+    "https://github.com/issues/mentioned",
+    "https://github.com/collections/x",
+    "https://github.com/enterprise/x",
+    "https://github.com/apps/dependabot",
+    "https://github.com/Orgs/primer",
+  ])
+    assert.equal(kind(u), "page", u)
+  assert.deepEqual(classifySource("https://www.github.com/primer/react"), {
+    kind: "github",
+    repo: "primer/react",
+    folder: "",
+  })
+})
+test("the repository field takes owner/name or a GitHub link, else source-repo-bad", () => {
+  const code = (body) => {
+    const r = sourceRequest(body)
+    return "error" in r ? `${r.status} ${r.error}` : "ok"
+  }
+  assert.deepEqual(sourceRequest({ repo: "https://github.com/primer/react/tree/main/docs" }), {
+    repo: "primer/react",
+    folder: "docs",
+    ref: "main",
+    name: "",
+  })
+  // The Folder field, when filled, is the folder.
+  assert.deepEqual(
+    sourceRequest({ repo: "github.com/primer/react/tree/main/docs", folder: "src" }),
+    { repo: "primer/react", folder: "src", ref: "main", name: "" },
+  )
+  assert.equal(code({ repo: "https://example.com/" }), "400 source-repo-bad")
+  assert.equal(code({ repo: "https://github.com/primer/react/issues/1" }), "400 source-repo-bad")
+  assert.equal(code({ repo: "not a repo" }), "400 source-repo-bad")
+  assert.equal(code({ repo: "primer/react", folder: "a\\b" }), "400 source-repo-bad")
+  assert.equal(
+    code({ repo: "https://github.com/primer/react", folder: "../x" }),
+    "400 source-repo-bad",
+  )
+})
+test("a GitHub link takes the Folder field when it has no folder of its own", () => {
+  assert.deepEqual(sourceRequest({ link: "https://github.com/primer/react", folder: "docs" }), {
+    repo: "primer/react",
+    folder: "docs",
+    name: "",
+  })
+  assert.deepEqual(
+    sourceRequest({ link: "https://github.com/primer/react/tree/main/src", folder: "docs" }),
+    { repo: "primer/react", folder: "src", ref: "main", name: "" },
+  )
+  assert.equal(
+    sourceRequest({ link: "https://github.com/primer/react", folder: "../x" }).error,
+    "source-repo-bad",
+  )
+})
+test("a GitHub link and a different repository in the field is source-repo-bad", () => {
+  assert.deepEqual(sourceRequest({ link: "https://github.com/primer/react", repo: "primer/css" }), {
+    error: "source-repo-bad",
+    status: 400,
+  })
+  assert.deepEqual(sourceRequest({ link: "https://github.com/primer/react", repo: "nope" }), {
+    error: "source-repo-bad",
+    status: 400,
+  })
+  // The same repository, in any case, is fine.
+  assert.deepEqual(
+    sourceRequest({ link: "https://github.com/primer/react/tree/main/docs", repo: "Primer/React" }),
+    { repo: "primer/react", folder: "docs", ref: "main", name: "" },
+  )
+})
+
+// M3: the repository's homepage.
+test("a repository homepage is normalised like a pasted link", () => {
+  assert.deepEqual(repoHomepage("primer.style"), { kind: "page", url: "https://primer.style/" })
+  assert.deepEqual(repoHomepage(" http://primer.style/react "), {
+    kind: "page",
+    url: "https://primer.style/react",
+  })
+  assert.deepEqual(repoHomepage("https://example.com/shot.png"), {
+    kind: "image",
+    url: "https://example.com/shot.png",
+  })
+  for (const h of ["", "https://10.0.0.1/", "https://github.com/primer/react", "ftp://x.com/"])
+    assert.equal(repoHomepage(h), undefined, h)
+  assert.deepEqual(pictureSource(undefined, { homepage: "primer.style" }), {
+    capture: { kind: "page", url: "https://primer.style/" },
+  })
+})
+
+// F1: Save details on a source template.
+test("saving details keeps an imported template's brief unless a new one is sent", () => {
+  const derived = () => "derived"
+  const image = { source: "image", brief: "Shot: recreate it.\n\nProject context ..." }
+  assert.equal(briefAfterEdit(image, undefined, derived), image.brief)
+  assert.equal(briefAfterEdit(image, "", derived), image.brief)
+  assert.equal(briefAfterEdit(image, "Mine", derived), "Mine")
+  assert.equal(briefAfterEdit({ source: "link", brief: "old" }, undefined, derived), "derived")
+  assert.equal(
+    briefAfterEdit({ source: "link", brief: "old", briefEdited: true }, undefined, derived),
+    "old",
+  )
+})
+
+// T1: the order of an import, with fake collaborators.
+function fakeImport(over = {}) {
+  const calls = []
+  const png = { mime: "image/png", data: "iVBO" }
+  const deps = {
+    hasBrowser: true,
+    takeSourceImport: async () => (calls.push("rate"), true),
+    readRepoSource: async (repo, folder, opts) => (
+      calls.push(["repo", repo, folder, opts]),
+      { context: "Project context.", picture: png }
+    ),
+    capture: async (url) => (calls.push(["capture", url]), { ...png, title: "Page" }),
+    fetchImage: async (url) => (calls.push(["image", url]), png),
+    importImage: async (input, source) => (
+      calls.push(["import", input, source]),
+      { template: { id: "t1", name: input.name } }
+    ),
+    ...over,
+  }
+  for (const k of Object.keys(over))
+    if (typeof over[k] === "function") {
+      const f = over[k]
+      deps[k] = async (...a) => (calls.push([k, ...a]), f(...a))
+    }
+  return { deps, calls }
+}
+const imported = (calls) => calls.filter((c) => c[0] === "import")
+const outside = (c) =>
+  Array.isArray(c) && ["repo", "readRepoSource", "capture", "image", "fetchImage"].includes(c[0])
+
+test("the rate limit is taken before any outside read, and a refusal reads nothing", async () => {
+  const { deps, calls } = fakeImport()
+  await runSourceImport({ link: "https://example.com/", repo: "primer/react" }, deps)
+  assert.equal(calls[0], "rate")
+  assert.ok(calls.slice(1).some(outside))
+  const capped = fakeImport({ takeSourceImport: async () => false })
+  assert.deepEqual(await runSourceImport({ repo: "primer/react" }, capped.deps), {
+    error: "source-rate",
+    status: 429,
+  })
+  assert.equal(capped.calls.some(outside), false)
+  // A malformed request takes nothing at all.
+  const bad = fakeImport()
+  assert.equal((await runSourceImport({ repo: "nope" }, bad.deps)).error, "source-repo-bad")
+  assert.deepEqual(bad.calls, [])
+})
+test("nothing is imported when the repository read, the capture or the picture fails", async () => {
+  const repoFails = fakeImport({
+    readRepoSource: async () => ({ error: "source-repo-not-found", status: 404 }),
+  })
+  assert.equal(
+    (await runSourceImport({ link: "https://example.com/", repo: "a/b" }, repoFails.deps)).error,
+    "source-repo-not-found",
+  )
+  assert.deepEqual(imported(repoFails.calls), [])
+  assert.equal(
+    repoFails.calls.some((c) => c[0] === "capture"),
+    false,
+  )
+  const captureFails = fakeImport({
+    capture: async () => ({ error: "source-unreachable", status: 502 }),
+  })
+  assert.equal(
+    (await runSourceImport({ link: "https://example.com/" }, captureFails.deps)).error,
+    "source-unreachable",
+  )
+  assert.deepEqual(imported(captureFails.calls), [])
+  const notImage = fakeImport({
+    fetchImage: async () => ({ error: "source-unreachable", status: 502 }),
+  })
+  assert.equal(
+    (await runSourceImport({ link: "https://example.com/a.png" }, notImage.deps)).error,
+    "source-unreachable",
+  )
+  assert.deepEqual(imported(notImage.calls), [])
+})
+test("a link and a repository import once, with the source fields apart from the picture", async () => {
+  const { deps, calls } = fakeImport()
+  const r = await runSourceImport(
+    { link: "https://example.com/", repo: "primer/react", folder: "docs" },
+    deps,
+  )
+  assert.deepEqual(r, { template: { id: "t1", name: "Page" } })
+  assert.deepEqual(imported(calls), [
+    [
+      "import",
+      { name: "Page", mime: "image/png", data: "iVBO" },
+      { from: "https://example.com/", fromRepo: "primer/react/docs", context: "Project context." },
+    ],
+  ])
+})
+test("repository pictures are not downloaded when a link supplies the picture", async () => {
+  const withLink = fakeImport()
+  await runSourceImport({ link: "https://example.com/", repo: "primer/react" }, withLink.deps)
+  assert.deepEqual(withLink.calls.find((c) => c[0] === "repo")[3], { wantPicture: false })
+  const alone = fakeImport()
+  await runSourceImport({ link: "https://github.com/primer/react/tree/main/docs" }, alone.deps)
+  assert.deepEqual(alone.calls.find((c) => c[0] === "repo").slice(1), [
+    "primer/react",
+    "docs",
+    { ref: "main", wantPicture: true },
+  ])
+})
+test("a repository alone whose website can't be captured has no picture (R1)", async () => {
+  for (const capture of [
+    async () => ({ error: "source-unreachable", status: 502 }),
+    async () => ({ error: "source-too-big", status: 413 }),
+  ]) {
+    const f = fakeImport({
+      readRepoSource: async () => ({ context: "c", homepage: "https://primer.style/" }),
+      capture,
+    })
+    assert.deepEqual(await runSourceImport({ repo: "primer/react" }, f.deps), {
+      error: "source-repo-no-picture",
+      status: 422,
+    })
+    assert.deepEqual(imported(f.calls), [])
+  }
+  const noBrowser = fakeImport({
+    hasBrowser: false,
+    readRepoSource: async () => ({ context: "c", homepage: "https://primer.style/" }),
+  })
+  assert.deepEqual(await runSourceImport({ repo: "primer/react" }, noBrowser.deps), {
+    error: "source-repo-no-picture",
+    status: 422,
+  })
+  const none = fakeImport({ readRepoSource: async () => ({ context: "c" }) })
+  assert.equal((await runSourceImport({ repo: "a/b" }, none.deps)).error, "source-repo-no-picture")
+  // With a link, the capture's own error stands.
+  const linked = fakeImport({
+    hasBrowser: false,
+    readRepoSource: async () => ({ context: "c" }),
+  })
+  assert.equal(
+    (await runSourceImport({ link: "https://example.com/", repo: "a/b" }, linked.deps)).error,
+    "source-no-browser",
+  )
+})
+test("an image link that answers with a page is captured as a page (F5)", async () => {
+  const notImage = async () => ({ error: "source-not-image", status: 415 })
+  const f = fakeImport({ fetchImage: notImage })
+  const r = await runSourceImport({ link: "https://github.com/o/r/blob/main/shot.png" }, f.deps)
+  assert.equal(r.template.name, "Page")
+  assert.deepEqual(
+    f.calls.find((c) => c[0] === "capture"),
+    ["capture", "https://github.com/o/r/blob/main/shot.png"],
+  )
+  // Without a browser the person hears source-no-browser, never source-not-image.
+  const nb = fakeImport({ fetchImage: notImage, hasBrowser: false })
+  assert.deepEqual(await runSourceImport({ link: "https://example.com/a.png" }, nb.deps), {
+    error: "source-no-browser",
+    status: 503,
+  })
+  assert.deepEqual(imported(nb.calls), [])
+  // A page link with no browser never tries.
+  const page = fakeImport({ hasBrowser: false })
+  assert.equal(
+    (await runSourceImport({ link: "https://example.com/" }, page.deps)).error,
+    "source-no-browser",
+  )
+  assert.equal(
+    page.calls.some((c) => c[0] === "capture"),
+    false,
+  )
 })

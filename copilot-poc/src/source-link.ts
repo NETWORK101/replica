@@ -1,9 +1,22 @@
 // Add a source: what a pasted link is, and which hosts the Worker may open. Only public https pages on the default
 // port are fetched; this computer, private networks and anything with credentials are refused before any request.
 export type SourceKind = "page" | "image" | "github" | "figma" | "local" | "bad"
-export type SourceGuess = { kind: SourceKind; url?: string; repo?: string; folder?: string }
+export type SourceGuess = {
+  kind: SourceKind
+  url?: string
+  repo?: string
+  folder?: string
+  ref?: string
+}
 
 const REPO = /^[\w.-]{1,100}\/[\w.-]{1,100}$/
+const REF = /^[\w.-]{1,100}$/
+// First path segments on github.com that are GitHub's own pages, not owners.
+const NOT_OWNERS = new Set(
+  "orgs topics features settings marketplace explore sponsors about pricing login search notifications pulls issues collections enterprise apps".split(
+    " ",
+  ),
+)
 const PRIVATE_SUFFIXES = [".local", ".internal", ".localhost", ".localdomain", ".home.arpa"]
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g
@@ -71,13 +84,18 @@ export function classifySource(input: string): SourceGuess {
   if (blockedHost(u.hostname)) return { kind: "local" }
   const host = u.hostname.toLowerCase()
   if (host === "figma.com" || host.endsWith(".figma.com")) return { kind: "figma" }
-  if (host === "github.com") {
-    const parts = u.pathname.split("/").filter(Boolean)
+  const parts = u.pathname.split("/").filter(Boolean)
+  if (
+    (host === "github.com" || host === "www.github.com") &&
+    !NOT_OWNERS.has(parts[0]?.toLowerCase())
+  ) {
     const repo = parts.slice(0, 2).join("/")
     const whole = parts.length === 2
+    // A tree link's branch is one segment: a branch with a slash can't be told from a folder.
     const tree = parts.length >= 4 && parts[2] === "tree"
     const found = whole || tree ? repoSource(repo, tree ? parts.slice(4).join("/") : "") : null
-    if (found) return { kind: "github", ...found }
+    if (found)
+      return { kind: "github", ...found, ...(tree && REF.test(parts[3]) ? { ref: parts[3] } : {}) }
   }
   if (!allowedUrl(u.href)) return { kind: "bad" }
   return { kind: /\.(png|jpe?g)$/i.test(u.pathname) ? "image" : "page", url: u.href }
@@ -105,36 +123,81 @@ export function fitsImageLimit(base64Length: number): boolean {
 }
 
 export type SourceLink = { kind: "page" | "image"; url: string }
-export type SourceRequest = { link?: SourceLink; repo?: string; folder: string; name: string }
-type SourceRefusal = { error: "source-figma" | "source-local" | "source-bad"; status: 400 }
+export type SourceRequest = {
+  link?: SourceLink
+  repo?: string
+  folder: string
+  ref?: string
+  name: string
+}
+type SourceRefusal = {
+  error: "source-figma" | "source-local" | "source-bad" | "source-repo-bad"
+  status: 400
+}
 
-// The import route's body: fields of any other type count as absent. A GitHub link becomes the repository.
+// The repository field: owner/name, or a GitHub repository or folder link pasted into it.
+function repoField(text: string): { repo: string; folder: string; ref?: string } | null {
+  if (repoSource(text)) return { repo: text, folder: "" }
+  if (text.length > 2000) return null
+  const guess = classifySource(text)
+  if (guess.kind !== "github" || !guess.repo) return null
+  return { repo: guess.repo, folder: guess.folder ?? "", ...(guess.ref ? { ref: guess.ref } : {}) }
+}
+
+// The import route's body: fields of any other type count as absent. A GitHub link becomes the repository; the
+// Folder field fills in a folder the link or repository field doesn't name.
 export function sourceRequest(body: Record<string, unknown>): SourceRequest | SourceRefusal {
   const text = (v: unknown) => (typeof v === "string" ? v : "")
   const bad: SourceRefusal = { error: "source-bad", status: 400 }
+  const repoBad: SourceRefusal = { error: "source-repo-bad", status: 400 }
   const out: SourceRequest = { folder: "", name: text(body.name).replace(CONTROL, "").trim() }
+  let github: { repo: string; folder: string; ref?: string } | undefined
   const link = text(body.link).trim()
   if (link) {
     if (link.length > 2000) return bad
     const guess = classifySource(link)
     if (guess.kind === "figma") return { error: "source-figma", status: 400 }
     if (guess.kind === "local") return { error: "source-local", status: 400 }
-    if (guess.kind === "github") {
-      out.repo = guess.repo
-      out.folder = guess.folder ?? ""
-    } else if ((guess.kind === "page" || guess.kind === "image") && guess.url)
+    if (guess.kind === "github" && guess.repo)
+      github = {
+        repo: guess.repo,
+        folder: guess.folder ?? "",
+        ...(guess.ref ? { ref: guess.ref } : {}),
+      }
+    else if ((guess.kind === "page" || guess.kind === "image") && guess.url)
       out.link = { kind: guess.kind, url: guess.url }
     else return bad
   }
-  const repo = text(body.repo).trim()
-  if (repo && !out.repo) {
-    const found = repoSource(repo, text(body.folder))
-    if (!found) return bad
+  const folderText = text(body.folder).trim()
+  // A link's own folder wins over the Folder field; in the repository field, the Folder field wins.
+  if (github) github.folder ||= folderText
+  const repoText = text(body.repo).trim()
+  if (repoText) {
+    const field = repoField(repoText)
+    if (!field) return repoBad
+    // A GitHub link and a different repository in the field: which one was meant is unclear.
+    if (github && github.repo.toLowerCase() !== field.repo.toLowerCase()) return repoBad
+    github ??= { ...field, folder: folderText || field.folder }
+  }
+  if (github) {
+    const found = repoSource(github.repo, github.folder)
+    if (!found || (folderText && !repoSource(github.repo, folderText))) return repoBad
     out.repo = found.repo
     out.folder = found.folder
+    if (github.ref) out.ref = github.ref
   }
   if (!out.link && !out.repo) return bad
   return out
+}
+
+// A repository's homepage, read like a pasted link: a bare domain gets https and http is upgraded.
+export function repoHomepage(raw: string): SourceLink | undefined {
+  const text = raw.trim().replace(/^http:\/\//i, "https://")
+  if (!text || text.length > 2000) return undefined
+  const guess = classifySource(text)
+  return (guess.kind === "page" || guess.kind === "image") && guess.url
+    ? { kind: guess.kind, url: guess.url }
+    : undefined
 }
 
 // Which picture the template gets: the link, else the repository's own picture, else a capture of its website.
@@ -144,9 +207,8 @@ export function pictureSource(
 ): { capture: SourceLink } | { picture: { mime: string; data: string } } | null {
   if (link) return { capture: link }
   if (repo?.picture) return { picture: repo.picture }
-  if (repo?.homepage && allowedUrl(repo.homepage))
-    return { capture: { kind: "page", url: repo.homepage } }
-  return null
+  const home = repo?.homepage ? repoHomepage(repo.homepage) : undefined
+  return home ? { capture: home } : null
 }
 
 const FROM_REPO = /^[\w.-]{1,100}\/[\w.-]{1,100}(\/.{1,300})?$/
@@ -181,4 +243,93 @@ export function sourceFields(body: Record<string, unknown>): {
 // The brief, a blank line, then the project's context; the whole held to the brief's 3,000 characters.
 export function briefWithContext(brief: string, context: string): string {
   return (context ? `${brief}\n\n${context}` : brief).slice(0, 3000)
+}
+
+// Save details: a brief sent with the details replaces the stored one. Otherwise an imported template (image or Add a
+// source) and one whose brief was written by hand keep theirs; a Figma template's brief follows its details.
+export function briefAfterEdit(
+  t: { source?: string; brief?: string; briefEdited?: boolean },
+  sent: string | undefined,
+  derived: () => string,
+): string {
+  if (sent) return sent
+  if (t.source === "image" || t.briefEdited) return t.brief ?? ""
+  return derived()
+}
+
+type Failure = { error: string; status: number }
+type Picture = { mime: string; data: string }
+// What an import needs from the seat and the browser, passed in so the order can be tested without a Worker.
+export type SourceImportDeps<T> = {
+  hasBrowser: boolean
+  takeSourceImport: () => Promise<boolean>
+  readRepoSource: (
+    repo: string,
+    folder: string,
+    opts: { ref?: string; wantPicture: boolean },
+  ) => Promise<{ context: string; picture?: Picture; homepage?: string } | Failure>
+  capture: (url: string) => Promise<(Picture & { title: string }) | Failure>
+  fetchImage: (url: string) => Promise<Picture | Failure>
+  importImage: (
+    input: { name: string } & Picture,
+    source: { from?: string; fromRepo?: string; context?: string },
+  ) => Promise<T | Failure>
+}
+
+// A picture of a link. An image link that turns out to be a web page is captured as a page instead.
+async function linkPicture<T>(
+  link: SourceLink,
+  deps: SourceImportDeps<T>,
+): Promise<(Picture & { title: string }) | Failure> {
+  if (link.kind === "image") {
+    const image = await deps.fetchImage(link.url)
+    if (!("error" in image)) return { ...image, title: "" }
+    if (image.error !== "source-not-image") return image
+  }
+  if (!deps.hasBrowser) return { error: "source-no-browser", status: 503 }
+  return deps.capture(link.url)
+}
+
+// Add a source: a link or repository becomes a template. The rate limit is taken before any outside read, so failures
+// count against it; every outside read happens before importImage, so a failed import leaves no template behind.
+export async function runSourceImport<T>(
+  body: Record<string, unknown>,
+  deps: SourceImportDeps<T>,
+): Promise<T | Failure> {
+  const req = sourceRequest(body)
+  if ("error" in req) return req
+  if (!(await deps.takeSourceImport())) return { error: "source-rate", status: 429 }
+  const repo = req.repo
+    ? await deps.readRepoSource(req.repo, req.folder, {
+        ...(req.ref ? { ref: req.ref } : {}),
+        wantPicture: !req.link,
+      })
+    : undefined
+  if (repo && "error" in repo) return repo
+  const noPicture = { error: "source-repo-no-picture", status: 422 }
+  const choice = pictureSource(req.link, repo)
+  if (!choice) return noPicture
+  let picture: Picture
+  let title = ""
+  if ("capture" in choice) {
+    const shot = await linkPicture(choice.capture, deps)
+    // Without a link, the repository's website was the last chance for a picture.
+    if ("error" in shot) return req.link ? shot : noPicture
+    picture = { mime: shot.mime, data: shot.data }
+    title = shot.title
+  } else picture = choice.picture
+  const fromRepo = req.repo && (req.folder ? `${req.repo}/${req.folder}` : req.repo)
+  const name =
+    req.name ||
+    (req.link
+      ? sourceName(req.link.url, title)
+      : req.folder.split("/").pop() || req.repo?.split("/")[1] || "Source")
+  return deps.importImage(
+    { name, mime: picture.mime, data: picture.data },
+    {
+      ...(req.link ? { from: req.link.url } : {}),
+      ...(fromRepo ? { fromRepo } : {}),
+      ...(repo ? { context: repo.context } : {}),
+    },
+  )
 }

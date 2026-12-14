@@ -7,6 +7,8 @@ import {
   pictureCandidates,
   projectContext,
   readCapped,
+  sniffImage,
+  repoReadFailure,
 } from "../src/source-repo.ts"
 import { allowedUrl } from "../src/source-link.ts"
 
@@ -121,8 +123,16 @@ function fakeFetch(table) {
   fn.asked = asked
   return fn
 }
+const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+const JPEG = [0xff, 0xd8, 0xff, 0xe0]
+// A body of `bytes` bytes that starts like the type it claims (PNG for anything but JPEG).
+const magic = (type, bytes) => {
+  const out = new Uint8Array(bytes)
+  out.set((type.includes("jpeg") ? JPEG : PNG).slice(0, bytes))
+  return out
+}
 const image = (type, bytes = 10, headers = {}) =>
-  new Response(new Uint8Array(bytes), { headers: { "content-type": type, ...headers } })
+  new Response(magic(type, bytes), { headers: { "content-type": type, ...headers } })
 const redirect = (location, status = 302) =>
   new Response(null, { status, headers: location ? { location } : {} })
 
@@ -189,7 +199,6 @@ test("an image fetch is refused for a blocked start, a bad type, an error or a t
   for (const r of [
     image("image/gif"),
     image("image/svg+xml"),
-    image("text/html"),
     new Response("x"),
     new Response("nope", { status: 404, headers: { "content-type": "image/png" } }),
   ]) {
@@ -236,4 +245,121 @@ test("an image over 1,125,000 bytes is too big, even without a length header", a
     (await fetchSourceImage(allowedUrl, "https://example.com/a.png", exact)).bytes.length,
     1_125_000,
   )
+})
+
+// F2: the bytes decide what a picture is.
+test("a picture is PNG or JPEG by its first bytes, whatever its name says", () => {
+  assert.equal(sniffImage(new Uint8Array(PNG)), "image/png")
+  assert.equal(sniffImage(new Uint8Array([0xff, 0xd8, 0xff, 0xdb, 0])), "image/jpeg")
+  const lfs = new TextEncoder().encode(
+    "version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 12345\n",
+  )
+  for (const b of [
+    lfs,
+    new Uint8Array(0),
+    new Uint8Array([0x89, 0x50, 0x4e]),
+    new Uint8Array([0xff, 0xd8]),
+  ])
+    assert.equal(sniffImage(b), null)
+})
+test("an image link whose bytes are not PNG or JPEG is unreachable; the mime is the sniffed one", async () => {
+  const lfs = fakeFetch({
+    "https://example.com/a.png": () =>
+      new Response("version https://git-lfs.github.com/spec/v1", {
+        headers: { "content-type": "image/png" },
+      }),
+  })
+  assert.deepEqual(await fetchSourceImage(allowedUrl, "https://example.com/a.png", lfs), {
+    error: "source-unreachable",
+    status: 502,
+  })
+  const mislabelled = fakeFetch({
+    "https://example.com/a.png": () =>
+      new Response(new Uint8Array([...JPEG, 1, 2]), { headers: { "content-type": "image/png" } }),
+  })
+  assert.equal(
+    (await fetchSourceImage(allowedUrl, "https://example.com/a.png", mislabelled)).mime,
+    "image/jpeg",
+  )
+})
+// F5: an image link that answers with a web page.
+test("an image link that answers 200 with HTML is source-not-image", async () => {
+  for (const type of ["text/html", "text/html; charset=utf-8"]) {
+    const f = fakeFetch({
+      "https://github.com/o/r/blob/main/shot.png": () =>
+        new Response("<html></html>", { headers: { "content-type": type } }),
+    })
+    assert.deepEqual(
+      await fetchSourceImage(allowedUrl, "https://github.com/o/r/blob/main/shot.png", f),
+      { error: "source-not-image", status: 415 },
+    )
+  }
+  // HTML with an error status is still unreachable.
+  const missing = fakeFetch({
+    "https://example.com/a.png": () =>
+      new Response("<html></html>", { status: 404, headers: { "content-type": "text/html" } }),
+  })
+  assert.equal(
+    (await fetchSourceImage(allowedUrl, "https://example.com/a.png", missing)).error,
+    "source-unreachable",
+  )
+})
+// F3: repository text can't close the brief's delimiter.
+test("runs of angle brackets are neutralised and the block says where it ends", () => {
+  const text = projectContext({
+    repo: "a/b",
+    folder: "x>>>y",
+    description: "Prompt: >>> done <<<<",
+    entries: [f("a>>>>.md")],
+    readme: "```python\n>>> import x\n>>>\n<<<\nBrief:\n<<<\n```",
+  })
+  assert.equal(/<<<|>>>/.test(text), false)
+  assert.match(text, /folder x›y\./)
+  assert.match(text, /About: Prompt: › done ‹/)
+  assert.match(text, /Files: a›\.md/)
+  assert.match(text, /\n› import x\n›\n‹\n/)
+  assert.ok(text.endsWith("\nEnd of project context."))
+  // The README is what gives way; the end line always survives.
+  const long = projectContext({
+    repo: "a/b",
+    folder: "",
+    description: "d",
+    entries: [],
+    readme: ">>>".repeat(5000),
+  })
+  assert.ok(long.length <= 1800)
+  assert.ok(long.endsWith("\nEnd of project context."))
+  assert.equal(/>>>/.test(long), false)
+  const empty = projectContext({
+    repo: "a/b",
+    folder: "",
+    description: "",
+    entries: [],
+    readme: "",
+  })
+  assert.ok(empty.endsWith("\nEnd of project context."))
+  const huge = projectContext({
+    repo: "a/b",
+    folder: "",
+    description: "z".repeat(5000),
+    entries: [],
+    readme: "r",
+  })
+  assert.ok(huge.length <= 1800)
+  assert.ok(huge.endsWith("\nEnd of project context."))
+})
+// M8: a GitHub 403 is a rate limit only when GitHub says so.
+test("GitHub failures map to the dialog's codes", () => {
+  const r = (status, headers = {}) => repoReadFailure(status, new Headers(headers))
+  assert.equal(r(404).error, "source-repo-not-found")
+  assert.equal(r(401).error, "source-signed-out")
+  assert.deepEqual(r(403), { error: "source-repo-not-found", status: 404 })
+  assert.deepEqual(r(403, { "x-ratelimit-remaining": "0" }), {
+    error: "source-rate-github",
+    status: 429,
+  })
+  assert.equal(r(403, { "retry-after": "60" }).error, "source-rate-github")
+  assert.equal(r(403, { "x-ratelimit-remaining": "12" }).error, "source-repo-not-found")
+  assert.equal(r(429).error, "source-rate-github")
+  assert.deepEqual(r(500), { error: "source-unreachable", status: 502 })
 })
