@@ -6,7 +6,7 @@
     <title>Replica × Agents and Humans docs</title>
     <meta
       name="description"
-      content="Everything Replica's Copilot harness can do, and how to use each part."
+      content="How to plan, build, review and share prototypes with GitHub Copilot in Replica."
     />
     <style>
       :root {
@@ -437,6 +437,7 @@
       <nav class="toc" id="toc" aria-label="Contents">
         <h2>Start</h2>
         <a href="#overview">Overview</a>
+        <a href="#origin">Replica and this version</a>
         <a href="#sign-in">Sign in and connect Copilot</a>
         <a href="#repository">Choose a repository</a>
         <h2>Build</h2>
@@ -471,9 +472,8 @@
             <p class="kicker">Replica × Agents and Humans</p>
             <h1>Replica Copilot</h1>
             <p class="lede">
-              Describe a product idea, and GitHub Copilot turns it into a working prototype built
-              with Primer, on your own Copilot seat. This guide lists every capability and how to
-              use it.
+              Describe a product idea and GitHub Copilot turns it into a prototype screen built with
+              Primer, on your own Copilot seat.
             </p>
             <div class="ctas">
               <a class="btn primary" href="https://replica.agentsandhumans.ai/copilot/#/create"
@@ -492,21 +492,72 @@
               >
               <a class="card" href="#build-it"
                 ><b>Build and polish</b
-                ><span>Copilot designs the screen; point at anything to fix it.</span></a
+                ><span>Copilot designs the screen. Point at anything to fix it.</span></a
               >
               <a class="card" href="#memories"
-                ><b>Remember</b
-                ><span>Keep the facts and decisions Copilot should respect next time.</span></a
+                ><b>Memories</b
+                ><span>Keep the facts and decisions Copilot should use next time.</span></a
               >
               <a class="card" href="#mcp"
-                ><b>Use from agents</b
-                ><span>Drive Replica from Claude Code, Codex or any MCP client.</span></a
+                ><b>Use it from agents</b
+                ><span>Work in Replica from Claude Code, Codex or any MCP client.</span></a
               >
             </div>
-            <p class="note">
-              Replica Copilot is a proof of concept built on Replica's open-source base. The Welcome
-              page's video covers that base; this guide covers what this version adds.
+            <p class="note">This version is in beta. It isn't an official GitHub product.</p>
+          </section>
+
+          <section id="origin">
+            <h2>Replica and this version</h2>
+            <p>
+              GitHub Design and Microsoft CoreAI Design created
+              <a href="https://github.com/github/replica">Replica</a> and released it under the MIT
+              license. Agents and Humans extended it. The team explains the original in its
+              <a href="https://www.youtube.com/watch?v=18TjSAGyh-g">December 2026 webinar</a>.
             </p>
+            <table>
+              <tr>
+                <th>Area</th>
+                <th>Replica</th>
+                <th>This version</th>
+              </tr>
+              <tr>
+                <td>Planning</td>
+                <td>Describe the change in the Copilot app, or write a brief in Replica Hub.</td>
+                <td>Added: specs, four lenses, and a plan with suggested answers.</td>
+              </tr>
+              <tr>
+                <td>Building</td>
+                <td>
+                  Agents build working prototypes in your repository with your own components.
+                </td>
+                <td>
+                  Copilot designs a screen with Primer and sample data. It doesn't write code yet.
+                </td>
+              </tr>
+              <tr>
+                <td>Refining</td>
+                <td>Pick &amp; polish, controls, and comments from your team.</td>
+                <td>A browser version of Pick &amp; polish. No controls or team comments.</td>
+              </tr>
+              <tr>
+                <td>Learning</td>
+                <td>
+                  Learnings from comments, agent sessions and notes, with a record of how each one
+                  affected later prototypes.
+                </td>
+                <td>A smaller version that reads your own requests. Added: memories.</td>
+              </tr>
+              <tr>
+                <td>Sharing</td>
+                <td>Publish to Hub, with internal and public share links.</td>
+                <td>A view-only link. Added: Create PR.</td>
+              </tr>
+              <tr>
+                <td>Running Copilot</td>
+                <td>The GitHub Copilot app or Copilot CLI, with a Hub you host if you want one.</td>
+                <td>Added: a cloud agent, and a connector for your own computer.</td>
+              </tr>
+            </table>
           </section>
 
           <section id="sign-in">
@@ -515,10 +566,10 @@
               >Open Copilot connection <svg aria-hidden="true"><use href="#ext" /></svg
             ></a>
             <p>
-              Sign in with GitHub. Sign-in asks for no repository access: Replica only needs to know
-              who you are and that you have a Copilot seat.
+              Sign in with a GitHub account that has Copilot. Signing in asks for no repository
+              access.
             </p>
-            <p>Then choose where Copilot works:</p>
+            <p>Then choose where Copilot runs:</p>
             <table>
               <tr>
                 <th>Agent</th>
@@ -528,30 +579,26 @@
               <tr>
                 <td><b>Cloud</b></td>
                 <td>A private container for your account, signed in as you</td>
-                <td>You want nothing to install. Work happens on a branch and previews here.</td>
+                <td>You don't want to install anything.</td>
               </tr>
               <tr>
                 <td><b>Local</b></td>
+                <td>Your own computer, through the <a href="#local-agent">local connector</a></td>
                 <td>
-                  The Copilot app on your own computer, through the
-                  <a href="#local-agent">local connector</a>
+                  You want Copilot to run on your computer. It never switches to the cloud for you.
                 </td>
-                <td>You want Copilot's work to stay on your machine. There's no cloud fallback.</td>
               </tr>
             </table>
-            <p>
-              The guided connect dialog walks through it in three steps:
-              <b>Choose</b>, <b>Set up</b>, <b>Ready</b>. You can switch agents later in Settings.
-            </p>
+            <p>You can switch later in Settings.</p>
           </section>
 
           <section id="repository">
             <h2>Choose a repository</h2>
             <p>
-              The repository menu at the top of the sidebar sets which repository you're prototyping
-              for. It decides where pull requests go, which files, issues and sessions the + menu
-              can pick from, and which <a href="#memories">memories</a> Copilot reads. Until you
-              pick one, Replica uses the demo repository <code>github/prototype</code>.
+              Use the repository menu at the top of the sidebar. Your choice sets where pull
+              requests go, which files and issues the + menu can search, and which
+              <a href="#memories">memories</a> Copilot reads. Until you pick one, Replica uses the
+              demo repository <code>github/prototype</code>.
             </p>
           </section>
 
@@ -563,18 +610,21 @@
             <ol>
               <li>
                 Describe what you want in the box under
-                <b>What should we create?</b> Plain language is fine: who it's for and what they
-                need to do.
+                <b>What should we create?</b> Say who it's for and what they need to do.
               </li>
               <li>
-                Optional: pick a <b>Template</b>. There are 12 low-fidelity starting layouts
-                (dashboard, issue tracker, board, settings, docs and more), so Copilot never starts
-                from a blank canvas.
+                Optional: pick a <b>Template</b>. There are 12 low-fidelity starting layouts,
+                including a dashboard, an issue tracker, a board and settings. Archive the ones you
+                don't need, and restore them in <b>Settings → Templates</b>.
               </li>
               <li>
                 Optional: <b>Start with a spec</b>, then <b>Upload a spec</b> (a <code>.md</code> or
                 <code>.txt</code> file, or one of your Specifications), or <b>Create a spec</b> from
                 the PRD template first.
+              </li>
+              <li>
+                Optional: <b>Import image</b>. Upload a screenshot or mock-up (PNG or JPEG) and
+                Copilot recreates it in Primer as a template you can change and reuse.
               </li>
               <li>
                 Press the arrow button, or
@@ -587,12 +637,11 @@
           <section id="lenses">
             <h2>Lenses</h2>
             <p>
-              Copilot reviews every brief through up to four lenses:
+              A lens is a checklist Copilot reads your brief against. There are four:
               <b>Product</b>, <b>Engineering</b>, <b>Design</b> and <b>Content</b>. Choose them from
               the lens button under the message box. Each lens is backed by an editable file
               (<code>product.md</code>, <code>engineering.md</code>, <code>design.md</code>,
-              <code>content.md</code>) in <a href="#customize">Customize</a>, so the team's
-              standards shape every plan.
+              <code>content.md</code>) in <a href="#customize">Customize</a>.
             </p>
           </section>
 
@@ -610,11 +659,13 @@
               </tr>
               <tr>
                 <td>Repository files <code>@</code></td>
-                <td>Search and attach files from the chosen repository.</td>
+                <td>
+                  Point to a file in the chosen repository. Copilot sees its name, not its contents.
+                </td>
               </tr>
               <tr>
                 <td>Issues <code>#</code></td>
-                <td>Reference issues from the repository.</td>
+                <td>Point to an issue or pull request. Copilot sees its title only.</td>
               </tr>
               <tr>
                 <td>Sessions <code>&amp;</code></td>
@@ -622,14 +673,11 @@
               </tr>
               <tr>
                 <td>Create</td>
-                <td>
-                  Start a document, spreadsheet, deck or Markdown file. Hover or click to open the
-                  submenu.
-                </td>
+                <td>Start a document, spreadsheet, deck or Markdown file.</td>
               </tr>
               <tr>
                 <td>Connect apps</td>
-                <td>See which apps are connected.</td>
+                <td>See what Copilot can use. Only GitHub and Copilot are available today.</td>
               </tr>
             </table>
           </section>
@@ -638,8 +686,7 @@
             <h2>The conversation</h2>
             <p>
               Copilot's first reply is a plan: what it will build, what it won't touch, and any open
-              questions. Each step it takes (reading your memories, checking the brief through your
-              lenses) shows in the thread as it happens.
+              questions.
             </p>
             <ul>
               <li>
@@ -649,10 +696,7 @@
                 <b>Use all recommended</b> accepts every recommended answer at once;
                 <b>Send answers</b> sends what you picked. You can always type your own answer.
               </li>
-              <li>
-                <b>Suggest answers</b> is a guardrail: Copilot proposes, you decide. Nothing is sent
-                without you.
-              </li>
+
               <li>
                 Keep replying to refine the plan. When the scope is clear, Copilot says so and
                 <b>Build it</b> appears.
@@ -673,11 +717,14 @@
               </tr>
               <tr>
                 <td>Preview</td>
-                <td>The prototype screen, live.</td>
+                <td>The prototype screen, filled with sample data.</td>
               </tr>
               <tr>
                 <td>Changes</td>
-                <td>The files Copilot changed, with a diff.</td>
+                <td>
+                  A sample diff that shows what a code build would look like. This version doesn't
+                  write code.
+                </td>
               </tr>
               <tr>
                 <td>Memories</td>
@@ -697,24 +744,23 @@
           <section id="polish">
             <h2>Pick &amp; polish</h2>
             <p>
-              Point at any part of the preview and leave a note ("make this a table", "the empty
-              state needs a call to action"). Collect as many notes as you like, then Copilot fixes
-              them in one pass.
+              Point at any part of the preview and leave a note, such as "make this a table". Fix
+              one note now, or collect several and choose <b>Fix all</b>.
             </p>
           </section>
 
           <section id="create-pr">
             <h2>Create PR and Share</h2>
             <p>
-              <b>Create PR</b> opens a pull request through the Replica GitHub App, only after you
-              click it and only on a repository you can push to. The pull request carries the brief,
-              Copilot's plan, the screen and the spec. If the app isn't installed on the repository
-              yet, Replica links you to install it there.
+              After a build, choose <b>Ready for PR</b>, then <b>Create PR</b>. Replica opens a pull
+              request with the brief, Copilot's plan, the screen as data and the spec if there is
+              one. It doesn't add code. You need write access to the repository, and the Replica
+              GitHub App has to be installed on it. If it isn't, Replica links to the install page.
             </p>
             <p>
-              <b>Share</b> offers a view-only canvas link, an invite issue that @-mentions
-              developers, and a link to manage repository access. It only shows links that work for
-              the chosen repository.
+              <b>Share</b> gives you a view-only link to the screen. For a public repository it can
+              also draft a GitHub issue that mentions your reviewers, which you check before
+              posting.
             </p>
           </section>
 
@@ -724,10 +770,9 @@
               <span class="label beta">Team · Beta</span>
             </h2>
             <p>
-              Memories are lasting facts and decisions about one repository that Copilot should
-              respect, such as "Guest checkout must stay; legal confirmed it." Copilot reads your
-              saved memories before it plans, builds a screen or drafts a spec, and says which ones
-              applied.
+              Memories are lasting facts and decisions about one repository, such as "Guest checkout
+              must stay; legal confirmed it." Copilot reads your saved memories before it plans,
+              builds a screen or drafts a spec, and says which ones applied.
             </p>
             <h3>Three ways to add one</h3>
             <table>
@@ -774,9 +819,8 @@
               </li>
             </ul>
             <p class="note beta">
-              <b>Team memories are in beta and not available yet.</b> Today your memories are
-              private to you. Sharing them with everyone who prototypes in the same repository is
-              planned.
+              <b>Team memories aren't available yet.</b> Your memories are private to you. We plan
+              to let teams share them by repository.
             </p>
           </section>
 
@@ -820,8 +864,12 @@
               >Open Learnings <svg aria-hidden="true"><use href="#ext" /></svg
             ></a>
             <p>
-              Learnings are habits drawn from how you ask, across all your prototypes, such as "Give
-              cards breathing room." Memories, by contrast, are facts about one repository.
+              Learnings are preferences Copilot finds in your requests, such as "Give cards
+              breathing room." They apply to all your prototypes. Memories apply to one repository.
+              This is a smaller version of
+              <a href="https://github.com/github/replica/tree/main/packages/learning"
+                >Replica's own learnings</a
+              >.
             </p>
             <ol>
               <li>
@@ -844,27 +892,28 @@
             <a class="open" href="https://replica.agentsandhumans.ai/copilot/#/customize"
               >Open Customize <svg aria-hidden="true"><use href="#ext" /></svg
             ></a>
-            <p>Shape how Copilot works for your team:</p>
+            <p>
+              Set the rules and defaults Copilot uses for your prototypes. They're saved to your
+              account and apply to every repository you work in.
+            </p>
             <ul>
               <li>
-                <b>Guardrails</b>: rules Copilot always follows, such as Primer accessibility
-                standards (labels, not placeholders; colour contrast) and "suggest answers, don't
-                quiz".
+                <b>Guardrails</b>: rules Copilot follows when it plans, such as Primer's
+                accessibility standards.
               </li>
               <li>
-                <b>Skills</b>: named abilities you can switch on, such as
-                <code>/prototype-controls</code> (empty, loading and error states) or
-                <code>/variations</code> (two directions side by side).
+                <b>Skills</b>: instructions Copilot can use when it plans, such as
+                <code>/variations</code> for two directions side by side. Name one in your brief to
+                ask for it.
               </li>
               <li>
-                <b>Hooks</b>: steps that run at set moments, such as an accessibility check after
-                each build.
+                <b>Hooks</b>: steps for a set moment, such as a check after each build. Hooks are a
+                preview: you can set them up, but they don't run yet.
               </li>
               <li>
-                <b>Project defaults</b>: facts Copilot uses every time it plans, builds the screen
-                and drafts a spec, such as the locale (<code>en-GB</code>), the audience and what
-                sample data may contain. Change one and the next prototype shows it. They are
-                instructions to Copilot, not installed dependencies.
+                <b>Project defaults</b>: facts Copilot uses when it plans, builds a screen or drafts
+                a spec, such as the locale (<code>en-GB</code>), the audience and what sample data
+                may contain.
               </li>
               <li><b>Lens files</b>: the four files behind the <a href="#lenses">lenses</a>.</li>
             </ul>
@@ -876,9 +925,8 @@
               >Open Prototypes <svg aria-hidden="true"><use href="#ext" /></svg
             ></a>
             <p>
-              Every conversation you've started, built or not. Group them into projects, archive the
-              ones you're done with, or delete them (you'll be asked to confirm). Built prototypes
-              show their branch.
+              Every prototype you've started, built or not. Group them into projects, archive them
+              or delete them.
             </p>
           </section>
 
@@ -888,9 +936,9 @@
               >Open Notifications <svg aria-hidden="true"><use href="#ext" /></svg
             ></a>
             <p>
-              What happened while you were away: agents that started prototypes through MCP, specs
-              and prototypes forwarded to you, and pull requests opened. Filter by project from the
-              rail on the left; delete a notification or block a sender.
+              Finished builds, drafted specs, opened pull requests, prototypes your agents started,
+              and anything teammates forward to you. You can filter by project, archive a
+              notification and then delete it, or block a sender.
             </p>
           </section>
 
@@ -901,8 +949,7 @@
             ></a>
             <p>
               A private record of your own activity over the last 90 days: prototypes, plans
-              checked, builds, pull requests, specs, learnings and memories. It's stored only with
-              your account and never leaves it.
+              checked, builds, pull requests, specs, learnings and memories. Only you can see it.
             </p>
             <ul>
               <li><b>Download events</b> saves the raw events as JSON.</li>
@@ -925,6 +972,10 @@
                 <td>Light, dark or match your system.</td>
               </tr>
               <tr>
+                <td>Templates</td>
+                <td>Restore default templates you've archived, one at a time or all at once.</td>
+              </tr>
+              <tr>
                 <td>Copilot connection</td>
                 <td>
                   Choose the Cloud or Local agent, and create connector tokens for the local agent.
@@ -932,7 +983,7 @@
               </tr>
               <tr>
                 <td>Agent access (MCP)</td>
-                <td>Create and revoke personal tokens for agents. See below.</td>
+                <td>Create and revoke tokens for your agents.</td>
               </tr>
             </table>
           </section>
@@ -997,19 +1048,17 @@ bearer_token_env_var = "REPLICA_TOKEN"</code></pre>
               </tr>
             </table>
             <p>
-              Messages an agent sends appear in the conversation as "via
-              <i>token name</i> (MCP)". Tokens last 90 days, you can hold five, and revoking one
-              stops it at once.
+              Messages an agent sends show "via <i>token name</i> (MCP)". You can have five tokens.
+              Each lasts 90 days and works only while you're signed in to Replica.
             </p>
           </section>
 
           <section id="local-agent">
             <h2>Local agent connector</h2>
             <p>
-              The connector runs GitHub Copilot on your computer, signed in as your own Copilot
-              login, and does Replica's Copilot work when your agent is set to <b>Local</b>. It only
-              makes outgoing requests, never runs commands, and talks only to Replica and to your
-              own machine.
+              The connector runs GitHub Copilot on your computer, with your own Copilot sign-in,
+              when your agent is set to <b>Local</b>. It only sends requests out to Replica, and
+              Replica can't use it to run commands.
             </p>
             <ol>
               <li>
@@ -1017,14 +1066,20 @@ bearer_token_env_var = "REPLICA_TOKEN"</code></pre>
                 <b>Create connector token</b>. Connector tokens start with <code>rlc_</code>; MCP
                 tokens won't work here.
               </li>
-              <li>From a copy of the <code>copilot-poc</code> folder:</li>
+              <li>
+                Install Node 24 and the Copilot CLI, then run <code>copilot</code> once to sign in.
+              </li>
+              <li>
+                Clone <a href="https://github.com/NETWORK101/replica">the repository</a> and run
+                this from its <code>copilot-poc</code> folder:
+              </li>
             </ol>
             <pre><code>export REPLICA_TOKEN=rlc_…          # your connector token
 npm install --prefix container      # once
 node connector/replica-local.mjs</code></pre>
             <p>
-              Leave the window open while you prototype. If it isn't running, Replica tells you so
-              instead of falling back to the cloud.
+              Leave the window open while you prototype. Copilot can't answer when the connector
+              isn't running.
             </p>
           </section>
 
@@ -1032,16 +1087,19 @@ node connector/replica-local.mjs</code></pre>
             <h2>Limits and privacy</h2>
             <ul>
               <li>
-                <b>20 Copilot asks an hour</b> per person. Plans, builds, spec drafts, learning runs
-                and memory suggestions each use one.
+                <b>20 Copilot asks an hour</b> per person. Plans, replies, builds, spec drafts,
+                learning runs and memory suggestions each use one.
               </li>
               <li>
-                <b>No repository scope at sign-in.</b> Your GitHub token is encrypted and kept with
-                your account only.
+                <b>Automatic sign-out</b> after three minutes without activity. Your work is saved.
               </li>
               <li>
-                <b>Pull requests need your click</b>, and only go to repositories you can push to
-                yourself.
+                <b>No repository access at sign-in.</b> Your GitHub token is encrypted and stored
+                with your account.
+              </li>
+              <li>
+                <b>Pull requests</b> open only when you choose Create PR, and only on repositories
+                you can push to.
               </li>
               <li>
                 <b>Agent and connector tokens</b> are stored only as hashes and can be revoked at
@@ -1054,14 +1112,13 @@ node connector/replica-local.mjs</code></pre>
           <section id="feedback">
             <h2>Feedback</h2>
             <p>
-              Choose <b>Feedback</b> at the bottom of the sidebar to send an idea, a problem or
-              praise to the Replica team. Your GitHub username is sent with your note so the team
-              can follow up.
+              Choose <b>Feedback</b> at the bottom of the sidebar to send us an idea, a problem or
+              praise. We'll see your GitHub username, so we can follow up.
             </p>
           </section>
 
           <footer>
-            Replica Copilot proof of concept ·
+            Replica × Agents and Humans ·
             <a href="https://github.com/NETWORK101/replica/tree/main/copilot-poc">Source</a>
             ·
             <a href="https://github.com/NETWORK101/replica/blob/main/copilot-poc/README.md"
