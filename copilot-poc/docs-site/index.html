@@ -899,17 +899,16 @@
             </p>
             <ul>
               <li>
-                <b>Guardrails</b>: rules Copilot follows when it plans, such as Primer's
-                accessibility standards. <a href="#project-rules">See them all</a>.
+                <b>Guardrails</b>: rules sent to Copilot with every plan, build, fix and reply, such
+                as Primer's accessibility standards. <a href="#project-rules">See them all</a>.
               </li>
               <li>
-                <b>Skills</b>: instructions Copilot can use when it plans, such as
-                <code>/variations</code> for two directions side by side. Name one in your brief to
-                ask for it.
+                <b>Skills</b>: instructions with a name. Type the name in a message, such as
+                <code>/variations</code>, to ask for it.
               </li>
               <li>
-                <b>Hooks</b>: steps for a set moment, such as a check after each build. Hooks are a
-                preview: you can set them up, but they don't run yet.
+                <b>Hooks</b>: steps that run at set moments. After a build, the accessibility check
+                runs on the preview. If a step can't run, Replica says so.
               </li>
               <li>
                 <b>Project defaults</b>: facts Copilot uses when it plans, builds a screen or drafts
@@ -940,13 +939,13 @@
                 <tr>
                   <td>Guardrails</td>
                   <td>Yes</td>
-                  <td>No</td>
+                  <td>Yes</td>
                   <td>No</td>
                 </tr>
                 <tr>
                   <td>Skills</td>
                   <td>Yes</td>
-                  <td>No</td>
+                  <td>Yes</td>
                   <td>No</td>
                 </tr>
                 <tr>
@@ -973,24 +972,16 @@
                   <td>Yes</td>
                   <td>Yes</td>
                 </tr>
-                <tr>
-                  <td>Hooks</td>
-                  <td>No</td>
-                  <td>No</td>
-                  <td>No</td>
-                </tr>
               </tbody>
             </table>
             <p>
-              A build follows the plan, and the plan was written with your guardrails. The
-              guardrails themselves aren't sent again with the build. If a rule has to reach the
-              build, put it in the Design lens file and tick <b>Design</b>, or add it as a project
-              default. Chat replies get only the conversation so far.
+              A chat reply gets the same settings as a plan. <a href="#hooks">Hooks</a> run at the
+              moment you choose. Under each reply, Replica lists what it sent and what Copilot says
+              it applied. That second list is Copilot's own account.
             </p>
             <p>
-              Guardrails, skills and project defaults share 3,900 characters in each plan. The ones
-              you start with use about 3,100. Anything past the limit is cut from the end, so switch
-              off rules you don't need before adding long ones.
+              Each kind of setting has its own room, separate from your brief. A rule is sent whole
+              or not at all, and Replica tells you how many didn't fit.
             </p>
             <h3>Guardrails</h3>
             <table>
@@ -1183,39 +1174,39 @@
             </table>
             <h3 id="accessibility-checks">Accessibility checks</h3>
             <p>
-              The target is WCAG 2.2 AA. Today that is guidance for Copilot, not a test of the
-              result.
-              <b>No automatic accessibility check runs on a prototype yet.</b>
+              The target is WCAG 2.2 AA. After each build or fix, Replica runs
+              <a href="https://github.com/dequelabs/axe-core">axe</a> on the preview and lists what
+              failed. If the preview can't be checked, it says so.
             </p>
             <ul>
               <li>
-                <b>In the plan</b>: "Accessible by default" and the 11 Primer accessibility
-                guardrails above.
+                <b>Before the check</b>: Copilot gets "Accessible by default" and the 11 Primer
+                accessibility guardrails with every plan, build and fix. Nothing forces it to follow
+                them.
               </li>
               <li>
-                <b>In the build</b>: the Design lens, when it's ticked. It asks for keyboard paths,
-                visible focus and 4.5:1 text contrast.
+                <b>What a pass means</b>: axe found no failures it can detect on that screen. It
+                doesn't mean the prototype meets WCAG 2.2 AA.
               </li>
               <li>
-                <b>On the screen</b>: Copilot writes the screen as data and Replica draws it with
-                its own Primer layouts, so the HTML, headings and focus styles come from Replica.
-              </li>
-              <li>
-                <b>Before you ship</b>: test the preview yourself with a keyboard, a screen reader
-                and a tool such as axe.
+                <b>Before you ship</b>: test the preview yourself with a keyboard and a screen
+                reader.
               </li>
             </ul>
-            <h3>Hooks</h3>
+            <h3 id="hooks">Hooks</h3>
             <p>
-              These are saved with your account but don't run yet. Copilot already reads your saved
-              memories without one.
+              A step "before a brief" goes to Copilot with the request. For other steps, Copilot
+              reviews the finished screen, which uses one ask. It can't take screenshots, run code
+              or change a repository, so a step that needs those reports that it couldn't run.
+              Prototypes built by an agent over MCP don't run hooks, because no preview is open.
             </p>
             <table>
               <thead>
                 <tr>
                   <th>Hook</th>
                   <th>When</th>
-                  <th>What it will do</th>
+                  <th>Instruction</th>
+                  <th>At first</th>
                 </tr>
               </thead>
               <tbody>
@@ -1227,11 +1218,13 @@
                     names and labels, focus order, headings and announcements. Report anything that
                     fails.
                   </td>
+                  <td>On</td>
                 </tr>
                 <tr>
                   <td><b>Load your memories</b></td>
                   <td>Before a brief</td>
                   <td>Read your saved memories before answering, and say which ones applied.</td>
+                  <td>On</td>
                 </tr>
                 <tr>
                   <td><b>Attach screenshots</b></td>
@@ -1239,6 +1232,7 @@
                   <td>
                     Add before and after screenshots of every changed page to the pull request.
                   </td>
+                  <td>Off</td>
                 </tr>
               </tbody>
             </table>

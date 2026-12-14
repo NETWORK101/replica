@@ -1284,6 +1284,68 @@ select {
   display: grid;
   gap: 8px;
 }
+.knote {
+  display: flex;
+  gap: 8px;
+  max-width: 62ch;
+  background: var(--bg);
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.knote .ic {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+}
+/* What Copilot was sent and what it applied: a line under the reply, the full list inside the step. */
+.applied {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 6px;
+  margin: 8px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.applied b {
+  max-width: 100%;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-weight: 500;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.setup {
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+}
+.setup h4 {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+.setup dl,
+.setup ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.setup ul {
+  padding-left: 18px;
+}
+.setup dt {
+  font-weight: 600;
+}
+.setup dd {
+  margin: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
 .tempty {
   margin: 0;
   color: var(--subtle);
@@ -6160,7 +6222,6 @@ dialog.sheet::backdrop {
 .fbkinds label:has(input:checked) {
   background: none;
 }
-/* Create: Copilot's mark above the heading. */
 #createtitle {
   display: flex;
   align-items: center;
