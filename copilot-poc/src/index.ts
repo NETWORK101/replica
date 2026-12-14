@@ -6,6 +6,7 @@ import {
   briefAfterEdit,
   briefWithContext,
   fitsImageLimit,
+  neutraliseFences,
   repoHomepage,
   runSourceImport,
   sourceFields,
@@ -2270,8 +2271,7 @@ export class CopilotSeat extends Container<Env> {
     body: Record<string, unknown>,
     source: Record<string, unknown> = {},
   ): Promise<{ template: FigmaTemplate } | { error: string; status: number }> {
-    const name = String(body.name ?? "")
-      .replace(/[\u0000-\u001f]/g, "")
+    const name = neutraliseFences(String(body.name ?? "").replace(/[\u0000-\u001f]/g, ""))
       .trim()
       .slice(0, 120)
     if (!name) return { error: "image-no-name", status: 400 }
@@ -3221,13 +3221,16 @@ export class CopilotSeat extends Container<Env> {
       const homepage =
         typeof meta.homepage === "string" ? repoHomepage(meta.homepage)?.url : undefined
       return {
-        context: projectContext({
-          repo,
-          folder,
-          description: typeof meta.description === "string" ? meta.description : "",
-          entries,
-          readme,
-        }),
+        context: projectContext(
+          {
+            repo,
+            folder,
+            description: typeof meta.description === "string" ? meta.description : "",
+            entries,
+            readme,
+          },
+          neutraliseFences,
+        ),
         ...(picture ? { picture } : {}),
         ...(homepage ? { homepage } : {}),
       }

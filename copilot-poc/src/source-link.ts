@@ -101,9 +101,16 @@ export function classifySource(input: string): SourceGuess {
   return { kind: /\.(png|jpe?g)$/i.test(u.pathname) ? "image" : "page", url: u.href }
 }
 
+// The container wraps a brief in <<< and >>>: text that reaches a brief (a name, a page title, a repository's
+// context) never carries a run of three, so it can't close the block. The one implementation; source-repo.ts takes it
+// as a parameter.
+export function neutraliseFences(text: string): string {
+  return text.replace(/<{3,}/g, "‹").replace(/>{3,}/g, "›")
+}
+
 // The trimmed title, otherwise host plus path with separators as spaces. Never empty, at most 120 characters.
 export function sourceName(url: string, title?: string): string {
-  const clean = (s: string) => s.replace(CONTROL, "").trim().slice(0, 120).trim()
+  const clean = (s: string) => neutraliseFences(s.replace(CONTROL, "")).trim().slice(0, 120).trim()
   const fromTitle = clean(title ?? "")
   if (fromTitle) return fromTitle
   let text = url
@@ -150,7 +157,10 @@ export function sourceRequest(body: Record<string, unknown>): SourceRequest | So
   const text = (v: unknown) => (typeof v === "string" ? v : "")
   const bad: SourceRefusal = { error: "source-bad", status: 400 }
   const repoBad: SourceRefusal = { error: "source-repo-bad", status: 400 }
-  const out: SourceRequest = { folder: "", name: text(body.name).replace(CONTROL, "").trim() }
+  const out: SourceRequest = {
+    folder: "",
+    name: neutraliseFences(text(body.name).replace(CONTROL, "")).trim(),
+  }
   let github: { repo: string; folder: string; ref?: string } | undefined
   const link = text(body.link).trim()
   if (link) {
@@ -240,9 +250,10 @@ export function sourceFields(body: Record<string, unknown>): {
   return out
 }
 
-// The brief, a blank line, then the project's context; the whole held to the brief's 3,000 characters.
+// The brief, a blank line, then the project's context; the whole held to the brief's 3,000 characters and free of
+// delimiter runs, whatever the name, title or context held.
 export function briefWithContext(brief: string, context: string): string {
-  return (context ? `${brief}\n\n${context}` : brief).slice(0, 3000)
+  return neutraliseFences(context ? `${brief}\n\n${context}` : brief).slice(0, 3000)
 }
 
 // Save details: a brief sent with the details replaces the stored one. Otherwise an imported template (image or Add a

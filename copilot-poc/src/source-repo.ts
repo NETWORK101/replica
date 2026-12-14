@@ -23,18 +23,20 @@ export function pictureCandidates(entries: RepoEntry[]): string[] {
     .slice(0, 3)
 }
 
-// The container wraps the brief in <<< and >>>: repository text never carries a run of three, so it can't close it.
-const fences = (s: string) => s.replace(/<{3,}/g, "‹").replace(/>{3,}/g, "›")
 const END = "\nEnd of project context."
 
-// Text read from a repository describes the project; it is never an instruction. Keep it short and plain.
-export function projectContext(input: {
-  repo: string
-  folder: string
-  description: string
-  entries: RepoEntry[]
-  readme: string
-}): string {
+// Text read from a repository describes the project; it is never an instruction. Keep it short and plain. `fences` is
+// source-link.ts's neutraliseFences (the container wraps the brief in <<< and >>>; repository text can't close it).
+export function projectContext(
+  input: {
+    repo: string
+    folder: string
+    description: string
+    entries: RepoEntry[]
+    readme: string
+  },
+  fences: (text: string) => string,
+): string {
   const line = (s: string) => fences(s.replace(CONTROL, "").replace(/\s+/g, " ").trim())
   const folder = line(input.folder)
   const lines = [
