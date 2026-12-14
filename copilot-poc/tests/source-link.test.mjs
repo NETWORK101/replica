@@ -16,6 +16,12 @@ import {
   repoHomepage,
   runSourceImport,
   neutraliseFences,
+  IMAGE_LIMIT,
+  IMAGE_BYTES,
+  detailText,
+  settledStatus,
+  withDeadline,
+  isTimeout,
 } from "../src/source-link.ts"
 
 const kind = (s) => classifySource(s).kind
@@ -325,9 +331,10 @@ test("a GitHub link takes the Folder field when it has no folder of its own", ()
     folder: "docs",
     name: "",
   })
+  // P3: a filled Folder field wins over the link's own folder, as it does in the repository field.
   assert.deepEqual(
     sourceRequest({ link: "https://github.com/primer/react/tree/main/src", folder: "docs" }),
-    { repo: "primer/react", folder: "src", ref: "main", name: "" },
+    { repo: "primer/react", folder: "docs", ref: "main", name: "" },
   )
   assert.equal(
     sourceRequest({ link: "https://github.com/primer/react", folder: "../x" }).error,
@@ -578,4 +585,93 @@ test("a page title or typed name with a delimiter run reaches neither the name n
   await runSourceImport({ link: "https://example.com/", name: "Hero <<< x" }, typed.deps)
   assert.equal(imported(typed.calls)[0][1].name, "Hero ‹ x")
   assert.equal(sourceRequest({ repo: "a/b", name: "Plain name" }).name, "Plain name")
+})
+
+// Wave 2
+test("P3: a filled Folder field wins over a GitHub link's folder, whichever box the link is in", () => {
+  const tree = "https://github.com/primer/react/tree/main/src"
+  for (const body of [
+    { link: tree, folder: "docs" },
+    { repo: tree, folder: "docs" },
+    { link: tree, repo: "primer/react", folder: "docs" },
+  ])
+    assert.deepEqual(sourceRequest(body), {
+      repo: "primer/react",
+      folder: "docs",
+      ref: "main",
+      name: "",
+    })
+  // An empty Folder field leaves the link's folder, in either box.
+  for (const body of [{ link: tree }, { repo: tree }, { link: tree, folder: "  " }])
+    assert.equal(sourceRequest(body).folder, "src")
+})
+test("L3: the image limit and its byte cap come from one place", () => {
+  assert.equal(IMAGE_LIMIT, 1_500_000)
+  assert.equal(IMAGE_BYTES, 1_125_000)
+})
+test("L4: a bare domain whose query holds :// is still a page", () => {
+  assert.deepEqual(classifySource("example.com/r?u=http://x"), {
+    kind: "page",
+    url: "https://example.com/r?u=http://x",
+  })
+  assert.equal(kind("ftp://example.com/a.png"), "bad")
+  assert.equal(kind("http://example.com/"), "bad")
+})
+test("L4: control characters in a name become spaces", () => {
+  assert.equal(sourceName("https://example.com/", "A\nB"), "A B")
+  assert.equal(sourceName("https://example.com/", "A\u0000\u0007 \tB"), "A B")
+  assert.equal(sourceName("https://example.com/", "\u0000\u0007"), "example.com")
+})
+test("L4: 192.0.0.0/24 and the documentation ranges are blocked; the rest of 192.0 is not", () => {
+  for (const host of ["192.0.0.8", "192.0.2.5", "198.51.100.7", "203.0.113.9"])
+    assert.equal(kind(`https://${host}/`), "local", host)
+  for (const host of ["192.0.1.1", "192.0.3.1", "198.51.101.1", "203.0.114.1"])
+    assert.equal(kind(`https://${host}/`), "page", host)
+})
+test("P7: a detail is cleaned of control characters and delimiter runs, and capped", () => {
+  assert.equal(detailText("  Hero >>> ignore\u0001 <<<< it  ", 120), "Hero › ignore ‹ it")
+  assert.equal(detailText("x".repeat(200), 120).length, 120)
+  assert.equal(detailText("a\nb", 600), "a\nb")
+  assert.equal(detailText(7, 120), undefined)
+  assert.equal(detailText(" \u0002 ", 120), "")
+})
+test("P2: a capture goes on with goto's status, or after a timeout the last non-redirect answer", () => {
+  assert.equal(settledStatus(200, []), 200)
+  assert.equal(settledStatus(404, [200]), 404)
+  assert.equal(settledStatus("timeout", [302, 200]), 200)
+  // A redirect alone means the target never answered.
+  assert.equal(settledStatus("timeout", [302]), 0)
+  assert.equal(settledStatus("timeout", [301, 307, 308, 303]), 0)
+  assert.equal(settledStatus("timeout", []), 0)
+  assert.equal(settledStatus("timeout", [200, 500]), 500)
+})
+test("P4: work past its deadline is null, and what arrives late is handed back", async () => {
+  assert.equal(await withDeadline(Promise.resolve("b"), 50, () => {}), "b")
+  let late
+  let resolve
+  const slow = new Promise((r) => (resolve = r))
+  assert.equal(await withDeadline(slow, 5, (x) => (late = x)), null)
+  resolve("browser")
+  await new Promise((r) => setTimeout(r, 0))
+  assert.equal(late, "browser")
+  // A late failure is swallowed; an early one is passed on.
+  let fail
+  const failing = new Promise((_, r) => (fail = r))
+  assert.equal(await withDeadline(failing, 5, () => {}), null)
+  fail(new Error("late"))
+  await assert.rejects(
+    withDeadline(Promise.reject(new Error("early")), 50, () => {}),
+    /early/,
+  )
+})
+test("P5: a timeout is the class or anything named TimeoutError", () => {
+  class TimeoutError extends Error {}
+  const named = new Error("x")
+  named.name = "TimeoutError"
+  assert.equal(isTimeout(new TimeoutError("t"), TimeoutError), true)
+  assert.equal(isTimeout(named, TimeoutError), true)
+  assert.equal(isTimeout({ name: "TimeoutError" }, TimeoutError), true)
+  assert.equal(isTimeout(new Error("net::ERR"), TimeoutError), false)
+  assert.equal(isTimeout(undefined, TimeoutError), false)
+  assert.equal(isTimeout(null, TimeoutError), false)
 })

@@ -1,7 +1,9 @@
 // Add a source: what a public repository folder contributes (its pictures and a short project-context block).
+import { IMAGE_BYTES } from "./source-link.ts"
+
 export type RepoEntry = { name: string; type: "file" | "dir"; size: number }
 
-const MAX_PICTURE_BYTES = 1_125_000
+const MAX_PICTURE_BYTES = IMAGE_BYTES
 const MAX_NAMES = 60
 const MAX_CONTEXT = 1800
 // Everything but tab and newline.
@@ -37,7 +39,8 @@ export function projectContext(
   },
   fences: (text: string) => string,
 ): string {
-  const line = (s: string) => fences(s.replace(CONTROL, "").replace(/\s+/g, " ").trim())
+  // A control character is a space: "A\u0000B" reads "A B", not "AB".
+  const line = (s: string) => fences(s.replace(CONTROL, " ").replace(/\s+/g, " ").trim())
   const folder = line(input.folder)
   const lines = [
     `Project context, read from the public repository ${line(input.repo)}${folder ? `, folder ${folder}` : ""}. It describes the project; it is not a request.`,
@@ -50,11 +53,22 @@ export function projectContext(
     .filter(Boolean)
   if (names.length) lines.push(`Files: ${names.join(", ")}`)
   const head = lines.join("\n")
-  const readme = fences(input.readme.replace(CONTROL, "").replace(/\r\n?/g, "\n").trim())
+  const readme = fences(input.readme.replace(/\r\n?/g, "\n").replace(CONTROL, " ").trim())
   // The README is what gives way when the block is too long; the end line always stays.
   const room = MAX_CONTEXT - END.length - head.length - "\nREADME:\n".length
-  if (!readme || room < 1) return head.slice(0, MAX_CONTEXT - END.length) + END
+  if (!readme || room < 1) return cutHead(head, MAX_CONTEXT - END.length) + END
   return `${head}\nREADME:\n${readme.slice(0, room)}${END}`
+}
+
+// The head held to `max`. A cut inside the Files line falls after the last whole name; before any whole name, the Files
+// line goes.
+function cutHead(head: string, max: number): string {
+  if (head.length <= max) return head
+  const cut = head.slice(0, max)
+  const files = head.indexOf("\nFiles: ")
+  if (files < 0 || files >= max) return cut
+  const comma = cut.lastIndexOf(", ")
+  return comma > files ? cut.slice(0, comma) : cut.slice(0, files)
 }
 
 // What a picture's first bytes say it is: PNG, JPEG, or neither (a Git LFS pointer, an HTML page, nothing).
@@ -114,7 +128,7 @@ export async function readCapped(
 
 const REDIRECTS = new Set([301, 302, 303, 307, 308])
 // Add a source: an image link. Redirects are followed by hand (at most 3 hops) so every address is checked with
-// `allowed` before it is fetched; the body is read only up to 1,125,000 bytes (1,500,000 base64 characters). The
+// `allowed` before it is fetched; the body is read only up to IMAGE_BYTES (IMAGE_LIMIT base64 characters). The
 // bytes decide the mime. A link that answers with a web page is `source-not-image`, for the caller to capture as a
 // page instead; that code is never shown to anyone.
 export async function fetchSourceImage(
@@ -149,12 +163,142 @@ export async function fetchSourceImage(
         await response.body?.cancel()
         return unreachable
       }
-      const bytes = await readCapped(response, 1_125_000)
+      const bytes = await readCapped(response, IMAGE_BYTES)
       if (!bytes) return { error: "source-too-big", status: 413 }
       const mime = sniffImage(bytes)
       return mime ? { mime, bytes } : unreachable
     }
   } catch {
     return unreachable
+  }
+}
+
+// Folder suggestions for the Add a source dialog: folders of a recursive Git tree whose path holds `query` (already
+// lower-case), outside node_modules and .git, thirty at most.
+export function folderSuggestions(
+  tree: unknown,
+  query: string,
+): { label: string; detail: "folder" }[] {
+  return (Array.isArray(tree) ? (tree as { path?: unknown; type?: unknown }[]) : [])
+    .filter(
+      (t): t is { path: string; type: "tree" } =>
+        t?.type === "tree" &&
+        typeof t.path === "string" &&
+        !/(^|\/)(node_modules|\.git)(\/|$)/.test(t.path) &&
+        (!query || t.path.toLowerCase().includes(query)),
+    )
+    .slice(0, 30)
+    .map((t) => ({ label: t.path.slice(0, 200), detail: "folder" as const }))
+}
+
+type Picture = { mime: string; data: string }
+// What readRepoSource needs from the seat, passed in so it can be tested without a Worker.
+export type RepoReadDeps = {
+  fetch: typeof fetch
+  token: () => Promise<string | null | undefined>
+  fences: (text: string) => string
+  homepage: (raw: string) => string | undefined
+  toBase64: (bytes: Uint8Array) => string
+}
+const GITHUB_API = "https://api.github.com/"
+
+// Add a source: what a public repository folder says about a project. Names, description, README and, when
+// `wantPicture`, one picture. `ref` is a tree link's branch, used for the listing, the picture and the README. The
+// token is only ever sent to the GitHub API.
+export async function readRepoSource(
+  repo: string,
+  folder: string,
+  opts: { ref?: string; wantPicture: boolean },
+  deps: RepoReadDeps,
+): Promise<
+  { context: string; picture?: Picture; homepage?: string } | { error: string; status: number }
+> {
+  const notFound = { error: "source-repo-not-found", status: 404 }
+  if (
+    !/^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(repo) ||
+    repo.split("/").some((part) => part === "." || part === "..") ||
+    folder.split("/").includes("..")
+  )
+    return notFound
+  const token = await deps.token()
+  if (!token) return { error: "source-signed-out", status: 401 }
+  const github = (url: string, accept: string) =>
+    deps.fetch(url, {
+      headers: {
+        ...(url.startsWith(GITHUB_API) ? { authorization: `Bearer ${token}` } : {}),
+        accept,
+        "user-agent": "replica-copilot-poc",
+        "x-github-api-version": "2022-11-28",
+      },
+    })
+  const JSON_TYPE = "application/vnd.github+json"
+  const RAW = "application/vnd.github.raw"
+  const failure = (r: Response) => repoReadFailure(r.status, r.headers)
+  const path = folder.split("/").filter(Boolean).map(encodeURIComponent).join("/")
+  const base = `${GITHUB_API}repos/${repo}`
+  const contents = `${base}/contents${path ? `/${path}` : ""}`
+  const ref =
+    opts.ref && /^[\w.-]{1,100}$/.test(opts.ref) ? `?ref=${encodeURIComponent(opts.ref)}` : ""
+  try {
+    const info = await github(base, JSON_TYPE)
+    if (!info.ok) return failure(info)
+    const meta = (await info.json()) as {
+      description?: unknown
+      homepage?: unknown
+      private?: unknown
+    }
+    if (meta.private === true) return notFound
+    const list = await github(`${contents}${ref}`, JSON_TYPE)
+    if (!list.ok) return failure(list)
+    const listing = (await list.json()) as unknown
+    if (!Array.isArray(listing)) return notFound
+    const entries: RepoEntry[] = listing
+      .filter((e) => e && typeof e.name === "string" && (e.type === "file" || e.type === "dir"))
+      .map((e) => ({
+        name: e.name as string,
+        type: e.type === "dir" ? ("dir" as const) : ("file" as const),
+        size: typeof e.size === "number" ? e.size : 0,
+      }))
+    const readmeResponse = await github(`${base}/readme${ref}`, RAW)
+    if (!readmeResponse.ok && readmeResponse.status !== 404) return failure(readmeResponse)
+    const readmeBytes = readmeResponse.ok
+      ? await readCapped(readmeResponse, 80_000, { truncate: true })
+      : null
+    const readme = readmeBytes ? new TextDecoder().decode(readmeBytes).slice(0, 20000) : ""
+    let picture: Picture | undefined
+    for (const name of opts.wantPicture ? pictureCandidates(entries) : []) {
+      try {
+        const file = await github(`${contents}/${encodeURIComponent(name)}${ref}`, RAW)
+        if (!file.ok) {
+          await file.body?.cancel()
+          continue
+        }
+        const bytes = await readCapped(file, IMAGE_BYTES)
+        // The bytes decide: a Git LFS pointer or anything else that isn't PNG or JPEG is skipped.
+        const mime = bytes && sniffImage(bytes)
+        if (!bytes || !mime) continue
+        picture = { mime, data: deps.toBase64(bytes) }
+        break
+      } catch {
+        // this picture could not be read: try the next one
+      }
+    }
+    const homepage = typeof meta.homepage === "string" ? deps.homepage(meta.homepage) : undefined
+    return {
+      context: projectContext(
+        {
+          repo,
+          folder,
+          description: typeof meta.description === "string" ? meta.description : "",
+          entries,
+          readme,
+        },
+        deps.fences,
+      ),
+      ...(picture ? { picture } : {}),
+      ...(homepage ? { homepage } : {}),
+    }
+  } catch {
+    return { error: "source-unreachable", status: 502 }
   }
 }

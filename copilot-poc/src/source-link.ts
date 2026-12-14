@@ -32,7 +32,7 @@ export function repoSource(repo: string, folder = ""): { repo: string; folder: s
 function privateIPv4(host: string): boolean {
   const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)
   if (!m) return false
-  const [a, b] = [Number(m[1]), Number(m[2])]
+  const [a, b, c] = [Number(m[1]), Number(m[2]), Number(m[3])]
   return (
     a === 0 ||
     a === 10 ||
@@ -42,8 +42,10 @@ function privateIPv4(host: string): boolean {
     (a === 169 && b === 254) ||
     (a === 172 && b >= 16 && b <= 31) ||
     (a === 192 && b === 168) ||
-    (a === 192 && b === 0) ||
-    (a === 198 && (b === 18 || b === 19))
+    (a === 192 && b === 0 && (c === 0 || c === 2)) ||
+    (a === 198 && (b === 18 || b === 19)) ||
+    (a === 198 && b === 51 && c === 100) ||
+    (a === 203 && b === 0 && c === 113)
   )
 }
 
@@ -77,7 +79,7 @@ export function classifySource(input: string): SourceGuess {
   if (/^(file:|[/~\\]|\.{1,2}[/\\]|[a-z]:[/\\])/i.test(text)) return { kind: "local" }
   let u: URL
   try {
-    u = new URL(text.includes("://") ? text : `https://${text}`)
+    u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`)
   } catch {
     return { kind: "bad" }
   }
@@ -108,9 +110,11 @@ export function neutraliseFences(text: string): string {
   return text.replace(/<{3,}/g, "‹").replace(/>{3,}/g, "›")
 }
 
-// The trimmed title, otherwise host plus path with separators as spaces. Never empty, at most 120 characters.
+// The trimmed title, otherwise host plus path with separators as spaces. Never empty, at most 120 characters. A
+// control character is a space, so "A\nB" reads "A B".
 export function sourceName(url: string, title?: string): string {
-  const clean = (s: string) => neutraliseFences(s.replace(CONTROL, "")).trim().slice(0, 120).trim()
+  const clean = (s: string) =>
+    neutraliseFences(s.replace(CONTROL, " ").replace(/\s+/g, " ")).trim().slice(0, 120).trim()
   const fromTitle = clean(title ?? "")
   if (fromTitle) return fromTitle
   let text = url
@@ -123,8 +127,10 @@ export function sourceName(url: string, title?: string): string {
   return clean(text.replace(/[/\-_]+/g, " ").replace(/\s+/g, " ")) || "Source"
 }
 
-// The stored picture's limit, in base64 characters: the same as Import image.
+// The stored picture's limit, in base64 characters: the same as Import image (SQLite-backed DO values allow 2 MB).
 export const IMAGE_LIMIT = 1_500_000
+// The same limit in bytes: what may be read before encoding (1,125,000).
+export const IMAGE_BYTES = (IMAGE_LIMIT / 4) * 3
 export function fitsImageLimit(base64Length: number): boolean {
   return base64Length <= IMAGE_LIMIT
 }
@@ -179,8 +185,8 @@ export function sourceRequest(body: Record<string, unknown>): SourceRequest | So
     else return bad
   }
   const folderText = text(body.folder).trim()
-  // A link's own folder wins over the Folder field; in the repository field, the Folder field wins.
-  if (github) github.folder ||= folderText
+  // One rule, whichever box the link is in: a filled Folder field wins over the link's own folder.
+  if (github && folderText) github.folder = folderText
   const repoText = text(body.repo).trim()
   if (repoText) {
     const field = repoField(repoText)
@@ -254,6 +260,13 @@ export function sourceFields(body: Record<string, unknown>): {
 // delimiter runs, whatever the name, title or context held.
 export function briefWithContext(brief: string, context: string): string {
   return neutraliseFences(context ? `${brief}\n\n${context}` : brief).slice(0, 3000)
+}
+
+// Save details: a name or description as stored. Control characters but tab and newline go, delimiter runs are
+// neutralised (the container wraps briefs in <<< and >>>), and the text is held to `max`. Not a string: undefined.
+export function detailText(value: unknown, max: number): string | undefined {
+  if (typeof value !== "string") return undefined
+  return neutraliseFences(value.replace(CONTROL_BUT_LINES, "")).trim().slice(0, max).trim()
 }
 
 // Save details: a brief sent with the details replaces the stored one. Otherwise an imported template (image or Add a
@@ -342,5 +355,53 @@ export async function runSourceImport<T>(
       ...(fromRepo ? { fromRepo } : {}),
       ...(repo ? { context: repo.context } : {}),
     },
+  )
+}
+
+// A capture's page status: goto's own, or, when goto timed out, the last main-frame answer that was not a redirect.
+// 0 means the page never answered (a redirect alone is not an answer), so nothing is captured.
+export function settledStatus(goto: number | "timeout", answers: number[]): number {
+  if (goto !== "timeout") return goto
+  return answers.findLast((s) => s < 300 || s >= 400) ?? 0
+}
+
+// The work's value, or null once `ms` pass first. A value that arrives after the deadline goes to `abandon` (to close
+// a browser nobody will use); a late failure is ignored.
+export async function withDeadline<T>(
+  work: Promise<T>,
+  ms: number,
+  abandon: (late: T) => unknown,
+): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let late = false
+  const deadline = new Promise<null>((resolve) => {
+    timer = setTimeout(() => {
+      late = true
+      resolve(null)
+    }, ms)
+  })
+  work.then(
+    (value) => {
+      if (late) abandon(value)
+    },
+    () => {},
+  )
+  try {
+    return await Promise.race([work, deadline])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+// Puppeteer's TimeoutError, or anything that names itself so (a second copy of the class would fail instanceof).
+export function isTimeout(
+  error: unknown,
+  kind: abstract new (...args: never[]) => unknown,
+): boolean {
+  return (
+    error instanceof kind ||
+    (typeof error === "object" &&
+      error !== null &&
+      (error as { name?: unknown }).name === "TimeoutError")
   )
 }

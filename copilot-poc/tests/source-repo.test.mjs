@@ -9,8 +9,10 @@ import {
   readCapped,
   sniffImage,
   repoReadFailure,
+  folderSuggestions,
+  readRepoSource,
 } from "../src/source-repo.ts"
-import { allowedUrl, neutraliseFences } from "../src/source-link.ts"
+import { allowedUrl, neutraliseFences, repoHomepage } from "../src/source-link.ts"
 
 const f = (name, size = 1000) => ({ name, type: "file", size })
 
@@ -383,4 +385,202 @@ test("GitHub failures map to the dialog's codes", () => {
   assert.equal(r(403, { "x-ratelimit-remaining": "12" }).error, "source-repo-not-found")
   assert.equal(r(429).error, "source-rate-github")
   assert.deepEqual(r(500), { error: "source-unreachable", status: 502 })
+})
+
+// Wave 2
+test("L1: folder suggestions are folders only, matching the query, thirty at most", () => {
+  const tree = [
+    { path: "docs", type: "tree" },
+    { path: "docs/screens", type: "tree" },
+    { path: "docs/readme.md", type: "blob" },
+    { path: "node_modules", type: "tree" },
+    { path: "a/node_modules/x", type: "tree" },
+    { path: ".git", type: "tree" },
+    { path: 7, type: "tree" },
+    { path: "Src/Screens", type: "tree" },
+  ]
+  assert.deepEqual(folderSuggestions(tree, ""), [
+    { label: "docs", detail: "folder" },
+    { label: "docs/screens", detail: "folder" },
+    { label: "Src/Screens", detail: "folder" },
+  ])
+  assert.deepEqual(folderSuggestions(tree, "screens"), [
+    { label: "docs/screens", detail: "folder" },
+    { label: "Src/Screens", detail: "folder" },
+  ])
+  const many = Array.from({ length: 50 }, (_, i) => ({ path: `f${i}`, type: "tree" }))
+  assert.equal(folderSuggestions(many, "").length, 30)
+  assert.deepEqual(folderSuggestions(undefined, ""), [])
+  assert.equal(
+    folderSuggestions([{ path: "x".repeat(400), type: "tree" }], "")[0].label.length,
+    200,
+  )
+})
+test("L4: control characters become spaces; a lone carriage return is a new line", () => {
+  const text = projectContext(
+    {
+      repo: "a/b",
+      folder: "",
+      description: "A\u0000B",
+      entries: [f("x\u0007y.md")],
+      readme: "one\rtwo\r\nthree\u0001four",
+    },
+    neutraliseFences,
+  )
+  assert.match(text, /About: A B\n/)
+  assert.match(text, /Files: x y\.md\n/)
+  assert.match(text, /README:\none\ntwo\nthree four/)
+})
+test("L4: when the head alone is too long, it is cut after the last whole file name", () => {
+  const names = Array.from({ length: 60 }, (_, i) =>
+    f(`${String(i).padStart(2, "0")}-${"n".repeat(40)}.md`),
+  )
+  const text = projectContext(
+    { repo: "a/b", folder: "", description: "d", entries: names, readme: "r" },
+    neutraliseFences,
+  )
+  assert.ok(text.length <= 1800)
+  assert.ok(text.endsWith("\nEnd of project context."))
+  const files = text.slice(text.indexOf("Files: ") + 7, text.indexOf("\nEnd of project context."))
+  for (const name of files.split(", ")) assert.match(name, /^\d\d-n{40}\.md$/, name)
+  assert.equal(text.includes("README:"), false)
+  // A head too long before any file name drops the Files line rather than half a name.
+  const long = projectContext(
+    { repo: "a/b", folder: "", description: "z".repeat(1790), entries: [f("a.md")], readme: "" },
+    neutraliseFences,
+  )
+  assert.ok(long.length <= 1800)
+  assert.equal(long.includes("Files:"), false)
+})
+
+// readRepoSource with a fake GitHub: each URL answers from the table; records URL and headers.
+const API = "https://api.github.com/repos/o/r"
+const LFS = "version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 12345\n"
+const json = (body, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
+function github(table) {
+  const asked = []
+  const fn = async (url, init) => {
+    asked.push({ url, auth: new Headers(init?.headers).get("authorization") })
+    const r = table[url]
+    if (!r) return new Response("missing", { status: 404 })
+    return typeof r === "function" ? r() : r
+  }
+  fn.asked = asked
+  return fn
+}
+const repoDeps = (fetch, token = "tok") => ({
+  fetch,
+  token: async () => token,
+  fences: neutraliseFences,
+  homepage: (raw) => repoHomepage(raw)?.url,
+  toBase64: (bytes) => Buffer.from(bytes).toString("base64"),
+})
+const listing = (...names) => json(names.map((name) => ({ name, type: "file", size: 100 })))
+const read = (fetch, opts = { wantPicture: true }, folder = "", repo = "o/r") =>
+  readRepoSource(repo, folder, opts, repoDeps(fetch))
+
+test("readRepoSource: private, a missing folder and a file path are not found", async () => {
+  const notFound = { error: "source-repo-not-found", status: 404 }
+  assert.deepEqual(await read(github({ [API]: json({ private: true }) })), notFound)
+  assert.deepEqual(
+    await read(
+      github({ [API]: json({}), [`${API}/contents/docs`]: json({}, 404) }),
+      undefined,
+      "docs",
+    ),
+    notFound,
+  )
+  assert.deepEqual(
+    await read(
+      github({ [API]: json({}), [`${API}/contents/a.md`]: json({ name: "a.md", type: "file" }) }),
+      undefined,
+      "a.md",
+    ),
+    notFound,
+  )
+  assert.deepEqual(
+    await readRepoSource("o/r", "", { wantPicture: true }, repoDeps(github({}), null)),
+    {
+      error: "source-signed-out",
+      status: 401,
+    },
+  )
+})
+test("readRepoSource: a missing README is no README", async () => {
+  const r = await read(
+    github({ [API]: json({ description: "D" }), [`${API}/contents`]: listing("a.md") }),
+  )
+  assert.equal(r.context.includes("README:"), false)
+  assert.match(r.context, /About: D/)
+  const withReadme = await read(
+    github({
+      [API]: json({}),
+      [`${API}/contents`]: listing("a.md"),
+      [`${API}/readme`]: new Response("# Hello"),
+    }),
+  )
+  assert.match(withReadme.context, /README:\n# Hello/)
+})
+test("readRepoSource: an LFS pointer and an over-cap picture are skipped for the next real one", async () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])
+  const fetch = github({
+    [API]: json({}),
+    [`${API}/contents`]: listing("a.png", "b.png", "c.png"),
+    [`${API}/contents/a.png`]: () => new Response(LFS),
+    [`${API}/contents/b.png`]: () =>
+      new Response(png, { headers: { "content-length": "2000000" } }),
+    [`${API}/contents/c.png`]: () => new Response(png),
+  })
+  const r = await read(fetch)
+  assert.deepEqual(r.picture, { mime: "image/png", data: Buffer.from(png).toString("base64") })
+  assert.deepEqual(
+    fetch.asked.map((a) => a.url).filter((u) => u.endsWith(".png")),
+    [`${API}/contents/a.png`, `${API}/contents/b.png`, `${API}/contents/c.png`],
+  )
+})
+test("readRepoSource: with wantPicture false no picture is fetched", async () => {
+  const fetch = github({ [API]: json({}), [`${API}/contents`]: listing("a.png") })
+  const r = await read(fetch, { wantPicture: false })
+  assert.equal(r.picture, undefined)
+  assert.equal(
+    fetch.asked.some((a) => a.url.includes("a.png")),
+    false,
+  )
+})
+test("readRepoSource: ref goes on the listing, picture and README calls", async () => {
+  const fetch = github({
+    [API]: json({ homepage: "primer.style" }),
+    [`${API}/contents/docs?ref=dev`]: listing("a.png"),
+    [`${API}/readme?ref=dev`]: new Response("Dev readme"),
+    [`${API}/contents/docs/a.png?ref=dev`]: () =>
+      new Response(new Uint8Array([0xff, 0xd8, 0xff, 0])),
+  })
+  const r = await read(fetch, { ref: "dev", wantPicture: true }, "docs")
+  assert.match(r.context, /README:\nDev readme/)
+  assert.equal(r.picture.mime, "image/jpeg")
+  assert.equal(r.homepage, "https://primer.style/")
+  assert.deepEqual(
+    fetch.asked.map((a) => a.url),
+    [
+      API,
+      `${API}/contents/docs?ref=dev`,
+      `${API}/readme?ref=dev`,
+      `${API}/contents/docs/a.png?ref=dev`,
+    ],
+  )
+})
+test("readRepoSource: the token goes only to https://api.github.com/", async () => {
+  const fetch = github({
+    [API]: json({ homepage: "https://example.com/" }),
+    [`${API}/contents`]: listing("a.png"),
+    [`${API}/readme`]: new Response("x"),
+    [`${API}/contents/a.png`]: () => new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47])),
+  })
+  await read(fetch)
+  assert.ok(fetch.asked.length >= 4)
+  for (const a of fetch.asked) {
+    assert.ok(a.url.startsWith("https://api.github.com/"), a.url)
+    assert.equal(a.auth, "Bearer tok")
+  }
 })

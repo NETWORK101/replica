@@ -5,21 +5,18 @@ import {
   allowedUrl,
   briefAfterEdit,
   briefWithContext,
+  detailText,
   fitsImageLimit,
+  IMAGE_LIMIT,
+  isTimeout,
   neutraliseFences,
   repoHomepage,
   runSourceImport,
+  settledStatus,
   sourceFields,
+  withDeadline,
 } from "./source-link"
-import {
-  fetchSourceImage,
-  pictureCandidates,
-  projectContext,
-  readCapped,
-  repoReadFailure,
-  sniffImage,
-  type RepoEntry,
-} from "./source-repo"
+import { fetchSourceImage, folderSuggestions, readRepoSource } from "./source-repo"
 import { withRecovery } from "./seat-recovery"
 
 interface Env {
@@ -773,7 +770,9 @@ export default {
           200,
           await seat(env, login).repoContext(
             url.searchParams.get("repo") ?? "",
-            url.searchParams.get("kind") === "files" ? "files" : "issues",
+            ["files", "folders"].includes(url.searchParams.get("kind") ?? "")
+              ? (url.searchParams.get("kind") as string)
+              : "issues",
             url.searchParams.get("q") ?? "",
           ),
         )
@@ -2323,11 +2322,12 @@ export class CopilotSeat extends Container<Env> {
             .trim()
             .slice(0, n)
         : undefined
-    const name = clean(v.name, 120)
+    // The name and description reach Copilot's brief: delimiter runs are neutralised, as on import.
+    const name = detailText(v.name, 120)
     if (name !== undefined && !name) return { error: "bad-name" }
     return this.patchFigmaTemplate(id, (t) => {
       if (name) t.name = name
-      const description = clean(v.description, 600)
+      const description = detailText(v.description, 600)
       if (description !== undefined) t.description = description
       if (Array.isArray(v.regions)) {
         t.regions = v.regions
@@ -3070,7 +3070,8 @@ export class CopilotSeat extends Container<Env> {
     }
   }
 
-  // Context for the + menu: a repository's files (@) or its issues and pull requests (#), names and titles only.
+  // Context for the + menu: a repository's files (@) or its issues and pull requests (#), names and titles only. Add a
+  // source's Folder field asks for `folders`: the same tree, folders only.
   async repoContext(
     repo: string,
     kind: string,
@@ -3091,7 +3092,7 @@ export class CopilotSeat extends Container<Env> {
       "x-github-api-version": "2022-11-28",
     }
     const api =
-      kind === "files"
+      kind === "files" || kind === "folders"
         ? `https://api.github.com/repos/${repo}/git/trees/HEAD?recursive=1`
         : query
           ? `https://api.github.com/search/issues?q=${encodeURIComponent(`repo:${repo} ${query.replace(/^#/, "")}`)}&per_page=20`
@@ -3109,6 +3110,8 @@ export class CopilotSeat extends Container<Env> {
       }
     const body = (await r.json()) as
       { tree?: { path?: unknown; type?: unknown }[]; items?: unknown[] } | unknown[]
+    if (kind === "folders")
+      return { items: folderSuggestions((body as { tree?: unknown }).tree, query) }
     if (kind === "files") {
       const tree = (
         Array.isArray((body as { tree?: unknown[] }).tree)
@@ -3142,8 +3145,8 @@ export class CopilotSeat extends Container<Env> {
         })),
     }
   }
-  // Add a source: what a public repository folder says about a project. Names, description, README and, when
-  // `wantPicture`, one picture. `ref` is a tree link's branch, used for the folder's listing and picture.
+  // Add a source: what a public repository folder says about a project (source-repo.ts readRepoSource, with this
+  // seat's token).
   async readRepoSource(
     repo: string,
     folder: string,
@@ -3152,91 +3155,13 @@ export class CopilotSeat extends Container<Env> {
     | { context: string; picture?: { mime: string; data: string }; homepage?: string }
     | { error: string; status: number }
   > {
-    const notFound = { error: "source-repo-not-found", status: 404 }
-    if (
-      !/^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(repo) ||
-      repo.split("/").some((part) => part === "." || part === "..") ||
-      folder.split("/").includes("..")
-    )
-      return notFound
-    const token = await this.token()
-    if (!token) return { error: "source-signed-out", status: 401 }
-    const headers = {
-      authorization: `Bearer ${token}`,
-      accept: "application/vnd.github+json",
-      "user-agent": "replica-copilot-poc",
-      "x-github-api-version": "2022-11-28",
-    }
-    const raw = { ...headers, accept: "application/vnd.github.raw" }
-    const failure = (r: Response) => repoReadFailure(r.status, r.headers)
-    const path = folder.split("/").filter(Boolean).map(encodeURIComponent).join("/")
-    const contents = `https://api.github.com/repos/${repo}/contents${path ? `/${path}` : ""}`
-    const ref =
-      opts.ref && /^[\w.-]{1,100}$/.test(opts.ref) ? `?ref=${encodeURIComponent(opts.ref)}` : ""
-    try {
-      const info = await fetch(`https://api.github.com/repos/${repo}`, { headers })
-      if (!info.ok) return failure(info)
-      const meta = (await info.json()) as {
-        description?: unknown
-        homepage?: unknown
-        private?: unknown
-      }
-      if (meta.private === true) return notFound
-      const list = await fetch(`${contents}${ref}`, { headers })
-      if (!list.ok) return failure(list)
-      const listing = (await list.json()) as unknown
-      if (!Array.isArray(listing)) return notFound
-      const entries: RepoEntry[] = listing
-        .filter((e) => e && typeof e.name === "string" && (e.type === "file" || e.type === "dir"))
-        .map((e) => ({
-          name: e.name as string,
-          type: e.type === "dir" ? ("dir" as const) : ("file" as const),
-          size: typeof e.size === "number" ? e.size : 0,
-        }))
-      const readmeResponse = await fetch(`https://api.github.com/repos/${repo}/readme`, {
-        headers: raw,
-      })
-      if (!readmeResponse.ok && readmeResponse.status !== 404) return failure(readmeResponse)
-      const readmeBytes = readmeResponse.ok
-        ? await readCapped(readmeResponse, 80_000, { truncate: true })
-        : null
-      const readme = readmeBytes ? new TextDecoder().decode(readmeBytes).slice(0, 20000) : ""
-      let picture: { mime: string; data: string } | undefined
-      for (const name of opts.wantPicture ? pictureCandidates(entries) : []) {
-        try {
-          const file = await fetch(`${contents}/${encodeURIComponent(name)}${ref}`, {
-            headers: raw,
-          })
-          if (!file.ok) continue
-          const bytes = await readCapped(file, 1_125_000)
-          // The bytes decide: a Git LFS pointer or anything else that isn't PNG or JPEG is skipped.
-          const mime = bytes && sniffImage(bytes)
-          if (!bytes || !mime) continue
-          picture = { mime, data: bytesToB64(bytes) }
-          break
-        } catch {
-          // this picture could not be read: try the next one
-        }
-      }
-      const homepage =
-        typeof meta.homepage === "string" ? repoHomepage(meta.homepage)?.url : undefined
-      return {
-        context: projectContext(
-          {
-            repo,
-            folder,
-            description: typeof meta.description === "string" ? meta.description : "",
-            entries,
-            readme,
-          },
-          neutraliseFences,
-        ),
-        ...(picture ? { picture } : {}),
-        ...(homepage ? { homepage } : {}),
-      }
-    } catch {
-      return { error: "source-unreachable", status: 502 }
-    }
+    return readRepoSource(repo, folder, opts, {
+      fetch: (input, init) => fetch(input, init),
+      token: () => this.token(),
+      fences: neutraliseFences,
+      homepage: (raw) => repoHomepage(raw)?.url,
+      toBase64: bytesToB64,
+    })
   }
   async listRepos(q: string): Promise<{
     repos: { name: string; description: string }[]
@@ -4490,7 +4415,7 @@ function templateBrief(t: FigmaTemplate): string {
 }
 const FIGMA_URL_RE =
   /^https:\/\/(www\.)?figma\.com\/(design|file|proto|board)\/[A-Za-z0-9]{10,64}(\/[^\s]*)?$/
-const FIGMA_IMAGE_MAX = 1_500_000 // base64 characters (about 1.1 MB of PNG/JPEG); SQLite-backed DO values allow 2 MB
+const FIGMA_IMAGE_MAX = IMAGE_LIMIT // base64 characters (IMAGE_BYTES of PNG/JPEG), shared with Add a source
 const FIGMA_LIMIT = 40
 // Fields that, once set, only a deliberate action may change: see docs/prototype-integrity.md.
 const KEPT_SESSION_FIELDS = [
@@ -4775,9 +4700,14 @@ async function captureSource(
   let browser: Awaited<ReturnType<typeof puppeteer.launch>> | undefined
   let deadline: ReturnType<typeof setTimeout> | undefined
   try {
-    browser = await puppeteer.launch(
-      env.BROWSER as unknown as Parameters<typeof puppeteer.launch>[0],
-    )
+    // A launch that hangs gives up after 10 s; a browser that turns up later is closed straight away.
+    browser =
+      (await withDeadline(
+        puppeteer.launch(env.BROWSER as unknown as Parameters<typeof puppeteer.launch>[0]),
+        10_000,
+        (late) => late.close().catch(() => {}),
+      )) ?? undefined
+    if (!browser) return unreachable
     const opened = browser
     const shot = (async () => {
       const page = await opened.newPage()
@@ -4795,18 +4725,19 @@ async function captureSource(
         const ok = /^(data|blob):/i.test(target) || allowedUrl(target)
         ;(ok ? request.continue() : request.abort()).catch(() => {})
       })
-      let mainStatus = 0
+      // Main-frame navigation answers; settledStatus ignores redirects, which only say where the page went.
+      const answers: number[] = []
       page.on("response", (response) => {
         if (response.request().isNavigationRequest() && response.frame() === page.mainFrame())
-          mainStatus = response.status()
+          answers.push(response.status())
       })
       let status = 0
       try {
         status = (await page.goto(url, { waitUntil: "load", timeout: 15_000 }))?.status() ?? 0
       } catch (error) {
         // A page still loading something after 15 s is captured as it stands, if it answered at all.
-        if (!(error instanceof TimeoutError) || !mainStatus) return unreachable
-        status = mainStatus
+        if (!isTimeout(error, TimeoutError)) return unreachable
+        status = settledStatus("timeout", answers)
       }
       if (!status || status >= 400 || !allowedUrl(page.url())) return unreachable
       // Up to 2 s more for late requests to settle; a page that keeps polling is captured anyway.
