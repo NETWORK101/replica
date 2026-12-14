@@ -5747,6 +5747,18 @@ async function loadArchivedTemplates() {
   archivedTemplates = r?.ok ? ((await r.json()).archived ?? []) : []
   return !!r?.ok
 }
+// Templates this person imported. Null until loaded. Kept in memory so the grid is drawn once, with the
+// imported cards already in place, and a search keystroke doesn't fetch again.
+let importedTemplates = null
+async function loadImportedTemplates() {
+  const r = await fetch("api/figma/templates").catch(() => null)
+  const next = r?.ok ? ((await r.json()).templates ?? []) : (importedTemplates ?? [])
+  const changed = JSON.stringify(next) !== JSON.stringify(importedTemplates)
+  importedTemplates = next
+  return changed
+}
+// After an import, a delete or a refreshed outline: read the list again, then draw.
+const reloadCreate = () => loadImportedTemplates().then(() => redrawCreate())
 async function changeArchivedTemplates(change) {
   const r = await fetch("api/templates/archived", {
     method: "POST",
@@ -5771,7 +5783,12 @@ async function archiveTemplate(t) {
 }
 // Settings, Templates: what's archived, with a way to bring back one or all.
 async function renderTemplateSettings() {
+  const before = archivedTemplates && JSON.stringify(archivedTemplates)
+  if (before) drawTemplateSettings(true)
   const ok = await loadArchivedTemplates()
+  if (!before || !ok || JSON.stringify(archivedTemplates) !== before) drawTemplateSettings(ok)
+}
+function drawTemplateSettings(ok) {
   const list = TEMPLATES.filter((t) => archivedTemplates.includes(t.slug))
   $("tplrestoreall").hidden = !list.length
   $("tplarchived").replaceChildren(
@@ -5812,8 +5829,12 @@ const templateCount = (n) => `${n} ${n === 1 ? "template" : "templates"}`
 // Create is also the app's opening page, where the address has no hash, so ask the page and not the address.
 const redrawCreate = () => !$("v-create").hidden && renderCreate()
 function renderCreate() {
-  if (!archivedTemplates) {
-    loadArchivedTemplates().then(() => redrawCreate())
+  // Wait for both lists, then draw once: nothing is added above cards that are already on the page.
+  if (!archivedTemplates || !importedTemplates) {
+    Promise.all([
+      archivedTemplates || loadArchivedTemplates(),
+      importedTemplates || loadImportedTemplates(),
+    ]).then(() => redrawCreate())
     return
   }
   const q = $("tplsearch").value.trim().toLowerCase()
@@ -5821,8 +5842,41 @@ function renderCreate() {
   $("tplarchivedlink").hidden = !archivedTemplates.length
   $("tplarchivedlink").textContent = `${archivedTemplates.length} archived`
   const shown = kept.filter((t) => `${t.name} ${t.blurb} ${t.uses}`.toLowerCase().includes(q))
-  $("tplcount").textContent = templateCount(shown.length)
+  // Imported frames lead the grid, marked with the Figma logo.
+  const mine = importedTemplates.filter((t) => `${t.name} figma`.toLowerCase().includes(q))
+  backfillFigmaOutlines(mine, reloadCreate)
+  $("tplcount").textContent = templateCount(shown.length + mine.length)
   $("tplgrid").replaceChildren(
+    ...mine.map((t) => {
+      // The card is one button; Delete sits beside it (a button can't hold another button).
+      const del = el("button", {
+        type: "button",
+        className: "iconbtn figmadel",
+        "aria-label": `Delete template ${t.name}`,
+        title: "Delete template",
+        onclick: () => deleteFigmaTemplate(t, reloadCreate),
+      })
+      del.innerHTML = TRASH_SVG
+      return el(
+        "div",
+        { className: "figmacard figmawrap" },
+        el(
+          "button",
+          {
+            type: "button",
+            className: "card figmacard",
+            onclick: () => startFromFigma(t),
+          },
+          figmaOutlineThumb(t),
+          el("strong", { textContent: t.name }),
+          el("small", {
+            textContent: t.description || "Create a prototype from this frame.",
+          }),
+          figmaTag(t),
+        ),
+        del,
+      )
+    }),
     ...shown.map((t) => {
       const card = el(
         "a",
@@ -5842,7 +5896,7 @@ function renderCreate() {
       return el("div", { className: "figmawrap" }, card, archive)
     }),
   )
-  if (!shown.length)
+  if (!shown.length && !mine.length)
     $("tplgrid").append(
       el(
         "div",
@@ -5869,52 +5923,6 @@ function renderCreate() {
             }),
       ),
     )
-  // Frames imported from Figma as templates lead the grid, marked with the Figma logo.
-  fetch("api/figma/templates")
-    .then((r) => (r.ok ? r.json() : { templates: [] }))
-    .then(({ templates }) => {
-      const mine = (templates ?? []).filter((t) => `${t.name} figma`.toLowerCase().includes(q))
-      $("tplgrid")
-        .querySelectorAll(".figmacard")
-        .forEach((n) => n.remove())
-      if (!mine.length) return
-      $("tplgrid").querySelector(".tplempty")?.remove()
-      backfillFigmaOutlines(mine, () => redrawCreate())
-      $("tplcount").textContent = templateCount(shown.length + mine.length)
-      $("tplgrid").prepend(
-        ...mine.map((t) => {
-          // The card is one button; Delete sits beside it (a button can't hold another button).
-          const del = el("button", {
-            type: "button",
-            className: "iconbtn figmadel",
-            "aria-label": `Delete template ${t.name}`,
-            title: "Delete template",
-            onclick: () => deleteFigmaTemplate(t, () => redrawCreate()),
-          })
-          del.innerHTML = TRASH_SVG
-          return el(
-            "div",
-            { className: "figmacard figmawrap" },
-            el(
-              "button",
-              {
-                type: "button",
-                className: "card figmacard",
-                onclick: () => startFromFigma(t),
-              },
-              figmaOutlineThumb(t),
-              el("strong", { textContent: t.name }),
-              el("small", {
-                textContent: t.description || "Create a prototype from this frame.",
-              }),
-              figmaTag(t),
-            ),
-            del,
-          )
-        }),
-      )
-    })
-    .catch(() => {})
   // A verb like the buttons beside it; once a template is picked, the button names it.
   $("tplname").textContent =
     createTemplate === "default" ? "Use a template" : `Template: ${templateBy(createTemplate).name}`
@@ -6833,7 +6841,9 @@ async function route() {
   }
   routeMarks("create")
   show("v-create")
+  const known = !!importedTemplates
   renderCreate()
+  if (known) loadImportedTemplates().then((changed) => changed && redrawCreate())
   $("createmsg").focus()
 }
 
@@ -7707,6 +7717,7 @@ async function deleteFigmaTemplate(t, after) {
     body: "{}",
   }).catch(() => null)
   toast(d?.ok ? `Deleted "${t.name}"` : "Couldn't delete it. Try again.")
+  if (d?.ok && importedTemplates) importedTemplates = importedTemplates.filter((x) => x.id !== t.id)
   if (d?.ok && pendingFigma?.imageId === t.imageId) setPendingFigma(null)
   after()
 }
@@ -7920,6 +7931,7 @@ function imageImportForm(close) {
       const r = await figmaPost("import-image", { name: name.value.trim(), ...img })
       if (!r.ok) throw new Error(r.error)
       close()
+      importedTemplates = null // Create reads the list again before it next draws
       toast(`Imported "${r.data.template.name}". Copilot is recreating it.`)
       autoBuildTemplate = r.data.template.id
       location.hash = `#/figma/${r.data.template.id}`
