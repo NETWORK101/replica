@@ -29,7 +29,7 @@ Full guide to every capability: **[Replica Copilot documentation](https://networ
 | --- | --- |
 | **Sign in** | GitHub sign-in that asks for **no repository access**. Copilot runs on your own seat, 20 asks an hour. |
 | **Copilot connection** | A cloud agent (a private container, signed in as you) or a local agent (Copilot on your computer, through the `replica-local` connector). |
-| **Templates** | 12 low-fidelity starting layouts (dashboard, issue tracker, board, settings, docs and more), so there's never a blank canvas. Pastel accents: lavender for actions, mint for data, peach for people. |
+| **Templates** | 12 low-fidelity starting layouts (dashboard, issue tracker, board, settings, docs and more), so there's never a blank canvas. Pastel accents: lavender for actions, mint for data, peach for people. Add your own with **Import image**, one screenshot per screen. Nothing yet turns a design system into templates: see [Templates and your design system](https://network101.github.io/replica/copilot/#templates). |
 | **Lenses** | Product, Engineering, Design and Content. Each lens has an editable file (`product.md`, `engineering.md`, `design.md`, `content.md`) in **Customize**; ticked lenses shape every brief. |
 | **The + menu** | Attach files or a folder, pick repository files (`@`), issues (`#`) or past sessions (`&`), and start a document, spreadsheet, deck or Markdown file. |
 | **Documents and PRDs** | Upload a `.md` or `.txt` document or write a PRD from a nine-section template. **Draft with Copilot** fills empty sections from your notes; **Ask Copilot** rewrites one. Saved as project files; **Prototype this** starts a prototype from the PRD. |

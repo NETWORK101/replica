@@ -2599,7 +2599,7 @@ const DEFAULT_PRESETS = [
 const presetFor = (name) => DEFAULT_PRESETS.find((p) => p.name === name)
 const KIND_NOTE = {
   guardrail:
-    "Sent to Copilot with every plan, build, fix and chat reply. Copilot is asked to follow them, but nothing enforces them, so check the result.",
+    "Sent to Copilot with every plan, build, fix and chat reply. Copilot is asked to follow them, but nothing enforces them, so check the result. Design system only names Primer, so edit it to name your own design system.",
   skill:
     "Sent with every plan, build, fix and chat reply. Type its name in a message to ask for it. Copilot reads a skill as text and can't run anything.",
   hook: "The accessibility check runs axe on the preview. Copilot reviews the screen against any other step, which uses one ask. A step that can't run says so.",

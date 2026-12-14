@@ -442,6 +442,7 @@
         <a href="#repository">Choose a repository</a>
         <h2>Build</h2>
         <a href="#create">Create a prototype</a>
+        <a href="#templates">Templates and your design system</a>
         <a href="#lenses">Lenses</a>
         <a href="#plus-menu">The + menu</a>
         <a href="#conversation">The conversation</a>
@@ -625,7 +626,8 @@
               </li>
               <li>
                 Optional: <b>Import image</b>. Upload a screenshot or mock-up (PNG or JPEG) and
-                Copilot recreates it in Primer as a template you can change and reuse.
+                Copilot recreates it in Primer as a template you can change and reuse. See
+                <a href="#templates">Templates and your design system</a>.
               </li>
               <li>
                 Press the arrow button, or
@@ -633,6 +635,100 @@
                 your brief and replies with a plan.
               </li>
             </ol>
+          </section>
+
+          <section id="templates">
+            <h2>Templates and your design system</h2>
+            <p class="note">
+              No single step turns your design system into templates yet. Replica can study your
+              design system, and this version can make templates, but nothing joins the two.
+            </p>
+            <h3>What works today</h3>
+            <table>
+              <tr>
+                <th>Where</th>
+                <th>What you do</th>
+                <th>What you get</th>
+              </tr>
+              <tr>
+                <td><b>Replica</b>, <code>/setup-skills</code></td>
+                <td>
+                  In a prototype repository, point it at your design-system docs, Storybook or
+                  design-system command-line tool. Agents draft a <code>DESIGN-SYSTEM.md</code> with
+                  your components, tokens and patterns, and you review it before it's used.
+                </td>
+                <td>
+                  Every later prototype in that repository follows it. It makes no templates, and
+                  this app doesn't read it.
+                </td>
+              </tr>
+              <tr>
+                <td><b>This version</b>, Import image</td>
+                <td>
+                  On the Create page, upload a screenshot or mock-up of one of your screens (PNG or
+                  JPEG). To use a Figma frame, export it as an image first.
+                </td>
+                <td>
+                  A template of that screen. Copilot reads its layout from the picture. You make one
+                  template for each screen you upload.
+                </td>
+              </tr>
+              <tr>
+                <td><b>This version</b>, Customize</td>
+                <td>
+                  Describe your design system in the <code>design.md</code> lens file, a guardrail
+                  and the <code>DESIGN_SYSTEM</code> project default.
+                </td>
+                <td>
+                  Copilot is told your rules with every plan and build. The
+                  <b>Design system only</b> guardrail names Primer, so edit it to name your own
+                  system.
+                </td>
+              </tr>
+            </table>
+            <p>
+              This version used to import a Figma frame from its link. That import was removed;
+              Import image replaces it. The 12 default templates ship with the app and can't be
+              changed from your account.
+            </p>
+            <h3>Make a template from your design system today</h3>
+            <ol>
+              <li>
+                In your design-system file or Storybook, pick the screens your team builds most,
+                such as a list, a detail page and a settings page.
+              </li>
+              <li>Export or screenshot each one as a PNG or JPEG.</li>
+              <li>
+                On the Create page, choose <b>Import image</b> and upload them one at a time. Each
+                becomes a template you can rename, change and reuse.
+              </li>
+              <li>
+                In <a href="#customize">Customize</a>, edit the <b>Design system only</b> guardrail
+                and the <code>design.md</code> lens file to name your components and tokens.
+              </li>
+            </ol>
+            <h3>What's missing</h3>
+            <p>
+              A step that reads an approved <code>DESIGN-SYSTEM.md</code>, or your component docs,
+              and suggests templates in the same layout format as the default ones. You would
+              approve each one before it's added, as Replica does for <code>DESIGN-SYSTEM.md</code>.
+            </p>
+            <h3>Pattern references</h3>
+            <ul>
+              <li>
+                <a href="https://network101.github.io/replica/">Replica Storybook</a>: the
+                <b>Template Picker</b> and <b>Template Card</b> stories show how templates are
+                chosen.
+                <a
+                  href="https://github.com/NETWORK101/replica/blob/main/copilot-poc/docs/storybook-patterns.md"
+                  >Which story each part of this app follows</a
+                >.
+              </li>
+              <li>
+                <a href="https://primer.style/product/getting-started/react">Primer React</a>: the
+                components and tokens the default guardrail asks for.
+              </li>
+            </ul>
           </section>
 
           <section id="lenses">
@@ -1292,7 +1388,11 @@
               </tr>
               <tr>
                 <td>Templates</td>
-                <td>Restore default templates you've archived, one at a time or all at once.</td>
+                <td>
+                  Restore default templates you've archived, one at a time or all at once. To add
+                  your own, use Import image; see
+                  <a href="#templates">Templates and your design system</a>.
+                </td>
               </tr>
               <tr>
                 <td>Copilot connection</td>
