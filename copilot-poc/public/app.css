@@ -6168,12 +6168,6 @@ dialog.sheet::backdrop {
   gap: 12px;
   flex-wrap: wrap;
 }
-.createmark {
-  flex: none;
-  width: 1em;
-  height: 1em;
-  color: var(--fgColor-default);
-}
 .fbstatus:empty {
   display: none;
 }
