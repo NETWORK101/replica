@@ -31,5 +31,10 @@
     "GITHUB_CLIENT_ID": "Ov23ligaYRvJrITjKglg",
     "ALLOWED_LOGINS": "*",
     "FEEDBACK_READERS": "NETWORK101",
+    // AI Creatives (docs/aicreatives.md). Remove AICREATIVES_API to turn the connection off.
+    "AICREATIVES_API": "https://aicreatives.io",
+    "AICREATIVES_WEB": "https://aicreatives.io",
   },
+  // The studio's API. Requests for AICREATIVES_API go over this binding, not the public network.
+  "services": [{ "binding": "AICREATIVES", "service": "designai-api" }],
 }
