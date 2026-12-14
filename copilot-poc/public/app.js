@@ -7989,13 +7989,11 @@ function imageImportForm(close) {
       const seq = ++folderSeq
       try {
         const res = await fetch(
-          `api/repo-context?kind=files&repo=${encodeURIComponent(r)}&q=${encodeURIComponent(folder.value.trim())}`,
+          `api/repo-context?kind=folders&repo=${encodeURIComponent(r)}&q=${encodeURIComponent(folder.value.trim())}`,
         ).then((x) => x.json())
         if (seq !== folderSeq) return
         folders.replaceChildren(
-          ...(res.items ?? [])
-            .filter((i) => i.detail === "folder" && i.label)
-            .map((i) => el("option", { value: i.label })),
+          ...(res.items ?? []).filter((i) => i.label).map((i) => el("option", { value: i.label })),
         )
       } catch {
         if (seq === folderSeq) folders.replaceChildren()
@@ -8006,7 +8004,11 @@ function imageImportForm(close) {
     repoTouched = true
     suggestFolders()
   })
-  folder.addEventListener("input", suggestFolders)
+  // Typing a folder means the repository is meant too, prefilled or not.
+  folder.addEventListener("input", () => {
+    repoTouched = true
+    suggestFolders()
+  })
   folder.addEventListener("focus", suggestFolders)
   const status = el("p", { className: "small figmaerr", role: "alert" })
   const go = el("button", { type: "submit", className: "btn primary", textContent: "Add source" })
@@ -8339,10 +8341,35 @@ function drawFigmaTemplate(page, t, rerender) {
     value: t.brief ?? "",
   })
   const detailStatus = el("p", { className: "small figmaerr", role: "status" })
+  // Add a source: where the template came from. Read-only rows, text only.
+  const sourceRow = (label, text, href) =>
+    el(
+      "div",
+      { className: "ffield" },
+      el("span", { className: "flabel", textContent: label }),
+      href
+        ? el("a", { href, target: "_blank", rel: "noopener noreferrer", textContent: text })
+        : el("span", { textContent: text }),
+    )
+  const fromRow =
+    typeof t.from === "string" && t.from
+      ? sourceRow("Source link", t.from, t.from.startsWith("https://") ? t.from : null)
+      : null
+  const repoPath = typeof t.fromRepo === "string" ? t.fromRepo.split("/").slice(0, 2) : []
+  const repoRow =
+    repoPath.length === 2 && repoPath.every(Boolean)
+      ? sourceRow(
+          "Repository",
+          t.fromRepo,
+          `https://github.com/${repoPath.map(encodeURIComponent).join("/")}`,
+        )
+      : null
   const details = el(
     "form",
     { className: "figmadetails" },
     el("h2", { className: "sh", textContent: "Details" }),
+    fromRow,
+    repoRow,
     field("Name", name),
     field("Description", desc),
     field("Regions", regions),
