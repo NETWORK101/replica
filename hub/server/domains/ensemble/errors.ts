@@ -1,4 +1,6 @@
 export type EnsembleErrorCode =
+  | "signed_out"
+  | "repository_not_found"
   | "session_not_found"
   | "artifact_not_found"
   | "session_closed"

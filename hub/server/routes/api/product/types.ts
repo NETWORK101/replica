@@ -67,6 +67,14 @@ export interface ProductRouteDependencies {
     knownGitHubRepositoryId?: bigint,
   ): Promise<RepositoryPermission | null>
   reviewComments?: ReviewCommentService
+  /** Rechecks a Hub session and its repository access inside a write's transaction. */
+  authorizeReviewMutation?(
+    this: void,
+    transaction: Prisma.TransactionClient,
+    sessionDigest: string,
+    userId: string,
+    repositoryId: string,
+  ): Promise<boolean>
   /** The same review service, authorized by a canvas connection instead of a Hub session. */
   canvasReviewComments?: ReviewCommentService
   /**

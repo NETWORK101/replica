@@ -19,6 +19,7 @@ export function post(dependencies: MountedEnsembleDependencies): RequestHandler 
       }
       const version = await mergeEnsembleVersion({
         database: dependencies.database,
+        authorize: authorized.authorize,
         actor: authorized.actor,
         repositoryId: authorized.repositoryId,
         sessionId: sessionId.data,

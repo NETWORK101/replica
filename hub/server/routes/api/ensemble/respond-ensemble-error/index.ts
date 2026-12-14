@@ -4,6 +4,8 @@ import { EnsembleError } from "../../../../domains/ensemble/errors.ts"
 import type { EnsembleErrorCode } from "../../../../domains/ensemble/errors.ts"
 
 const statuses: Record<EnsembleErrorCode, number> = {
+  signed_out: 401,
+  repository_not_found: 404,
   session_not_found: 404,
   artifact_not_found: 404,
   session_closed: 409,

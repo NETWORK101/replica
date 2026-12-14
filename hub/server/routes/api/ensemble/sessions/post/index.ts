@@ -28,6 +28,7 @@ export function post(dependencies: MountedEnsembleDependencies): RequestHandler 
       }
       const session = await startEnsembleSession({
         database: dependencies.database,
+        authorize: authorized.authorize,
         seats: dependencies.seats,
         repositoryId: authorized.repositoryId,
         actorId: authorized.actor.userId,

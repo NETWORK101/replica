@@ -207,7 +207,7 @@ export function routes(app: Express, dependencies: RouteDependencies = {}): void
           Boolean(publicSharing && !publicSharing.hosted),
           sharingSettingsAvailable,
           // Ensemble mounts beside review comments below; advertise it only when it is mounted.
-          Boolean(ensemble && product.reviewComments) &&
+          Boolean(ensemble && product.reviewComments && product.authorizeReviewMutation) &&
             product.authorizeReviewAccess !== undefined,
         ),
       )
@@ -307,12 +307,13 @@ export function routes(app: Express, dependencies: RouteDependencies = {}): void
           searchReviewMentions: product.searchReviewMentions,
           isPrototypeReviewable: product.isPrototypeReviewable,
         }
-        if (ensemble) {
+        if (ensemble && product.authorizeReviewMutation) {
           mountEnsembleRoutes(app, {
             ...ensemble,
             applicationOrigin: authentication.signOut.applicationOrigin,
             session: authentication.currentSession,
             review,
+            authorizeReviewMutation: product.authorizeReviewMutation,
             isRepositoryVisible: (viewer, repositoryId) =>
               product.isRepositoryVisible(viewer, repositoryId),
           })

@@ -29,6 +29,7 @@ export function post(dependencies: MountedEnsembleDependencies): RequestHandler 
       }
       const result = await decideEnsembleProposal({
         database: dependencies.database,
+        authorize: authorized.authorize,
         actor: authorized.actor,
         repositoryId: authorized.repositoryId,
         sessionId: params.data.sessionId,
