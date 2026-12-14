@@ -190,7 +190,7 @@ interface FeedbackNote {
   at: number
 }
 import { handleMcp, TEMPLATES } from "./mcp"
-import puppeteer from "@cloudflare/puppeteer"
+import puppeteer, { TimeoutError } from "@cloudflare/puppeteer"
 import { appCanPush, appReposFor, openPullRequest, type AppConfig, type PrFile } from "./github-app"
 import "../public/prd-template.js"
 const PRD = (
@@ -4752,7 +4752,8 @@ async function importSource(
 
 // Add a source: a picture of a public page or image a person linked. Unlike renderPng this opens addresses from
 // outside, so every request the page makes is checked with allowedUrl, the browser is always closed, nothing is
-// cached, and any failure is source-unreachable.
+// cached, and any failure is source-unreachable. An image link that answers with a page is source-not-image, which
+// runSourceImport turns into a page capture.
 async function captureSource(
   env: Env,
   kind: "page" | "image",
@@ -4769,31 +4770,64 @@ async function captureSource(
   }
   if (!env.BROWSER) return { error: "source-no-browser", status: 503 }
   let browser: Awaited<ReturnType<typeof puppeteer.launch>> | undefined
+  let deadline: ReturnType<typeof setTimeout> | undefined
   try {
     browser = await puppeteer.launch(
       env.BROWSER as unknown as Parameters<typeof puppeteer.launch>[0],
     )
-    const page = await browser.newPage()
-    page.setDefaultTimeout(15_000)
-    await page.setViewport({ width: 1280, height: 900, deviceScaleFactor: 1 })
-    await page.setRequestInterception(true)
-    page.on("request", (request) => {
-      const target = request.url()
-      const ok = /^(data|blob):/i.test(target) || allowedUrl(target)
-      ;(ok ? request.continue() : request.abort()).catch(() => {})
+    const opened = browser
+    const shot = (async () => {
+      const page = await opened.newPage()
+      page.setDefaultTimeout(15_000)
+      // alert() and friends would stall the page (and page.title()) until someone answers them.
+      page.on("dialog", (dialog) => {
+        dialog.dismiss().catch(() => {})
+      })
+      // A service worker's own fetches would get past the request check below.
+      await page.setBypassServiceWorker(true)
+      await page.setViewport({ width: 1280, height: 900, deviceScaleFactor: 1 })
+      await page.setRequestInterception(true)
+      page.on("request", (request) => {
+        const target = request.url()
+        const ok = /^(data|blob):/i.test(target) || allowedUrl(target)
+        ;(ok ? request.continue() : request.abort()).catch(() => {})
+      })
+      let mainStatus = 0
+      page.on("response", (response) => {
+        if (response.request().isNavigationRequest() && response.frame() === page.mainFrame())
+          mainStatus = response.status()
+      })
+      let status = 0
+      try {
+        status = (await page.goto(url, { waitUntil: "load", timeout: 15_000 }))?.status() ?? 0
+      } catch (error) {
+        // A page still loading something after 15 s is captured as it stands, if it answered at all.
+        if (!(error instanceof TimeoutError) || !mainStatus) return unreachable
+        status = mainStatus
+      }
+      if (!status || status >= 400 || !allowedUrl(page.url())) return unreachable
+      // Up to 2 s more for late requests to settle; a page that keeps polling is captured anyway.
+      await page.waitForNetworkIdle({ idleTime: 500, timeout: 2_000 }).catch(() => {})
+      const title = await page.title()
+      for (const quality of [80, 60, 40]) {
+        const jpeg = (await page.screenshot({
+          type: "jpeg",
+          quality,
+          fullPage: false,
+        })) as Uint8Array
+        const data = bytesToB64(jpeg)
+        if (fitsImageLimit(data.length)) return { mime: "image/jpeg", data, title }
+      }
+      return tooBig
+    })().catch(() => unreachable)
+    const late = new Promise<typeof unreachable>((resolve) => {
+      deadline = setTimeout(() => resolve(unreachable), 25_000)
     })
-    const response = await page.goto(url, { waitUntil: "networkidle2", timeout: 15_000 })
-    if (!response || response.status() >= 400 || !allowedUrl(page.url())) return unreachable
-    const title = await page.title()
-    for (const quality of [80, 60, 40]) {
-      const jpeg = (await page.screenshot({ type: "jpeg", quality, fullPage: false })) as Uint8Array
-      const data = bytesToB64(jpeg)
-      if (fitsImageLimit(data.length)) return { mime: "image/jpeg", data, title }
-    }
-    return tooBig
+    return await Promise.race([shot, late])
   } catch {
     return unreachable
   } finally {
+    clearTimeout(deadline)
     await browser?.close().catch(() => {})
   }
 }
