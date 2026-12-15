@@ -833,16 +833,9 @@ select {
     Menlo,
     monospace;
 }
-.mem {
-  border-left: 2px solid var(--border);
-  padding: 2px 0 2px 12px;
-}
 .mem small {
   display: block;
   color: var(--muted);
-}
-.mem.gone {
-  opacity: 0.55;
 }
 .refusal {
   border: 1px solid var(--danger);
@@ -6102,9 +6095,128 @@ dialog.confirmsheet {
   text-transform: none;
   margin: 16px 0 6px;
 }
-.mem.suggested {
-  border-style: dashed;
-  border-color: var(--fgColor-accent);
+/* ---- Memory cards: each memory is a card; a section lays its cards out as tiles ----
+   Hover lifts the card a step; saving, dismissing and landing are moved by motion.js (anime.js). */
+.memgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 10px;
+}
+.mem {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px 10px;
+  border: 1px solid var(--borderColor-default, #d0d7de);
+  border-radius: 8px;
+  background: var(--bgColor-default, #fff);
+  box-shadow: var(--shadow-resting-small);
+  transition:
+    border-color 120ms cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 180ms cubic-bezier(0.2, 0, 0, 1),
+    translate 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+.mem + .mem {
+  margin-top: 8px;
+}
+.memgrid > .mem + .mem {
+  margin-top: 0;
+}
+.mem:hover,
+.mem:focus-within {
+  border-color: var(--borderColor-emphasis, #818b98);
+  box-shadow: var(--shadow-resting-medium);
+  translate: 0 -1px;
+}
+.mem.gone {
+  background: var(--bgColor-muted, #f6f8fa);
+  box-shadow: none;
+  color: var(--fgColor-muted);
+}
+.mem .memtext {
+  line-height: 1.45;
+}
+.mem .memtopics {
+  margin: 0;
+}
+.mem > .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  margin-top: auto;
+  padding-top: 6px;
+}
+.mem .act {
+  min-height: var(--control-small-size, 28px);
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--fgColor-muted);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 100ms ease-out,
+    color 100ms ease-out;
+}
+.mem .act:hover:not(:disabled) {
+  background: var(--bgColor-muted, #f6f8fa);
+  color: var(--fgColor-default);
+}
+.mem .act.lead {
+  border-color: var(--button-default-borderColor-rest);
+  background: var(--button-default-bgColor-rest);
+  color: var(--fgColor-default);
+  margin-right: 4px;
+}
+.mem .act.lead:hover:not(:disabled) {
+  background: var(--button-default-bgColor-hover);
+}
+.mem .act:disabled {
+  cursor: default;
+}
+/* Saved: the card's edge and its lead button turn green for a moment before it moves to Saved. */
+.mem.saving {
+  border-color: var(--borderColor-success-emphasis, #1a7f37);
+}
+.mem.saving .act.lead {
+  border-color: transparent;
+  background: var(--bgColor-success-muted, #dafbe1);
+  color: var(--fgColor-success, #1a7f37);
+}
+/* Landed: a ring marks the card that just changed, then fades. Opacity only. */
+.mem.landed::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border: 2px solid var(--borderColor-accent-emphasis, #0969da);
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  animation: memring 900ms cubic-bezier(0.2, 0, 0, 1);
+}
+@keyframes memring {
+  0% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mem {
+    transition: none;
+  }
+  .mem:hover,
+  .mem:focus-within {
+    translate: none;
+  }
+  .mem.landed::after {
+    animation: none;
+  }
 }
 .memtopics {
   display: flex;

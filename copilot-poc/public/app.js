@@ -285,13 +285,27 @@ function memoryList({
   try {
     view = localStorage.getItem(MEMORY_VIEW_KEY) || prefer
   } catch {}
-  const set = async (m, body, redraw) => {
+  // The card that just changed: the next draw lands it with a ring (motion.cards).
+  let changed = null
+  let first = true
+  // `card` and `how` ("save" or "dismiss") play the card out before the list is redrawn.
+  const set = async (m, body, redraw, card, how) => {
+    const buttons = card ? [...card.querySelectorAll("button")] : []
+    buttons.forEach((b) => (b.disabled = true))
     const out = await memApi(`api/memories/${m.id}`, body)
     if (out.error) {
+      buttons.forEach((b) => (b.disabled = false))
       toast("That didn't save. Try again.")
       return
     }
+    if (card && how === "save") {
+      card.classList.add("saving")
+      const lead = card.querySelector(".act.lead")
+      if (lead && m.status === "suggested") lead.textContent = "Saved"
+    }
+    if (card && how) await motion.leave(card, how)
     Object.assign(m, out)
+    changed = m.id
     refreshMemoryViews()
     redraw()
   }
@@ -316,10 +330,11 @@ function memoryList({
       {
         className: `mem${memory.status === "forgotten" ? " gone" : ""}${memory.status === "suggested" ? " suggested" : ""}`,
       },
-      el("div", { textContent: memory.text }),
+      el("div", { className: "memtext", textContent: memory.text }),
       topics,
       meta,
     )
+    item.dataset.id = memory.id
     const edit = () => {
       const input = el("textarea", {
         rows: 2,
@@ -368,20 +383,24 @@ function memoryList({
       )
       input.focus()
     }
-    const b = (label, fn) =>
-      el("button", {
+    // The first action of a card is its lead (a bordered button); the rest are quiet.
+    const b = (label, fn, lead = false) => {
+      const btn = el("button", {
         type: "button",
-        className: "link",
+        className: `act${lead ? " lead" : ""}`,
         textContent: label,
         onclick: fn,
       })
+      motion.press(btn)
+      return btn
+    }
     item.append(
       el(
         "div",
         { className: "row" },
         ...(memory.status === "forgotten"
           ? [
-              b("Restore", () => set(memory, { status: "saved" }, redraw)),
+              b("Restore", () => set(memory, { status: "saved" }, redraw, item, "save"), true),
               b("Delete", async () => {
                 if (
                   !(await confirmDialog({
@@ -399,14 +418,18 @@ function memoryList({
             ]
           : memory.status === "suggested"
             ? [
-                b("Save to memory", () => set(memory, { status: "saved" }, redraw)),
+                b(
+                  "Save to memory",
+                  () => set(memory, { status: "saved" }, redraw, item, "save"),
+                  true,
+                ),
                 b("Edit", edit),
-                b("Dismiss", () => set(memory, { status: "forgotten" }, redraw)),
+                b("Dismiss", () => set(memory, { status: "forgotten" }, redraw, item, "dismiss")),
               ]
             : [
-                b("Keep 90 more days", () => set(memory, { keep: true }, redraw)),
+                b("Keep 90 more days", () => set(memory, { keep: true }, redraw), true),
                 b("Edit", edit),
-                b("Forget", () => set(memory, { status: "forgotten" }, redraw)),
+                b("Forget", () => set(memory, { status: "forgotten" }, redraw, item, "dismiss")),
               ]),
       ),
     )
@@ -505,9 +528,15 @@ function memoryList({
                 className: "memsection",
                 textContent: `${label} · ${list.length}`,
               }),
-              ...list.map((m) => memoryCard(m, draw)),
+              el("div", { className: "memgrid" }, ...list.map((m) => memoryCard(m, draw))),
             ]
           : []
+      const before = new Map(
+        [...box.querySelectorAll(".mem[data-id]")].map((c) => [
+          c.dataset.id,
+          c.getBoundingClientRect(),
+        ]),
+      )
       box.replaceChildren(
         head,
         bar,
@@ -518,6 +547,9 @@ function memoryList({
         ),
         ...section("Forgotten", forgotten),
       )
+      motion.cards(box, { before, changed, first })
+      first = false
+      changed = null
       onChange?.()
       return
     }

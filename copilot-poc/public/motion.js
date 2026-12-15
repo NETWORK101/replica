@@ -80,6 +80,72 @@
       })
     },
 
+    // Memory cards. The first time a list is shown its cards rise in one after another (a cascade that
+    // ends inside 350 ms however long the list). After a change, the cards that stayed glide from where
+    // they were to where they are, and the one that changed lands with a spring and a ring (CSS).
+    cards(root, { before = new Map(), changed = null, first = false } = {}) {
+      const cards = [...root.querySelectorAll(".mem[data-id]")]
+      const landed = cards.find((c) => c.dataset.id === changed)
+      if (landed) {
+        landed.classList.add("landed")
+        landed.addEventListener("animationend", () => landed.classList.remove("landed"), {
+          once: true,
+        })
+      }
+      if (reduced()) return
+      const clear = (c) => () => (c.style.transform = "")
+      if (first) {
+        cards.forEach((c, i) =>
+          animate(c, {
+            opacity: [0, 1],
+            translateY: [8, 0],
+            delay: Math.min(i * 35, 350),
+            ...ENTER,
+            onComplete: clear(c),
+          }),
+        )
+        return
+      }
+      for (const c of cards) {
+        if (c === landed) {
+          animate(c, { scale: [0.96, 1], opacity: [0.4, 1], ease: spring, onComplete: clear(c) })
+          continue
+        }
+        const was = before.get(c.dataset.id)
+        const now = c.getBoundingClientRect()
+        if (!was) {
+          animate(c, { opacity: [0, 1], translateY: [8, 0], ...ENTER, onComplete: clear(c) })
+          continue
+        }
+        const dx = was.left - now.left
+        const dy = was.top - now.top
+        if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue
+        animate(c, {
+          translateX: [dx, 0],
+          translateY: [dy, 0],
+          duration: 320,
+          ease: "outCubic",
+          onComplete: clear(c),
+        })
+      }
+    },
+
+    // A card leaves before the list is redrawn: saved ones hold their green a beat and sink toward
+    // Saved, dismissed ones slide away. Exits are shorter than entrances. Resolves when it is gone.
+    leave(card, how = "dismiss") {
+      if (reduced() || !card?.isConnected) return Promise.resolve()
+      return new Promise((resolve) => {
+        animate(card, {
+          opacity: [1, 0],
+          ...(how === "save" ? { translateY: [0, 10], scale: [1, 0.98] } : { translateX: [0, 18] }),
+          delay: how === "save" ? 260 : 0,
+          duration: 170,
+          ease: "inCubic",
+          onComplete: resolve,
+        })
+      })
+    },
+
     // Three dots that breathe while Copilot is thinking.
     dots() {
       const wrap = document.createElement("span")
