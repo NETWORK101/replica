@@ -86,33 +86,33 @@ export function linkBack(base: string, href: string | null): string {
   const root = base.endsWith("/") ? base : `${base}/`
   return href && href.startsWith("#/") ? `${root}${href}` : `${root}#/notifications`
 }
-// A title or project name is someone's words. Cut first, then escape, so an entity is never cut in half and
-// nothing in it reads as a Slack mention, link or control sequence.
-const slackText = (s: string, max = 300) =>
+// A title or project name is someone's words. Nothing in one may act as a mention, a link or formatting in the
+// channel: whitespace is flattened, a web address is defanged (no scheme, no "www.", a zero-width space after each
+// dot of a domain) so the channel doesn't turn it into a link, and the value is cut before it is escaped.
+const defang = (s: string) =>
   s
     .replace(/\s+/g, " ")
-    .slice(0, max)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
+    .replace(/\b[a-z][a-z0-9+.-]*:\/\//gi, "")
+    .replace(/\bwww\./gi, "")
+    .replace(/([a-z0-9-])\.(?=[a-z]{2,})/gi, "$1.\u200B")
+    .trim()
+const slackText = (s: string, max = 300) =>
+  defang(s).slice(0, max).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
 // Teams reads a TextBlock as Markdown: take out what would make a link, emphasis or a new line.
 const teamsText = (s: string, max: number) =>
-  s
-    .replace(/[\[\]()*_`~\\#<>|]/g, " ")
+  defang(s.replace(/[\[\]()*_`~\\#<>|]/g, " "))
     .replace(/\s+/g, " ")
-    .trim()
     .slice(0, max)
+// The title and project go as plain_text, which Slack never formats. The only mrkdwn is our own link back.
 export function slackPayload(m: Outgoing) {
-  const project = m.project ? `\nProject: ${slackText(m.project)}` : ""
+  const words = `${slackText(m.title, 200)}${m.project ? `\nProject: ${slackText(m.project, 90)}` : ""}`
   return {
-    text: `${slackText(m.title, 200)}${m.project ? ` · ${slackText(m.project, 90)}` : ""}`,
+    text: words.replace("\n", " · "),
     blocks: [
+      { type: "section", text: { type: "plain_text", text: words, emoji: false } },
       {
         type: "section",
-        text: {
-          type: "mrkdwn",
-          text: `*${slackText(m.title)}*${project}\n<${m.link}|Open in Replica>`,
-        },
+        text: { type: "mrkdwn", verbatim: true, text: `<${m.link}|Open in Replica>` },
       },
     ],
   }
@@ -224,10 +224,14 @@ const login = (v: unknown) => {
 }
 // Each kind at most once, and only what this row can do: a read row can't be marked read, a forward can't be
 // forwarded on, a row without a link can't be opened. Anything else Copilot names is dropped. A recipient is kept
-// only when the person typed that username in their own question: text in a notification can't choose one.
+// only when the person wrote it as an @mention in their own question: text in a notification can't choose one.
 export function cleanProposals(value: unknown, n: NoteLike, question = ""): Proposed[] {
   const typed = new Set(
-    [...question.matchAll(/@?([A-Za-z0-9-]{1,39})/g)].map((m) => m[1].toLowerCase()),
+    [
+      ...question.matchAll(
+        /(?<![A-Za-z0-9_.@-])@([A-Za-z0-9][A-Za-z0-9-]{0,38})(?![A-Za-z0-9_-])/g,
+      ),
+    ].map((m) => m[1].toLowerCase()),
   )
   const out: Proposed[] = []
   for (const a of Array.isArray(value) ? value.slice(0, 12) : []) {

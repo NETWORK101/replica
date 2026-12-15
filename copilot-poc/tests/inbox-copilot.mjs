@@ -235,9 +235,9 @@ try {
   const section = slack.body.blocks?.[0]
   check(
     section?.type === "section" &&
-      section.text.type === "mrkdwn" &&
-      section.text.text ===
-        `*Build ready*\nProject: Donor follow-ups\n<${BASE}#/s/project-0001|Open in Replica>`,
+      section.text.type === "plain_text" &&
+      section.text.text === "Build ready\nProject: Donor follow-ups" &&
+      slack.body.blocks[1].text.text === `<${BASE}#/s/project-0001|Open in Replica>`,
     "delivery: Slack gets a Block Kit section with the title, the project and a link back",
   )
   const card = teams.body.attachments?.[0]
@@ -264,7 +264,7 @@ try {
     "delivery: a kind goes only to the channels that chose it",
   )
   check(
-    posts[0].body.blocks[0].text.text.includes("<https://github.com/github/prototype/pull/13|"),
+    posts[0].body.blocks[1].text.text.includes("<https://github.com/github/prototype/pull/13|"),
     "delivery: a pull request links to the pull request",
   )
   posts.length = 0
@@ -315,9 +315,15 @@ try {
   )
 
   // Titles are other people's words: nothing in one may act as a mention, a link or Markdown in the channel.
+  const bare = await (await seat.askOnNote(oldBuild.id, "Tell octocat about this")).json()
+  check(
+    !bare.actions.some((a) => "to" in a),
+    "ask: a name without an @ in the question doesn't choose a recipient",
+  )
   const { slackPayload, teamsPayload } = await import("../src/inbox.ts")
   const nasty = {
-    title: "<!channel> <https://evil.example|Sign in> [Reset](https://evil.example) *now*\nline",
+    title:
+      "<!channel> <https://evil.example|Sign in> [Reset](https://evil.example) *now*\nline http://evil.example/x www.evil.example",
     project: "<@U1> & co",
     link: "https://replica.example/copilot/#/notifications",
   }
@@ -326,6 +332,16 @@ try {
     !sp.includes("<!channel>") && !sp.includes("<https://evil") && !sp.includes("<@U1>"),
     "slack: a title can't mention a channel or carry a link, in the text or the block",
   )
+  const nastySlack = slackPayload(nasty)
+  check(
+    nastySlack.blocks[0].text.type === "plain_text" &&
+      nastySlack.blocks[1].text.text === `<${nasty.link}|Open in Replica>`,
+    "slack: the title goes as plain text and the only formatted text is our link",
+  )
+  check(
+    !/https?:\/\/evil|www\.|evil\.example/.test(sp.replace(nasty.link, "")),
+    "slack: a web address in a title is defanged",
+  )
   const tp = teamsPayload(nasty)
     .attachments[0].content.body.map((b) => b.text)
     .join(" ")
@@ -333,6 +349,7 @@ try {
     !/[\[\]()*\n]/.test(tp) && tp.includes("Reset"),
     "teams: Markdown in a title is taken out, the words stay",
   )
+  check(!/https?:\/\/|www\.|evil\.example/.test(tp), "teams: a web address in a title is defanged")
 
   const removed = await seat.removeChannel("slack")
   posts.length = 0
