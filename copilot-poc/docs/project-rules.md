@@ -26,7 +26,10 @@ source. `tests/project-rules.test.mjs` fails when the two differ.
    an agent is asked without them. Plans and builds an agent starts still follow saved memories.
 7. **Say it in the app.** Customize explains where each kind goes and what it can't do (`KIND_NOTE`). A build with no saved
    receipt is from before these rules, so its conversation says so and offers to build it again (`oldBuildNote()`).
-8. **Docs change with the rules.** A change to a default updates the docs page in the same pull request.
+8. **Chips narrow, never widen.** A guardrail or skill can be limited to some of plan, build, fix and chat (`stages`),
+   and a skill can be sent only when a message names it or marked to use every time (`use`). `teamSetup()` applies
+   both, so no request filters by hand. An item saved without chips means all four requests and "when it fits".
+9. **Docs change with the rules.** A change to a default updates the docs page in the same pull request.
 
 `node tests/team-setup.mjs` checks these against the real seat and container code, with a stand-in for Copilot.
 

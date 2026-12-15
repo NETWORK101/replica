@@ -1751,9 +1751,14 @@ export class CopilotSeat extends Container<Env> {
     lenses: string[],
     message = "",
     withMemories = true,
+    stage: Stage = "plan",
   ): Promise<TeamSetup> {
+    // A guardrail or skill limited to some requests (its chips in Customize) goes only with those.
     const custom = (await this.getCustom()).filter(
-      (i) => i.on && (i.kind !== "hook" || i.when === "before-brief"),
+      (i) =>
+        i.on &&
+        (i.kind !== "hook" || i.when === "before-brief") &&
+        (!i.stages || i.stages.includes(stage)),
     )
     const files = await this.getLenses()
     const learnings = ((await this.ctx.storage.get<Learning[]>("learnings")) ?? []).filter(
@@ -4091,6 +4096,8 @@ export class CopilotSeat extends Container<Env> {
         (session as { repo?: string }).repo,
         planned?.lenses ?? ["Product"],
         `${[...session.messages].reverse().find((m) => m.role === "user")?.text ?? ""} ${revise}`,
+        true,
+        revise ? "fix" : "build",
       )
       const reply = await this.copilotFetch(
         new Request("https://seat/screen", {
@@ -4238,7 +4245,13 @@ export class CopilotSeat extends Container<Env> {
       ...(via ? { via } : {}),
     })
     // A chat reply is free text, so one written for a connected agent is asked without the person's private memories.
-    const setup = await this.teamSetup((session as { repo?: string }).repo, lenses, message, !via)
+    const setup = await this.teamSetup(
+      (session as { repo?: string }).repo,
+      lenses,
+      message,
+      !via,
+      "chat",
+    )
     const reply = await this.copilotFetch(
       new Request("https://seat/chat", {
         method: "POST",
@@ -4446,8 +4459,16 @@ interface CustomItem {
   text: string
   on: boolean
   when?: HookWhen
+  // Guardrails and skills: the requests this goes with. Absent means all four.
+  stages?: Stage[]
+  // Skills: how Copilot is told to use it. Absent means "fits": when asked for or when it plainly fits.
+  use?: SkillUse
 }
 type HookWhen = "before-brief" | "after-build" | "before-pr"
+// The four requests a guardrail or skill can go with, and the three ways a skill can be used.
+type Stage = "plan" | "build" | "fix" | "chat"
+const STAGES: Stage[] = ["plan", "build", "fix", "chat"]
+type SkillUse = "fits" | "asked" | "always"
 const KINDS: CustomKind[] = ["skill", "hook", "guardrail", "env"]
 const WHENS: HookWhen[] = ["before-brief", "after-build", "before-pr"]
 // Secrets never live here: they belong in Hub settings, where values are never shown.
@@ -4668,6 +4689,12 @@ function cleanCustom(value: unknown): CustomItem[] | null {
     }
     if (v.kind === "hook")
       item.when = WHENS.includes(v.when as HookWhen) ? (v.when as HookWhen) : "after-build"
+    if (v.kind === "guardrail" || v.kind === "skill") {
+      // Some but not all stages are kept; none or all four both mean "every request", stored as absent.
+      const stages = Array.isArray(v.stages) ? STAGES.filter((st) => v.stages!.includes(st)) : []
+      if (stages.length && stages.length < STAGES.length) item.stages = stages
+    }
+    if (v.kind === "skill" && (v.use === "asked" || v.use === "always")) item.use = v.use
     out.push(item)
   }
   return out
@@ -4729,16 +4756,20 @@ const SETUP_PARTS: { kind: SetupKind; letter: string; title: string; max: number
   },
 ]
 function buildSetup(
-  entries: { kind: SetupKind; name: string; text: string }[],
+  entries: { kind: SetupKind; name: string; text: string; use?: SkillUse }[],
   message: string,
 ): TeamSetup {
   const items: SetupItem[] = []
   const asked: string[] = []
+  const always: string[] = []
   let left = 0
   const sections = SETUP_PARTS.flatMap(({ kind, letter, title, max }) => {
     let room = max
     const lines: string[] = []
     for (const e of entries.filter((x) => x.kind === kind)) {
+      // A skill set to "only when asked" is not sent at all unless this message names it.
+      const named = kind === "skill" && mentions(message, e.name)
+      if (kind === "skill" && e.use === "asked" && !named) continue
       const ref = `${letter}${lines.length + 1}`
       const line = `[${ref}] ${e.name && e.name !== e.text ? `${e.name}: ` : ""}${e.text}`
       if (line.length > room) {
@@ -4748,15 +4779,23 @@ function buildSetup(
       room -= line.length
       lines.push(line)
       items.push({ ref, kind, name: e.name.slice(0, 90) })
-      if (kind === "skill" && mentions(message, e.name)) asked.push(`[${ref}] ${e.name}`)
+      if (named) asked.push(`[${ref}] ${e.name}`)
+      else if (kind === "skill" && e.use === "always") always.push(`[${ref}] ${e.name}`)
     }
     return lines.length ? [`${title}:\n${lines.join("\n")}`] : []
   })
   return {
     text: sections.join("\n\n"),
-    use: asked.length
-      ? `The person asked for this skill by name. Use it now: ${asked.join(", ")}`
-      : "",
+    use: [
+      asked.length
+        ? `The person asked for this skill by name. Use it now: ${asked.join(", ")}`
+        : "",
+      always.length
+        ? `The team set this skill to be used every time. Use it now: ${always.join(", ")}`
+        : "",
+    ]
+      .filter(Boolean)
+      .join("\n"),
     items,
     left,
   }
