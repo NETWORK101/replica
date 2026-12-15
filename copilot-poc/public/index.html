@@ -634,8 +634,7 @@
           </header>
           <p class="muted pageintro">
             Finished builds, drafted specs, opened pull requests and anything teammates forward to
-            you. Ask Copilot about any of them, or let it propose a tidy-up. Nothing changes until
-            you choose.
+            you. Copilot can propose a tidy-up. Nothing changes until you choose.
           </p>
           <div class="notecenter">
             <div class="notepanel">
@@ -917,8 +916,7 @@
                 </p>
                 <div class="ktabs" role="tablist" id="ktabs"></div>
                 <div id="kintro"></div>
-                <ul class="klist" id="klist"></ul>
-                <form class="kadd" id="kadd">
+                <form class="kadd" id="kadd" aria-labelledby="kaddtitle" hidden>
                   <h3 id="kaddtitle">Add</h3>
                   <div class="kfields">
                     <label
@@ -935,15 +933,15 @@
                   </div>
                   <label
                     ><span id="ktextlabel">What Copilot should do</span>
-                    <textarea id="ktext" rows="2" maxlength="600" required></textarea>
+                    <textarea id="ktext" rows="6" required></textarea>
                   </label>
-                  <div class="kchips" id="kchips" hidden></div>
-                  <p class="kerr" id="kerr" role="alert" hidden></p>
                   <div class="row">
-                    <button class="btn primary small" type="submit">Add</button
-                    ><span class="faint" id="khint"></span>
+                    <button class="btn primary small" type="submit">Add</button>
+                    <button class="btn small" id="kcancel" type="button">Cancel</button>
                   </div>
                 </form>
+                <p class="kerr" id="kerr" role="alert" hidden></p>
+                <ul class="klist" id="klist"></ul>
               </div>
             </section>
           </div>

@@ -19,7 +19,7 @@ checked against the published `index.json` on 2026-12-11.
 | Accept / edit / reject a learning | Hub/Pages/Learnings/Detail (`hub-pages-learnings-detail--suggestion`, `--active`) | Suggested → Active / Rejected with sources |
 | Analytics page | Hub/Pages/Repositories/Analytics (`hub-pages-repositories-analytics--local-outbound-disabled`, `--empty`) | Outbound delivery shown as off; events stay in Replica |
 | Notifications | Hub/Pages/Inbox (`hub-pages-inbox--multiple`, `--empty`), Hub/Features/Conversation inbox | Inbox / Archived, empty state |
-| Ask Copilot on a notification, Tidy with Copilot | Hub/Pages/Inbox (`hub-pages-inbox--multiple`); Hub/Pages/Learnings/Detail (`hub-pages-learnings-detail--suggestion`) for "Copilot suggests, you decide" | Inline panel under the row; each suggested step is a button; the tidy plan is ticked lines with one Apply and an Undo |
+| Tidy with Copilot | Hub/Pages/Inbox (`hub-pages-inbox--multiple`); Hub/Pages/Learnings/Detail (`hub-pages-learnings-detail--suggestion`) for "Copilot suggests, you decide" | The tidy plan is ticked lines with one Apply and an Undo |
 | Notification channels (Slack, Teams) | Hub/Features/Settings Layout (`hub-features-settings-layout--member`); Components/Confirm Dialog for Remove | One card per channel; the address is never shown again, only its host and last 4 characters |
 | Build status on a card | Components/Build State Label (`components-build-state-label--states`) | "Built" vs "not built yet" |
 | Create PR | Prototype canvas/Publish changes dialog (`prototype-canvas-publish-changes-dialog--uncommitted-changes`, `--request-failed`) | Confirm, then progress, then result or error |

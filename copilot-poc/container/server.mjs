@@ -828,7 +828,7 @@ async function draftPrd(req) {
         `- ${d.key}: ${d.title}. ${String(d.hint ?? "")}${only ? " (rewrite this section, improving what is there)" : ""}`,
     )
     .join("\n")
-  const prompt = `PRD title: ${String(title ?? "").slice(0, 120)}\n\nNotes and uploaded text:\n<<<\n${String(source ?? "").slice(0, 8000) || "(none)"}\n>>>\n\nSections already written:\n<<<\n${have || "(none)"}\n>>>\n\nTeam guidance:\n${String(team ?? "").slice(0, 2400)}\n\nWrite these sections:\n${asks}`
+  const prompt = `PRD title: ${String(title ?? "").slice(0, 120)}\n\nNotes and uploaded text:\n<<<\n${String(source ?? "").slice(0, 8000) || "(none)"}\n>>>\n\nSections already written:\n<<<\n${have || "(none)"}\n>>>\n\nTeam guidance:\n${String(team ?? "").slice(0, 4800)}\n\nWrite these sections:\n${asks}`
   const session = await openSession({
     model: "auto",
     availableTools: [],
@@ -1031,7 +1031,7 @@ async function runHooks(req) {
   })
   try {
     const steps = list
-      .map((h) => `[${h.ref.slice(0, 6)}] ${str(h.name, 60)}: ${str(h.text, 600)}`)
+      .map((h) => `[${h.ref.slice(0, 6)}] ${str(h.name, 60)}: ${str(h.text, 4000)}`)
       .join("\n")
     const reply = await session.sendAndWait(
       {

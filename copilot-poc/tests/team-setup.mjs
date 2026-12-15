@@ -19,13 +19,19 @@ try {
   add("guardrail", "Test rule", "ZEBRA-GUARDRAIL")
   add("guardrail", "Off rule", "ZEBRA-OFF", { on: false })
   add("skill", "/zebra", "ZEBRA-SKILL")
-  // Chips: a guardrail for plans only, a skill sent only when named, a skill used every build and fix.
+  // Saved when items had per-request choices: they're ignored now, so both go with every request.
   add("guardrail", "Plan only", "ZEBRA-PLANONLY", { stages: ["plan"] })
-  add("skill", "/giraffe", "ZEBRA-ASKED", { use: "asked" })
-  add("skill", "/lion", "ZEBRA-ALWAYS", { use: "always", stages: ["build", "fix"] })
+  add("skill", "/giraffe", "ZEBRA-ASKED", { use: "asked", stages: ["build"] })
+  // As long as an uploaded .md file may be.
+  add("skill", "/long-file", `ZEBRA-FILE-START\n${"x".repeat(3960)}\nZEBRA-FILE-END`)
   add("hook", "Before", "ZEBRA-BEFORE", { when: "before-brief" })
   add("hook", "Names", "ZEBRA-AFTER", { when: "after-build" })
-  check(await seat.saveCustom(custom), "the test setup saves")
+  // Straight to storage, as an older version left it: saving would drop the old fields.
+  await seat.ctx.storage.put("customize", custom)
+  check(
+    (await seat.saveCustom([{ ...custom.at(-1), text: "x".repeat(4001) }])) === null,
+    "an item over the limit is refused, not cut",
+  )
   await seat.saveLenses({ Product: "ZEBRA-LENS", Design: "ZEBRA-UNTICKED" })
   const memory = await seat.addMemory(REPO, { text: "ZEBRA-MEMORY", topics: [] })
   await seat.addMemory("other/repo", { text: "ZEBRA-OTHER-REPO", topics: [] })
@@ -36,7 +42,17 @@ try {
   }
   const everything = (label) => {
     const text = sent()
-    for (const key of ["GUARDRAIL", "SKILL", "BEFORE", "LENS", "MEMORY"])
+    for (const key of [
+      "GUARDRAIL",
+      "SKILL",
+      "BEFORE",
+      "LENS",
+      "MEMORY",
+      "PLANONLY",
+      "ASKED",
+      "FILE-START",
+      "FILE-END",
+    ])
       check(text.includes(`ZEBRA-${key}`), `${label}: ${key.toLowerCase()} reaches Copilot`)
     for (const key of ["OFF", "UNTICKED", "OTHER-REPO", "AFTER"])
       check(!text.includes(`ZEBRA-${key}`), `${label}: ${key.toLowerCase()} stays out`)
@@ -53,24 +69,15 @@ try {
     "plan: a long brief arrives whole",
   )
   check(names(plan.setup) === "G1,M1", "plan: the receipt drops a ref that was never sent")
-  check(sent().includes("ZEBRA-PLANONLY"), "chips: a plan-only guardrail goes with the plan")
-  check(!sent().includes("ZEBRA-ALWAYS"), "chips: a build-and-fix skill stays out of the plan")
-  check(!sent().includes("ZEBRA-ASKED"), "chips: an only-when-asked skill isn't sent unnamed")
 
   const built = await (await call("/screen", { sessionId })).json()
   everything("build")
   check(names(built.setup) === "G1,M1", "build: has a receipt")
-  check(!sent().includes("ZEBRA-PLANONLY"), "chips: a plan-only guardrail stays out of the build")
-  check(
-    /used every time[^\n]*\/lion/.test(sent()) && sent().includes("ZEBRA-ALWAYS"),
-    "chips: an every-time skill is sent with the build and marked to use now",
-  )
   check(!("applied" in built.screen), "build: the receipt isn't saved inside the screen")
 
   await call("/screen", { sessionId, change: "Show the overdue count on the tab" })
   everything("Pick & polish")
   check(sent().includes("Show the overdue count on the tab"), "Pick & polish: the note is sent")
-  check(sent().includes("ZEBRA-ALWAYS"), "chips: a build-and-fix skill goes with a fix")
 
   const chat = async (message) =>
     (await call("/message", { sessionId, message, lenses: ["Product"] })).text()
@@ -79,20 +86,6 @@ try {
   check(
     /asked for this skill by name[^\n]*\/zebra/.test(sent()),
     "chat: a skill asked for by name is marked",
-  )
-  check(
-    !sent().includes("ZEBRA-ALWAYS") && !sent().includes("ZEBRA-ASKED"),
-    "chips: chat gets neither the build-only skill nor the unnamed one",
-  )
-  await chat("Now /giraffe please.")
-  check(
-    sent().includes("ZEBRA-ASKED") && /asked for this skill by name[^\n]*\/giraffe/.test(sent()),
-    "chips: an only-when-asked skill is sent once a message names it",
-  )
-  const kept = (await seat.getCustom()).find((i) => i.name === "/lion")
-  check(
-    kept.use === "always" && kept.stages.join() === "build,fix",
-    "chips: the choices are saved with the item",
   )
   const shown = [...reply.matchAll(/event: delta\ndata: (.+)/g)]
     .map((m) => JSON.parse(m[1]).text)
