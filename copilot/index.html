@@ -917,6 +917,15 @@
               </li>
               <li><b>Lens files</b>: the four files behind the <a href="#lenses">lenses</a>.</li>
             </ul>
+            <p>
+              Write an item in, or choose <b>Upload .md</b> to fill it from a Markdown file and
+              check it before you add it. Guardrails, skills and hooks hold up to 4,000 characters,
+              lens files 1,500 and project defaults 800.
+            </p>
+            <p>
+              Copilot is asked to follow guardrails, but nothing enforces them, so check the result.
+              It reads a skill as text and can't run anything in it.
+            </p>
           </section>
 
           <section id="project-rules">
@@ -1259,6 +1268,20 @@
               and anything teammates forward to you. You can filter by project, archive a
               notification and then delete it, or block a sender.
             </p>
+            <ul>
+              <li>
+                <b>Tidy with Copilot</b> asks once about the notifications on screen (the newest 40)
+                and returns a plan: archive, mark read, forward or keep, each with a reason. Change
+                the ticks, press Apply, and Undo if you change your mind. Forwarding is never done
+                for you.
+              </li>
+              <li>
+                <b>Slack and Microsoft Teams</b>: in Settings, Notification channels, paste a Slack
+                incoming webhook address or a Teams workflow webhook address and choose which
+                notifications go there. A message carries the title, the project name and a link
+                back. The address is stored encrypted and never shown again.
+              </li>
+            </ul>
           </section>
 
           <section id="analytics">
@@ -1295,6 +1318,13 @@
               <tr>
                 <td>Templates</td>
                 <td>Restore default templates you've archived, one at a time or all at once.</td>
+              </tr>
+              <tr>
+                <td>Notification channels</td>
+                <td>
+                  Send chosen notifications to a Slack or Microsoft Teams channel, send a test
+                  message, and see whether the last delivery worked.
+                </td>
               </tr>
               <tr>
                 <td>Copilot connection</td>
