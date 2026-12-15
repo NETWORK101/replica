@@ -158,9 +158,7 @@ function thumbFor(t) {
   thumb.setAttribute("aria-hidden", "true")
   return thumb
 }
-// Team templates applied from AI Creatives (aicreatives.js) are looked up first; their slugs start "aic-".
-const templateBy = (slug) =>
-  window.aicTemplateBy?.(slug) ?? TEMPLATES.find((t) => t.slug === slug) ?? TEMPLATES[1]
+const templateBy = (slug) => TEMPLATES.find((t) => t.slug === slug) ?? TEMPLATES[1]
 
 let current = null // { id, title, messages, template }
 let busy = false
@@ -5245,7 +5243,6 @@ function openShare() {
       ),
     ),
     gh,
-    window.aicSharePart?.(current, built),
     el(
       "div",
       { className: "actions" },
@@ -5267,7 +5264,7 @@ function openShare() {
   copyLink.focus()
 }
 
-// ---------- The + menu: context pickers, attachments, Create and connected apps ----------
+// ---------- The + menu: context pickers, attachments and Create ----------
 const CREATE_ASKS = {
   document:
     "Draft a one-page document for this prototype: the problem, who it's for, the core flow and open questions.",
@@ -5476,87 +5473,6 @@ function withAttachments(text) {
   drawAttachments()
   return out
 }
-function openConnectedApps() {
-  const back = document.activeElement
-  const scrim = el("div", { className: "scrim" })
-  const close = () => {
-    scrim.remove()
-    document.removeEventListener("keydown", onKey)
-    back?.focus?.()
-  }
-  const onKey = (e) => {
-    if (e.key === "Escape") close()
-  }
-  const row = (name, state, detail, on) =>
-    el(
-      "li",
-      { className: "approw" },
-      el("i", { className: `dot${on ? " on" : ""}` }),
-      el(
-        "div",
-        {},
-        el("b", { textContent: name }),
-        el("small", { className: "faint", textContent: detail }),
-      ),
-      el("span", { className: "faint", textContent: state }),
-    )
-  const sheet = el(
-    "div",
-    {
-      className: "sheet",
-      role: "dialog",
-      ariaModal: "true",
-      ariaLabel: "Connected apps",
-    },
-    el("h2", { textContent: "Connected apps" }),
-    el("p", {
-      className: "muted",
-      textContent: "What Copilot can use while it plans.",
-    }),
-    el(
-      "ul",
-      { className: "applist" },
-      row(
-        "GitHub",
-        "Connected",
-        `Signed in as @${window.__me?.login}. Public repositories, issues and pull requests, read only.`,
-        true,
-      ),
-      row(
-        "GitHub Copilot",
-        agent() ? "Connected" : "Not set up",
-        agent() === "local"
-          ? "Local agent, on your computer."
-          : "Cloud agent, on your own Copilot seat.",
-        Boolean(agent()),
-      ),
-      row(
-        "Other apps (Slack, Figma, Linear…)",
-        "Not available",
-        "Replica can't use other apps yet.",
-        false,
-      ),
-    ),
-    el(
-      "div",
-      { className: "actions" },
-      el("button", {
-        type: "button",
-        className: "btn small primary",
-        textContent: "Done",
-        onclick: close,
-      }),
-    ),
-  )
-  scrim.append(sheet)
-  scrim.addEventListener("click", (e) => {
-    if (e.target === scrim) close()
-  })
-  document.addEventListener("keydown", onKey)
-  document.body.append(scrim)
-  motion.enter(sheet, { from: 12 })
-}
-
 // ---------- Analytics: 90 days of private activity events ----------
 // Analytics tables share one column layout (event · number or item · time), so both line up.
 const anCols = () =>
@@ -5570,6 +5486,7 @@ const anCols = () =>
 const EVENT_LABELS = {
   figma_imported: "Imported from Figma",
   image_imported: "Imported an image",
+  // Connected apps was removed 2026-12-14; events from before then still show.
   aicreatives_connected: "AI Creatives connected",
   aicreatives_applied: "AI Creatives kit applied",
   aicreatives_build_reported: "Build reported to AI Creatives",
@@ -6566,9 +6483,6 @@ function renderCreate() {
             }),
       ),
     )
-  // Team templates applied from AI Creatives lead the grid (aicreatives.js).
-  const team = window.aicCreateCards?.(q) ?? 0
-  if (team) $("tplcount").textContent = templateCount(shown.length + team)
   // Frames imported from Figma as templates lead the grid, marked with the Figma logo.
   fetch("api/figma/templates")
     .then((r) => (r.ok ? r.json() : { templates: [] }))
@@ -6580,7 +6494,7 @@ function renderCreate() {
       if (!mine.length) return
       $("tplgrid").querySelector(".tplempty")?.remove()
       backfillFigmaOutlines(mine, () => redrawCreate())
-      $("tplcount").textContent = templateCount(shown.length + mine.length + team)
+      $("tplcount").textContent = templateCount(shown.length + mine.length)
       $("tplgrid").prepend(
         ...mine.map((t) => {
           // The card is one button; Delete sits beside it (a button can't hold another button).
@@ -7517,25 +7431,20 @@ async function route() {
     return renderCustom(true)
   }
   if (head === "settings") {
-    // "apps" is Connected apps; "aicreatives" is its earlier address and still works.
-    const section =
-      arg === "apps"
-        ? "aicreatives"
-        : ["appearance", "templates", "agents", "aicreatives", "channels"].includes(arg)
-          ? arg
-          : "copilot"
+    const section = ["appearance", "templates", "agents", "channels"].includes(arg)
+      ? arg
+      : "copilot"
     routeMarks("settings")
     show("v-settings")
     document
       .querySelectorAll(".snav[data-set]")
       .forEach((a) => a.setAttribute("aria-current", a.dataset.set === section ? "page" : "false"))
-    ;["appearance", "templates", "copilot", "agents", "aicreatives", "channels"].forEach((k) => {
+    ;["appearance", "templates", "copilot", "agents", "channels"].forEach((k) => {
       $(`set-${k}`).hidden = k !== section
     })
     if (section === "channels") renderChannels()
     if (section === "templates") renderTemplateSettings()
     if (section === "agents") renderAgentAccess()
-    if (section === "aicreatives") renderAicSettings()
     if (section === "copilot") renderAgentSettings()
     return
   }
@@ -7762,7 +7671,6 @@ async function boot() {
     if (item.dataset.create) return insertText(CREATE_ASKS[item.dataset.create])
     if (item.dataset.action === "files") return $("attachfiles").click()
     if (item.dataset.action === "folder") return $("attachfolder").click()
-    if (item.dataset.action === "apps") return openConnectedApps()
   })
   $("attachfiles").addEventListener("change", (e) => {
     attachFiles([...e.target.files], false)
