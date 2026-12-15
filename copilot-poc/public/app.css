@@ -6936,6 +6936,89 @@ button.card.figmacard {
 .figmaerr:empty {
   display: none;
 }
+.sourcewizard {
+  display: grid;
+  gap: 12px;
+}
+.sourcewizard .stepper {
+  margin: 0;
+}
+.plantitle {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.plantitle:focus {
+  outline: none;
+}
+.plan {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  counter-reset: plan;
+}
+.plan li {
+  counter-increment: plan;
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: 0 0 16px 36px;
+}
+.plan li:last-child {
+  padding-bottom: 0;
+}
+.plan li::before {
+  content: counter(plan);
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--canvas);
+  font-size: 12px;
+  font-weight: 600;
+}
+.plan li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  top: 28px;
+  bottom: 4px;
+  width: 1px;
+  background: var(--border);
+}
+.plan strong {
+  font-size: 14px;
+  line-height: 24px;
+}
+.plan span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.figmafail:empty {
+  display: none;
+}
+.figmafail {
+  margin-top: 8px;
+  border: 1px solid var(--danger);
+  background: var(--danger-bg);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.figmafail strong,
+.figmafail > span {
+  display: block;
+}
+.figmafail .figmarow:empty {
+  display: none;
+}
+.figmafail .figmarow {
+  margin-top: 8px;
+}
 .figmaerr {
   margin: 0;
   color: var(--fgColor-danger, #d1242f);

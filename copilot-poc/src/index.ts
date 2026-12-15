@@ -12,6 +12,22 @@ import {
 import { briefFrom, chatHistory } from "./conversation"
 import { idledOut } from "./idle"
 import {
+  allowedUrl,
+  briefAfterEdit,
+  briefWithContext,
+  detailText,
+  fitsImageLimit,
+  IMAGE_LIMIT,
+  isTimeout,
+  neutraliseFences,
+  repoHomepage,
+  runSourceImport,
+  settledStatus,
+  sourceFields,
+  withDeadline,
+} from "./source-link"
+import { fetchSourceImage, folderSuggestions, readRepoSource } from "./source-repo"
+import {
   AIC_KEY_RE,
   CUSTOM_PROJECT,
   CUSTOM_TOKEN_RE,
@@ -222,7 +238,7 @@ interface FeedbackNote {
   at: number
 }
 import { handleMcp, TEMPLATES } from "./mcp"
-import puppeteer from "@cloudflare/puppeteer"
+import puppeteer, { TimeoutError } from "@cloudflare/puppeteer"
 import { appCanPush, appReposFor, openPullRequest, type AppConfig, type PrFile } from "./github-app"
 import "../public/prd-template.js"
 const PRD = (
@@ -516,7 +532,7 @@ export default {
       if (path === "/api/figma/connection" && request.method === "GET")
         return json(200, await seat(env, login).figmaConnection())
       const figPost =
-        /^\/api\/figma\/(disconnect|import-image)$|^\/api\/figma\/templates\/([\w-]{8,64})\/(edit|refresh|change|undo|start)$/.exec(
+        /^\/api\/figma\/(disconnect|import-image|import-source)$|^\/api\/figma\/templates\/([\w-]{8,64})\/(edit|refresh|change|undo|start)$/.exec(
           path,
         )
       if (figPost) {
@@ -531,6 +547,7 @@ export default {
         const [, act, id, op] = figPost
         if (act === "disconnect") return (await s.disconnectFigma(), json(200, { ok: true }))
         if (act === "import-image") return out(await s.importImage(body))
+        if (act === "import-source") return out(await importSource(env, s, body))
         if (op === "edit") {
           const t = await s.updateFigmaTemplate(id, body)
           return t ? out(t) : json(404, { error: "not-found" })
@@ -875,7 +892,9 @@ export default {
           200,
           await seat(env, login).repoContext(
             url.searchParams.get("repo") ?? "",
-            url.searchParams.get("kind") === "files" ? "files" : "issues",
+            ["files", "folders"].includes(url.searchParams.get("kind") ?? "")
+              ? (url.searchParams.get("kind") as string)
+              : "issues",
             url.searchParams.get("q") ?? "",
           ),
         )
@@ -1578,6 +1597,18 @@ export class CopilotSeat extends Container<Env> {
     const n = used.hour === hour ? used.n : 0
     if (n >= 30) return false
     await this.ctx.storage.put("renders", { hour, n: n + 1 })
+    return true
+  }
+  // Add a source imports: 10 an hour per person. Taken before any outside request, so failures count too.
+  async takeSourceImport(): Promise<boolean> {
+    const hour = Math.floor(Date.now() / 3_600_000)
+    const used = (await this.ctx.storage.get<{ hour: number; n: number }>("source-imports")) ?? {
+      hour,
+      n: 0,
+    }
+    const n = used.hour === hour ? used.n : 0
+    if (n >= 10) return false
+    await this.ctx.storage.put("source-imports", { hour, n: n + 1 })
     return true
   }
   async ownerId(): Promise<number | null> {
@@ -2726,23 +2757,31 @@ export class CopilotSeat extends Container<Env> {
       })) as FigmaTemplate,
     }
   }
-  // Import image: a screenshot or mock-up becomes a template; Copilot reads its layout from the picture.
+  // Import image: a screenshot or mock-up becomes a template; Copilot reads its layout from the picture. Add a source
+  // also comes here, with the link (`from`), the repository (`fromRepo`) and the project's context for the brief in
+  // `source`, which only the Worker's importSource passes: the public import-image route never sets it.
   async importImage(
     body: Record<string, unknown>,
+    source: Record<string, unknown> = {},
   ): Promise<{ template: FigmaTemplate } | { error: string; status: number }> {
-    const name = String(body.name ?? "")
-      .replace(/[\u0000-\u001f]/g, "")
+    const name = neutraliseFences(String(body.name ?? "").replace(/[\u0000-\u001f]/g, ""))
       .trim()
       .slice(0, 120)
     if (!name) return { error: "image-no-name", status: 400 }
     const imageId = await this.putFigmaImage(String(body.mime ?? ""), String(body.data ?? ""))
     if (!imageId) return { error: "image-bad", status: 400 }
+    const { from, fromRepo, context } = sourceFields(source)
     const t = await this.addFigmaTemplate({ name, url: "", imageId, importedAt: Date.now() }, "")
-    await this.track("image_imported", t.id)
+    await this.track(from || fromRepo ? "source_added" : "image_imported", t.id)
     return {
       template: (await this.patchFigmaTemplate(t.id, (x) => {
         x.source = "image"
-        x.brief = `${name}: recreate the attached screen as closely as possible.`
+        x.brief = briefWithContext(
+          `${name}: recreate the attached screen as closely as possible.`,
+          context ?? "",
+        )
+        if (from) x.from = from
+        if (fromRepo) x.fromRepo = fromRepo
       })) as FigmaTemplate,
     }
   }
@@ -2777,11 +2816,12 @@ export class CopilotSeat extends Container<Env> {
             .trim()
             .slice(0, n)
         : undefined
-    const name = clean(v.name, 120)
+    // The name and description reach Copilot's brief: delimiter runs are neutralised, as on import.
+    const name = detailText(v.name, 120)
     if (name !== undefined && !name) return { error: "bad-name" }
     return this.patchFigmaTemplate(id, (t) => {
       if (name) t.name = name
-      const description = clean(v.description, 600)
+      const description = detailText(v.description, 600)
       if (description !== undefined) t.description = description
       if (Array.isArray(v.regions)) {
         t.regions = v.regions
@@ -2790,10 +2830,10 @@ export class CopilotSeat extends Container<Env> {
           .slice(0, 12)
         t.regionsEdited = true
       }
-      // A brief someone wrote themselves is kept; otherwise it follows the details.
+      // A brief someone wrote themselves, or an imported one, is kept; otherwise it follows the details.
       const brief = clean(v.brief, 3000)
       if (brief) t.briefEdited = true
-      t.brief = brief || (t.briefEdited ? t.brief : templateBrief(t))
+      t.brief = briefAfterEdit(t, brief, () => templateBrief(t))
     })
   }
   // Re-reads the same link. Edits (name, description, brief, edited regions) and Copilot's screen are kept.
@@ -3798,7 +3838,8 @@ export class CopilotSeat extends Container<Env> {
     }
   }
 
-  // Context for the + menu: a repository's files (@) or its issues and pull requests (#), names and titles only.
+  // Context for the + menu: a repository's files (@) or its issues and pull requests (#), names and titles only. Add a
+  // source's Folder field asks for `folders`: the same tree, folders only.
   async repoContext(
     repo: string,
     kind: string,
@@ -3819,7 +3860,7 @@ export class CopilotSeat extends Container<Env> {
       "x-github-api-version": "2022-11-28",
     }
     const api =
-      kind === "files"
+      kind === "files" || kind === "folders"
         ? `https://api.github.com/repos/${repo}/git/trees/HEAD?recursive=1`
         : query
           ? `https://api.github.com/search/issues?q=${encodeURIComponent(`repo:${repo} ${query.replace(/^#/, "")}`)}&per_page=20`
@@ -3837,6 +3878,8 @@ export class CopilotSeat extends Container<Env> {
       }
     const body = (await r.json()) as
       { tree?: { path?: unknown; type?: unknown }[]; items?: unknown[] } | unknown[]
+    if (kind === "folders")
+      return { items: folderSuggestions((body as { tree?: unknown }).tree, query) }
     if (kind === "files") {
       const tree = (
         Array.isArray((body as { tree?: unknown[] }).tree)
@@ -3869,6 +3912,24 @@ export class CopilotSeat extends Container<Env> {
           detail: `${x.pull_request ? "pull request" : "issue"} · ${x.state === "closed" ? "closed" : "open"}`,
         })),
     }
+  }
+  // Add a source: what a public repository folder says about a project (source-repo.ts readRepoSource, with this
+  // seat's token).
+  async readRepoSource(
+    repo: string,
+    folder: string,
+    opts: { ref?: string; wantPicture: boolean } = { wantPicture: true },
+  ): Promise<
+    | { context: string; picture?: { mime: string; data: string }; homepage?: string }
+    | { error: string; status: number }
+  > {
+    return readRepoSource(repo, folder, opts, {
+      fetch: (input, init) => fetch(input, init),
+      token: () => this.token(),
+      fences: neutraliseFences,
+      homepage: (raw) => repoHomepage(raw)?.url,
+      toBase64: bytesToB64,
+    })
   }
   async listRepos(q: string): Promise<{
     repos: { name: string; description: string }[]
@@ -4408,6 +4469,7 @@ const EVENT_NAMES = [
   "figma_imported",
   "figma_template_changed",
   "image_imported",
+  "source_added",
   "aicreatives_connected",
   "aicreatives_applied",
   "aicreatives_build_reported",
@@ -4901,6 +4963,8 @@ interface FigmaTemplate extends FigmaRef {
   briefEdited?: boolean
   structure?: string // outline read from Figma (names, text), refreshed with the frame
   source?: "link" | "agent" | "image"
+  from?: string // Add a source: the page or image link it was captured from
+  fromRepo?: string // Add a source: owner/name or owner/name/folder it was read from
   screen?: unknown // Copilot's screen for this template; prototypes started from it begin here
   history?: { screen: unknown; change: string; at: number }[] // earlier screens, newest first (undo)
   changes?: { text: string; at: number }[] // what was asked of Copilot, newest first
@@ -5185,7 +5249,7 @@ function templateBrief(t: FigmaTemplate): string {
 }
 const FIGMA_URL_RE =
   /^https:\/\/(www\.)?figma\.com\/(design|file|proto|board)\/[A-Za-z0-9]{10,64}(\/[^\s]*)?$/
-const FIGMA_IMAGE_MAX = 1_500_000 // base64 characters (about 1.1 MB of PNG/JPEG); SQLite-backed DO values allow 2 MB
+const FIGMA_IMAGE_MAX = IMAGE_LIMIT // base64 characters (IMAGE_BYTES of PNG/JPEG), shared with Add a source
 const FIGMA_LIMIT = 40
 // Fields that, once set, only a deliberate action may change: see docs/prototype-integrity.md.
 const KEPT_SESSION_FIELDS = [
@@ -5429,6 +5493,111 @@ async function forwardTarget(
   if (!allowed(env, to) || (await seat(env, to).ownerId()) === null)
     return { error: "not-a-member", status: 404 }
   return { login: to }
+}
+
+// Add a source: a link or repository becomes a template. The order (rate limit first, every outside read before
+// importImage) lives in runSourceImport; this only wires in the seat and the browser.
+async function importSource(
+  env: Env,
+  s: ReturnType<typeof seat>,
+  body: Record<string, unknown>,
+): Promise<{ template: unknown } | { error: string; status: number }> {
+  return runSourceImport<{ template: unknown }>(body, {
+    hasBrowser: Boolean(env.BROWSER),
+    takeSourceImport: () => s.takeSourceImport(),
+    readRepoSource: (repo, folder, opts) => s.readRepoSource(repo, folder, opts),
+    capture: (url) => captureSource(env, "page", url),
+    fetchImage: (url) => captureSource(env, "image", url),
+    importImage: (input, source) => s.importImage(input, source),
+  })
+}
+
+// Add a source: a picture of a public page or image a person linked. Unlike renderPng this opens addresses from
+// outside, so every request the page makes is checked with allowedUrl, the browser is always closed, nothing is
+// cached, and any failure is source-unreachable. An image link that answers with a page is source-not-image, which
+// runSourceImport turns into a page capture.
+async function captureSource(
+  env: Env,
+  kind: "page" | "image",
+  url: string,
+): Promise<{ mime: string; data: string; title: string } | { error: string; status: number }> {
+  const unreachable = { error: "source-unreachable", status: 502 }
+  const tooBig = { error: "source-too-big", status: 413 }
+  if (!allowedUrl(url)) return unreachable
+  if (kind === "image") {
+    const image = await fetchSourceImage(allowedUrl, url)
+    if ("error" in image) return image
+    const data = bytesToB64(image.bytes)
+    return fitsImageLimit(data.length) ? { mime: image.mime, data, title: "" } : tooBig
+  }
+  if (!env.BROWSER) return { error: "source-no-browser", status: 503 }
+  let browser: Awaited<ReturnType<typeof puppeteer.launch>> | undefined
+  let deadline: ReturnType<typeof setTimeout> | undefined
+  try {
+    // A launch that hangs gives up after 10 s; a browser that turns up later is closed straight away.
+    browser =
+      (await withDeadline(
+        puppeteer.launch(env.BROWSER as unknown as Parameters<typeof puppeteer.launch>[0]),
+        10_000,
+        (late) => late.close().catch(() => {}),
+      )) ?? undefined
+    if (!browser) return unreachable
+    const opened = browser
+    const shot = (async () => {
+      const page = await opened.newPage()
+      page.setDefaultTimeout(15_000)
+      // alert() and friends would stall the page (and page.title()) until someone answers them.
+      page.on("dialog", (dialog) => {
+        dialog.dismiss().catch(() => {})
+      })
+      // A service worker's own fetches would get past the request check below.
+      await page.setBypassServiceWorker(true)
+      await page.setViewport({ width: 1280, height: 900, deviceScaleFactor: 1 })
+      await page.setRequestInterception(true)
+      page.on("request", (request) => {
+        const target = request.url()
+        const ok = /^(data|blob):/i.test(target) || allowedUrl(target)
+        ;(ok ? request.continue() : request.abort()).catch(() => {})
+      })
+      // Main-frame navigation answers; settledStatus ignores redirects, which only say where the page went.
+      const answers: number[] = []
+      page.on("response", (response) => {
+        if (response.request().isNavigationRequest() && response.frame() === page.mainFrame())
+          answers.push(response.status())
+      })
+      let status = 0
+      try {
+        status = (await page.goto(url, { waitUntil: "load", timeout: 15_000 }))?.status() ?? 0
+      } catch (error) {
+        // A page still loading something after 15 s is captured as it stands, if it answered at all.
+        if (!isTimeout(error, TimeoutError)) return unreachable
+        status = settledStatus("timeout", answers)
+      }
+      if (!status || status >= 400 || !allowedUrl(page.url())) return unreachable
+      // Up to 2 s more for late requests to settle; a page that keeps polling is captured anyway.
+      await page.waitForNetworkIdle({ idleTime: 500, timeout: 2_000 }).catch(() => {})
+      const title = await page.title()
+      for (const quality of [80, 60, 40]) {
+        const jpeg = (await page.screenshot({
+          type: "jpeg",
+          quality,
+          fullPage: false,
+        })) as Uint8Array
+        const data = bytesToB64(jpeg)
+        if (fitsImageLimit(data.length)) return { mime: "image/jpeg", data, title }
+      }
+      return tooBig
+    })().catch(() => unreachable)
+    const late = new Promise<typeof unreachable>((resolve) => {
+      deadline = setTimeout(() => resolve(unreachable), 25_000)
+    })
+    return await Promise.race([shot, late])
+  } catch {
+    return unreachable
+  } finally {
+    clearTimeout(deadline)
+    await browser?.close().catch(() => {})
+  }
 }
 
 // Screenshot our own view-only preview page with Browser Rendering. Only this origin's /copilot/preview/ is ever

@@ -624,8 +624,25 @@
                 the PRD template first.
               </li>
               <li>
-                Optional: <b>Import image</b>. Upload a screenshot or mock-up (PNG or JPEG) and
-                Copilot recreates it in Primer as a template you can change and reuse.
+                Optional: <b>Add a source</b>. Open <b>Use a template</b> and choose
+                <b>Add a source…</b>, or press <b>Add a source</b> on the Templates page. Give it a
+                public GitHub repository (<code>owner/name</code>) with an optional folder, a link,
+                or both. On its own, you can upload a PNG or JPEG file and give it a name. Press
+                <b>Continue</b> to see what Copilot will do with that source, step by step, then
+                <b>Add source</b>. Nothing is sent until then. Copilot recreates the screen in
+                Primer as one template. It appears in the Templates grid, and you can start
+                prototypes from it. A link can be a public https web page or a hosted Storybook
+                story, which is opened once and a screenshot is taken, or a link ending
+                <code>.png</code>, <code>.jpg</code> or <code>.jpeg</code>, which is fetched as the
+                image. A <code>github.com/owner/repo</code> link, or one with
+                <code>/tree/branch/path</code>, counts as a repository. A repository must be public.
+                It is read with your GitHub sign-in, and adds the repository's description, up to 60
+                file names from the folder and the start of the README to the template's brief. With
+                no link, the picture is the first PNG or JPEG in the folder. If there is none, it is
+                a screenshot of the repository's website, when it has one. Figma links don't work:
+                export the frame as a PNG and upload it. Pages on your own computer,
+                <code>localhost</code> or a private network don't work either: take a screenshot and
+                upload it. Private repositories aren't supported. You can add 10 sources an hour.
               </li>
               <li>
                 Press the arrow button, or

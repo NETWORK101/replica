@@ -5737,6 +5737,7 @@ const anCols = () =>
 const EVENT_LABELS = {
   figma_imported: "Imported from Figma",
   image_imported: "Imported an image",
+  source_added: "Added a source",
   aicreatives_connected: "AI Creatives connected",
   aicreatives_applied: "AI Creatives kit applied",
   aicreatives_build_reported: "Build reported to AI Creatives",
@@ -6801,6 +6802,28 @@ function renderCreate() {
       })
       item.setAttribute("aria-checked", String(t.slug === createTemplate))
       return item
+    }),
+    el("hr", { role: "separator" }),
+    el("button", {
+      type: "button",
+      className: "mi",
+      role: "menuitem",
+      textContent: "Browse all templates",
+      onclick: () => {
+        popover("tplmenu", false)
+        $("tplgrid").scrollIntoView({ block: "start" })
+        $("tplsearch").focus()
+      },
+    }),
+    el("button", {
+      type: "button",
+      className: "mi",
+      role: "menuitem",
+      textContent: "Add a source…",
+      onclick: () => {
+        popover("tplmenu", false)
+        openAddSource()
+      },
     }),
   )
 }
@@ -8186,6 +8209,14 @@ async function boot() {
     const i = items.indexOf(document.activeElement)
     items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus()
   })
+  $("tplmenu").addEventListener("keydown", (e) => {
+    if (e.key === "Escape") return $("tplpick").focus()
+    if (!["ArrowDown", "ArrowUp"].includes(e.key)) return
+    e.preventDefault()
+    const items = [...$("tplmenu").querySelectorAll(".mi")]
+    const i = items.indexOf(document.activeElement)
+    items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus()
+  })
   $("docupload").addEventListener("click", openImport)
   $("docsupload").addEventListener("click", () => $("docfile").click())
   $("docfile").addEventListener("change", (e) => {
@@ -8668,7 +8699,120 @@ const FIGMA_ERRORS = {
   capped: "You've used your 20 Copilot asks for this hour. Try again later.",
   "signed-out": "Sign in again to use Copilot.",
 }
-const figmaError = (code) => FIGMA_ERRORS[code] ?? "Something went wrong. Try again."
+const figmaError = (code) =>
+  FIGMA_ERRORS[code] ??
+  REFUSALS[code]?.join(" ") ??
+  "That didn't work, and Replica can't tell why. Reload the page and try again. Your work is saved."
+// When Copilot can't build or change a template's screen: what happened, what to do next, and the button that does
+// it. `next` is "retry" (ask again), "reload" (the page is stale, or the answer may have landed) or "wait" (asking
+// again now can't work). Codes are the ones the seat and the container return.
+const BUILD_PROBLEMS = {
+  unreadable: [
+    "Copilot's screen came back in a form Replica couldn't read.",
+    "This happens now and then when Copilot rebuilds a screen from a picture, and a second try usually works.",
+    "retry",
+  ],
+  timeout: [
+    "Copilot took too long to answer.",
+    "Busy screens take longer. Try again; if it keeps happening, use a simpler screenshot.",
+    "retry",
+  ],
+  copilot: [
+    "Copilot couldn't answer just now.",
+    "Replica restarted your Copilot agent and asked again, with no luck. Give it a minute, then try again.",
+    "retry",
+  ],
+  "seat-down": [
+    "Your Copilot agent didn't start.",
+    "Replica tried to restart it. Give it a minute, then try again.",
+    "retry",
+  ],
+  "rate-limited": [
+    "GitHub is limiting your Copilot requests.",
+    "Wait a few minutes, then try again.",
+    "retry",
+  ],
+  "local-offline": [REFUSALS["local-offline"][0], REFUSALS["local-offline"][1], "retry"],
+  "local-timeout": [REFUSALS["local-timeout"][0], REFUSALS["local-timeout"][1], "retry"],
+  network: [
+    "The connection dropped before Copilot finished.",
+    "Copilot may have finished anyway. Reload the page to check; if the screen isn't there, build it again.",
+    "reload",
+  ],
+  "signed-out": [
+    "You're signed out.",
+    "Reload the page and sign in again, then come back to this template.",
+    "reload",
+  ],
+  "copilot-auth": [
+    "GitHub didn't accept your Copilot sign-in.",
+    "Sign out and sign in again to renew it, then come back to this template.",
+    "wait",
+  ],
+  "bad-origin": ["That request was refused.", "Reload the page and try again.", "reload"],
+  "not-found": [
+    "This template isn't here any more.",
+    "It may have been deleted in another tab. Reload the page to see your templates.",
+    "reload",
+  ],
+  capped: [
+    "You've used your 20 Copilot asks for this hour.",
+    "They come back gradually. Come back to this template later and build it then.",
+    "wait",
+  ],
+  quota: [REFUSALS.quota[0], "Check your usage in GitHub's Copilot settings.", "wait"],
+  policy: [REFUSALS.policy[0], REFUSALS.policy[1], "wait"],
+  "no-copilot": [REFUSALS["no-copilot"][0], REFUSALS["no-copilot"][1], "wait"],
+  "too-long": [
+    "This is too much for Copilot to take in at once.",
+    "Shorten the brief under Details, or ask for a smaller change, then try again.",
+    "retry",
+  ],
+}
+// fails: how many times in a row this has failed on this page. A second failure of the same kind gets different advice.
+function buildProblem(code, { building, fails = 1 } = {}) {
+  const [what, advice, next] = BUILD_PROBLEMS[code === "figma-unreachable" ? "network" : code] ?? [
+    building ? "Copilot couldn't build the screen." : "Copilot couldn't make that change.",
+    "Replica can't tell why. Try again; if it fails again, reload the page.",
+    "retry",
+  ]
+  const again =
+    next === "retry" && fails > 1
+      ? building
+        ? "That's twice in a row. Reload the page and try once more, or add a line above about what matters most on this screen."
+        : "That's twice in a row. Reload the page and try once more, or ask for a smaller change."
+      : advice
+  const kept = building
+    ? "Your template and its picture are saved."
+    : "The screen is unchanged and your request is still in the box."
+  return { what, advice: `${again} ${kept}`, next, reload: next === "reload" || fails > 1 }
+}
+function showBuildProblem(node, problem, retry) {
+  node.replaceChildren(
+    el("strong", { textContent: problem.what }),
+    el("span", { textContent: problem.advice }),
+    el(
+      "div",
+      { className: "figmarow" },
+      problem.next === "retry"
+        ? el("button", {
+            type: "button",
+            className: "btn",
+            textContent: "Try again",
+            onclick: retry,
+          })
+        : null,
+      problem.reload
+        ? el("button", {
+            type: "button",
+            className: "btn",
+            textContent: "Reload the page",
+            onclick: () => location.reload(),
+          })
+        : null,
+    ),
+  )
+}
 async function figmaPost(path, body = {}) {
   try {
     const r = await fetch(`api/figma/${path}`, {
@@ -8682,17 +8826,19 @@ async function figmaPost(path, body = {}) {
     return { ok: false, error: "figma-unreachable" }
   }
 }
-// Import a design: a screenshot or mock-up that Copilot recreates in Primer. (Figma import was removed.)
-function openFigmaImport() {
+// Add a source: a GitHub repository, a link to a page or story, or an image becomes a template Copilot recreates in Primer.
+function openAddSource() {
   const titleId = "importtitle"
   const dialog = el("dialog", { className: "sheet figmasheet", "aria-labelledby": titleId })
   const close = () => {
     dialog.close()
     dialog.remove()
   }
-  const head = el("h2", { id: titleId }, "Import image")
+  const head = el("h2", { id: titleId }, "Add a source")
   head.insertAdjacentHTML("afterbegin", IMAGE_MARK)
   const form = imageImportForm(close)
+  // Closed while a request is in flight: the import still finishes, but nothing moves the page afterwards.
+  dialog.addEventListener("close", () => (form.cancelled = true))
   dialog.append(
     head,
     form,
@@ -8705,7 +8851,7 @@ function openFigmaImport() {
   dialog.addEventListener("close", () => dialog.remove())
   document.body.append(dialog)
   dialog.showModal()
-  form.querySelector("input[type=file]").focus()
+  form.querySelector("#sourcerepo").focus()
 }
 
 // Import image: a PNG or JPEG becomes a template; large pictures are scaled down (longest side 1800px, JPEG) to fit.
@@ -8741,20 +8887,140 @@ const IMAGE_ERRORS = {
   "image-too-big": "That image is too large even after scaling it down. Try a smaller screenshot.",
   "image-bad": "Replica couldn't store that image. Try a PNG or JPEG under 1 MB.",
   "image-no-name": "Give the design a name.",
+  "source-figma":
+    "Figma files need a sign-in Replica doesn't have. In Figma, export the frame as a PNG and choose it under File.",
+  "source-local":
+    "Replica can't reach your computer. Take a screenshot of the page and choose it under File.",
+  "source-bad": "Enter a full link that starts with https://.",
+  "source-unreachable":
+    "Replica couldn't open that page. Check the link is public, or upload a screenshot.",
+  "source-too-big": "That page or image is too large to import. Upload a smaller screenshot.",
+  "source-rate": "You've tried 10 sources this hour. Try again later, or upload an image.",
+  "source-repo-not-found":
+    "Replica can't read that repository or folder. It only reads public repositories for now.",
+  "source-repo-no-picture":
+    "That folder has no PNG or JPEG, and Replica couldn't use the repository's website. Add a link to a page as well.",
+  "source-repo-bad": "Enter the repository as owner/name.",
+  "source-rate-github": "GitHub is rate-limiting requests. Try again in a minute.",
+  "source-signed-out": "Sign in again to read from GitHub.",
+  "source-no-browser": "Link import isn't available here. Upload an image.",
+}
+// A link Replica can never read, spotted before it is sent: the code of the message to show, or "".
+function sourceRefusal(linkText) {
+  if (!linkText) return ""
+  if (/^(https?:\/\/)?([\w-]+\.)*figma\.com(\/|$)/i.test(linkText)) return "source-figma"
+  if (/^(file:|~|\/|[a-z]:\\)/i.test(linkText)) return "source-local"
+  if (/^(https?:\/\/)?(localhost|127\.|0\.0\.0\.0|\[::1\])/i.test(linkText)) return "source-local"
+  return ""
+}
+// What Copilot and Replica will do with the chosen source, as short steps for the review page of Add a source.
+// It describes the import as the server runs it; keep the two in step (src/source-link.ts, src/source-repo.ts).
+function sourcePlan({ f, linkText, repoText, folderText, nameText }) {
+  const build = (context) => [
+    "Copilot recreates the screen in Primer",
+    `Copilot works from the picture${context ? " and the project context" : ""} and rebuilds it with Primer components. Then you can ask for changes or start prototypes from it.`,
+  ]
+  const save = [
+    "Save it as a template",
+    `${nameText ? `Named "${nameText}".` : "Replica names it after the source; you can rename it."} It appears under Templates.`,
+  ]
+  if (f)
+    return {
+      title: "What happens to your image",
+      steps: [
+        [
+          "Prepare the image",
+          `${f.name} is scaled down in your browser if it is large, then uploaded.`,
+        ],
+        save,
+        build(false),
+      ],
+      note: "Uses 1 of your 20 Copilot asks this hour.",
+    }
+  const isImage = /\.(png|jpe?g)([?#].*)?$/i.test(linkText)
+  const gh = isImage
+    ? null
+    : /^(?:https?:\/\/)?(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/tree\/[^/]+(?:\/(.+?))?)?\/?$/i.exec(
+        linkText,
+      )
+  const repoShown = repoText || (gh ? `${gh[1]}/${gh[2]}` : "")
+  const folderShown = folderText || gh?.[3] || ""
+  const page = gh ? "" : linkText
+  let host = page
+  try {
+    host = new URL(/^https?:\/\//i.test(page) ? page : `https://${page}`).host
+  } catch {}
+  const steps = []
+  if (repoShown)
+    steps.push([
+      `Read ${repoShown}`,
+      `With your GitHub sign-in, Replica reads the repository's description, up to 60 file names${folderShown ? ` from ${folderShown}` : ""} and the start of the README. It only reads: nothing is written to the repository.`,
+    ])
+  if (page && isImage) steps.push(["Fetch the image", `From ${host}. It must be a PNG or JPEG.`])
+  else if (page)
+    steps.push([
+      "Take a screenshot of the page",
+      `Replica opens ${host} once, in a clean browser with no sign-in, and takes one picture of the top of the page.`,
+    ])
+  else
+    steps.push([
+      "Find a picture",
+      `The first PNG or JPEG in ${folderShown || "the repository's top folder"}. If there is none, a screenshot of the repository's website.`,
+    ])
+  steps.push(save, build(Boolean(repoShown)))
+  return {
+    title: "What Copilot will do",
+    steps,
+    note: "Uses 1 of your 10 sources and 1 of your 20 Copilot asks this hour. You can go back and change the source first.",
+  }
 }
 function imageImportForm(close) {
+  const prefill = currentRepo === DEMO_REPO ? "" : currentRepo
+  let repoTouched = false
+  const repo = el("input", {
+    id: "sourcerepo",
+    type: "text",
+    className: "input",
+    maxLength: 140,
+    autocomplete: "off",
+    autocapitalize: "off",
+    spellcheck: false,
+    placeholder: "owner/name",
+    value: prefill,
+  })
+  const folder = el("input", {
+    id: "sourcefolder",
+    type: "text",
+    className: "input",
+    maxLength: 300,
+    autocomplete: "off",
+    autocapitalize: "off",
+    spellcheck: false,
+    placeholder: "docs/screens",
+  })
+  folder.setAttribute("list", "sourcefolders") // HTMLInputElement.list is read-only, so el() can't set it
+  const folders = el("datalist", { id: "sourcefolders" })
+  const link = el("input", {
+    id: "sourcelink",
+    type: "text",
+    className: "input",
+    inputMode: "url",
+    maxLength: 2000,
+    autocomplete: "off",
+    autocapitalize: "off",
+    spellcheck: false,
+    placeholder: "https://…",
+  })
   const file = el("input", {
     id: "importfile",
     type: "file",
     className: "input",
     accept: "image/png,image/jpeg",
-    required: true,
   })
   const name = el("input", {
     id: "importname",
     type: "text",
     className: "input",
-    required: true,
     maxLength: 120,
     autocomplete: "off",
     placeholder: "Operations dashboard",
@@ -8767,42 +9033,198 @@ function imageImportForm(close) {
         .replace(/[-_]+/g, " ")
         .slice(0, 120)
   })
+  // Folder suggestions: folders of the typed repository, fetched after a short pause. Failures leave the list empty.
+  let folderTimer = 0,
+    folderSeq = 0
+  const suggestFolders = () => {
+    clearTimeout(folderTimer)
+    const r = repo.value.trim()
+    if (!/^[\w.-]+\/[\w.-]+$/.test(r)) {
+      folderSeq++
+      return folders.replaceChildren()
+    }
+    folderTimer = setTimeout(async () => {
+      const seq = ++folderSeq
+      try {
+        const res = await fetch(
+          `api/repo-context?kind=folders&repo=${encodeURIComponent(r)}&q=${encodeURIComponent(folder.value.trim())}`,
+        ).then((x) => x.json())
+        if (seq !== folderSeq) return
+        folders.replaceChildren(
+          ...(res.items ?? []).filter((i) => i.label).map((i) => el("option", { value: i.label })),
+        )
+      } catch {
+        if (seq === folderSeq) folders.replaceChildren()
+      }
+    }, 250)
+  }
+  repo.addEventListener("input", () => {
+    repoTouched = true
+    suggestFolders()
+  })
+  // Typing a folder means the repository is meant too, prefilled or not.
+  folder.addEventListener("input", () => {
+    repoTouched = true
+    suggestFolders()
+  })
+  folder.addEventListener("focus", suggestFolders)
   const status = el("p", { className: "small figmaerr", role: "alert" })
-  const go = el("button", { type: "submit", className: "btn primary", textContent: "Import image" })
-  const form = el(
-    "form",
+  const go = el("button", { type: "submit", className: "btn primary", textContent: "Continue" })
+  const back = el("button", { type: "button", className: "btn", textContent: "Back", hidden: true })
+  // Two steps: choose the source, then read what Copilot will do with it before anything is sent.
+  const stepSource = el("li", { textContent: "Source" })
+  const stepReview = el("li", { textContent: "Review" })
+  const stepper = el(
+    "ol",
+    { className: "stepper", "aria-label": "Add a source" },
+    stepSource,
+    stepReview,
+  )
+  const fields = el(
+    "div",
     { className: "figmalinkform imageform" },
     el("p", {
       className: "muted small",
       textContent:
-        "Upload a screenshot or mock-up (PNG or JPEG). Copilot reads its layout and recreates it in Primer as a template you can change and start prototypes from.",
+        "Point Replica at a GitHub repository, a link to a web page or Storybook story, or both. Copilot recreates the screen in Primer as a template you can change and start prototypes from.",
     }),
-    el("label", { htmlFor: "importfile", className: "flabel", textContent: "Image" }),
+    el(
+      "div",
+      { className: "figmaconnectrow" },
+      el(
+        "div",
+        { className: "ffield" },
+        el("label", {
+          htmlFor: "sourcerepo",
+          className: "flabel",
+          textContent: "GitHub repository",
+        }),
+        repo,
+      ),
+      el(
+        "div",
+        { className: "ffield" },
+        el("label", { htmlFor: "sourcefolder", className: "flabel", textContent: "Folder" }),
+        folder,
+        folders,
+      ),
+    ),
+    el("p", {
+      className: "muted small",
+      textContent:
+        "Public repositories only, for now. Edit this field to add the repository's context to a link.",
+    }),
+    el("label", { htmlFor: "sourcelink", className: "flabel", textContent: "Link" }),
+    link,
+    el("p", { className: "muted small", textContent: "or" }),
+    el("label", { htmlFor: "importfile", className: "flabel", textContent: "File" }),
     file,
     el("label", { htmlFor: "importname", className: "flabel", textContent: "Name" }),
-    el("div", { className: "figmaconnectrow" }, name, go),
-    status,
+    name,
   )
+  const reviewTitle = el("h3", { className: "plantitle", tabIndex: -1 })
+  const planList = el("ol", { className: "plan" })
+  const planNote = el("p", { className: "muted small" })
+  const review = el("div", { className: "planstep", hidden: true }, reviewTitle, planList, planNote)
+  const form = el(
+    "form",
+    { className: "sourcewizard" },
+    stepper,
+    fields,
+    review,
+    status,
+    el("div", { className: "figmaconnectrow" }, back, go),
+  )
+  // What the person chose, read from the fields. A repository still holding the untouched prefill counts only on
+  // its own: not with a file or a link.
+  const chosen = () => {
+    const f = file.files?.[0]
+    const linkText = link.value.trim()
+    return {
+      f,
+      linkText,
+      repoText: (f || linkText) && !repoTouched ? "" : repo.value.trim(),
+      folderText: folder.value.trim(),
+      nameText: name.value.trim(),
+    }
+  }
+  let reviewing = false
+  const show = (step, message = "") => {
+    reviewing = step === "review"
+    fields.hidden = reviewing
+    review.hidden = !reviewing
+    back.hidden = !reviewing
+    go.disabled = false
+    go.textContent = reviewing ? "Add source" : "Continue"
+    stepSource.classList.toggle("done", reviewing)
+    ;(reviewing ? stepSource : stepReview).removeAttribute("aria-current")
+    ;(reviewing ? stepReview : stepSource).setAttribute("aria-current", "step")
+    status.textContent = message
+  }
+  show("source")
+  back.addEventListener("click", () => {
+    show("source")
+    ;(link.value.trim() ? link : repo).focus()
+  })
   form.addEventListener("submit", async (e) => {
     e.preventDefault()
     status.textContent = ""
-    const f = file.files?.[0]
-    if (!f) return (status.textContent = "Choose an image first.")
+    const c = chosen()
+    if (!reviewing) {
+      if (!c.f && !c.repoText && !c.linkText)
+        return (status.textContent = "Enter a repository or a link, or choose an image.")
+      if (c.f && (c.repoText || c.linkText))
+        return (status.textContent = "Use a file on its own, or a repository and a link.")
+      if (c.f && !c.nameText) return (status.textContent = IMAGE_ERRORS["image-no-name"])
+      // Sources Replica can never read are turned away here, before a try is spent on them.
+      const early = sourceRefusal(c.linkText)
+      if (early) return (status.textContent = IMAGE_ERRORS[early])
+      const plan = sourcePlan(c)
+      reviewTitle.textContent = plan.title
+      planList.replaceChildren(
+        ...plan.steps.map(([title, text]) =>
+          el("li", {}, el("strong", { textContent: title }), el("span", { textContent: text })),
+        ),
+      )
+      planNote.textContent = plan.note
+      show("review")
+      return reviewTitle.focus()
+    }
     go.disabled = true
-    go.textContent = "Preparing the image…"
+    back.disabled = true
     try {
-      const img = await prepareImage(f)
-      go.textContent = "Importing…"
-      const r = await figmaPost("import-image", { name: name.value.trim(), ...img })
+      let r
+      if (c.f) {
+        go.textContent = "Preparing the image…"
+        const img = await prepareImage(c.f)
+        go.textContent = "Importing…"
+        r = await figmaPost("import-image", { name: c.nameText, ...img })
+      } else {
+        go.textContent = "Reading the source…"
+        const body = {
+          repo: c.repoText,
+          folder: c.folderText,
+          link: c.linkText,
+          name: c.nameText,
+        }
+        for (const k of Object.keys(body)) if (!body[k]) delete body[k]
+        // The folder goes with a repository or a GitHub link; a typed folder wins over one in the link.
+        if (!body.repo && !/^(https?:\/\/)?(www\.)?github\.com\//i.test(c.linkText))
+          delete body.folder
+        r = await figmaPost("import-source", body)
+      }
       if (!r.ok) throw new Error(r.error)
-      close()
       toast(`Imported "${r.data.template.name}". Copilot is recreating it.`)
+      if (form.cancelled) return
+      close()
       autoBuildTemplate = r.data.template.id
       location.hash = `#/figma/${r.data.template.id}`
     } catch (error) {
-      status.textContent = IMAGE_ERRORS[error.message] ?? figmaError(error.message)
-      go.disabled = false
-      go.textContent = "Import image"
+      if (form.cancelled) return
+      // Back to the fields, which still hold what was typed, with the reason beside them.
+      back.disabled = false
+      show("source", IMAGE_ERRORS[error.message] ?? figmaError(error.message))
+      ;(c.linkText ? link : c.f ? file : repo).focus()
     }
   })
   return form
@@ -8922,7 +9344,8 @@ function drawFigmaTemplate(page, t, rerender) {
       ? "Add a filter bar above the table"
       : "Optional: anything to change while building it",
   })
-  const changeStatus = el("p", { className: "small figmaerr", role: "status" })
+  const changeStatus = el("div", { className: "small figmafail", role: "alert" })
+  let buildFails = 0
   const apply = el("button", {
     type: "submit",
     className: "btn primary",
@@ -8977,7 +9400,14 @@ function drawFigmaTemplate(page, t, rerender) {
     })
     apply.disabled = false
     apply.textContent = label
-    if (!r.ok) return (changeStatus.textContent = figmaError(r.error))
+    if (!r.ok) {
+      buildFails += 1
+      return showBuildProblem(
+        changeStatus,
+        buildProblem(r.error, { building: !t.screen, fails: buildFails }),
+        () => changeForm.requestSubmit(),
+      )
+    }
     toast(t.screen ? "Copilot changed the template" : "Copilot built the template's screen")
     rerender(r.data.template)
   })
@@ -9043,10 +9473,35 @@ function drawFigmaTemplate(page, t, rerender) {
     value: t.brief ?? "",
   })
   const detailStatus = el("p", { className: "small figmaerr", role: "status" })
+  // Add a source: where the template came from. Read-only rows, text only.
+  const sourceRow = (label, text, href) =>
+    el(
+      "div",
+      { className: "ffield" },
+      el("span", { className: "flabel", textContent: label }),
+      href
+        ? el("a", { href, target: "_blank", rel: "noopener noreferrer", textContent: text })
+        : el("span", { textContent: text }),
+    )
+  const fromRow =
+    typeof t.from === "string" && t.from
+      ? sourceRow("Source link", t.from, t.from.startsWith("https://") ? t.from : null)
+      : null
+  const repoPath = typeof t.fromRepo === "string" ? t.fromRepo.split("/").slice(0, 2) : []
+  const repoRow =
+    repoPath.length === 2 && repoPath.every(Boolean)
+      ? sourceRow(
+          "Repository",
+          t.fromRepo,
+          `https://github.com/${repoPath.map(encodeURIComponent).join("/")}`,
+        )
+      : null
   const details = el(
     "form",
     { className: "figmadetails" },
     el("h2", { className: "sh", textContent: "Details" }),
+    fromRow,
+    repoRow,
     field("Name", name),
     field("Description", desc),
     field("Regions", regions),
@@ -9122,5 +9577,5 @@ function drawFigmaTemplate(page, t, rerender) {
   )
 }
 document.addEventListener("DOMContentLoaded", () =>
-  $("figmaimport")?.addEventListener("click", openFigmaImport),
+  $("figmaimport")?.addEventListener("click", openAddSource),
 )
