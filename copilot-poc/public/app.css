@@ -7434,6 +7434,16 @@ dialog.aicsheet {
   margin: 0;
   font-size: 14px;
 }
+.apphead h3 a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--borderColor-default, #d0d7de);
+  text-underline-offset: 3px;
+}
+.apphead h3 a:hover {
+  color: var(--fgColor-accent);
+  text-decoration-color: currentColor;
+}
 .appform {
   display: grid;
   gap: 6px;

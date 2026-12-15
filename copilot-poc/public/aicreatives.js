@@ -27,6 +27,14 @@ const AIC_WHEN_LABEL = {
   "before-pr": "before the pull request",
 }
 const aicShort = (hash) => String(hash || "").slice(0, 8)
+// The studio's name as a link to its site, for the card headings.
+const aicSiteLink = () =>
+  el("a", {
+    href: "https://aicreatives.io",
+    target: "_blank",
+    rel: "noopener",
+    textContent: "AI Creatives",
+  })
 
 // A template the person applied from AI Creatives, by slug. app.js's templateBy() asks here first.
 window.aicTemplateBy = (slug) => aicTemplates.find((t) => t.slug === slug) ?? null
@@ -89,7 +97,7 @@ async function renderAicSettings(reload = true) {
         el(
           "div",
           { className: "apphead" },
-          el("h3", { textContent: "AI Creatives" }),
+          el("h3", {}, aicSiteLink()),
           el("span", { className: "aicpill aic-new", textContent: "Preferred" }),
         ),
         el("p", {
@@ -306,7 +314,7 @@ async function aicConnected(s) {
       el(
         "div",
         { className: "apphead" },
-        el("h3", { textContent: name }),
+        custom ? el("h3", { textContent: name }) : el("h3", {}, aicSiteLink()),
         el("span", {
           className: custom ? "aicpill" : "aicpill aic-new",
           textContent: custom ? "Custom app" : "Preferred",
