@@ -3081,7 +3081,7 @@ export class CopilotSeat extends Container<Env> {
       id,
       reply: text(out.data.reply, 900),
       note: now.forwardId ? "" : text(out.data.note, 500),
-      actions: cleanProposals(out.data.actions, now),
+      actions: cleanProposals(out.data.actions, now, question),
       setup: receiptOf(out.setup, out.data.applied),
     })
   }

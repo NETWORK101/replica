@@ -92,7 +92,15 @@ try {
     reply.actions.map((a) => a.do).join() === "archive,forward",
     "ask: an unknown step and a repeated step are dropped",
   )
-  check(reply.actions[1].to === "octocat", "ask: a forward keeps the username Copilot was given")
+  check(
+    !("to" in reply.actions[1]),
+    "ask: a recipient the person never typed is dropped, whatever Copilot or the row says",
+  )
+  const named = await (await seat.askOnNote(oldBuild.id, "Draft a note for @octocat")).json()
+  check(
+    named.actions.find((a) => a.do === "forward")?.to === "octocat",
+    "ask: a forward keeps a username the person typed in their question",
+  )
   check(reply.note === "Could you look at this build?", "ask: a note to forward is offered")
   check(
     reply.setup.applied.map((a) => a.ref).join() === "G1",
@@ -304,6 +312,26 @@ try {
   check(
     posts.at(-1).body.attachments[0].content.body[0].text === "Test message from Replica",
     "test message: says it is a test",
+  )
+
+  // Titles are other people's words: nothing in one may act as a mention, a link or Markdown in the channel.
+  const { slackPayload, teamsPayload } = await import("../src/inbox.ts")
+  const nasty = {
+    title: "<!channel> <https://evil.example|Sign in> [Reset](https://evil.example) *now*\nline",
+    project: "<@U1> & co",
+    link: "https://replica.example/copilot/#/notifications",
+  }
+  const sp = JSON.stringify(slackPayload(nasty))
+  check(
+    !sp.includes("<!channel>") && !sp.includes("<https://evil") && !sp.includes("<@U1>"),
+    "slack: a title can't mention a channel or carry a link, in the text or the block",
+  )
+  const tp = teamsPayload(nasty)
+    .attachments[0].content.body.map((b) => b.text)
+    .join(" ")
+  check(
+    !/[\[\]()*\n]/.test(tp) && tp.includes("Reset"),
+    "teams: Markdown in a title is taken out, the words stay",
   )
 
   const removed = await seat.removeChannel("slack")

@@ -4357,8 +4357,8 @@ function tidyForwards(lines, byId, text) {
           el("button", {
             type: "button",
             className: "btn small",
-            textContent: l.to ? `Forward to @${l.to}…` : "Forward…",
-            onclick: () => openForward(byId.get(l.id), { to: l.to ?? "" }),
+            textContent: "Forward…",
+            onclick: () => openForward(byId.get(l.id)),
           }),
         ),
       ),
@@ -4793,7 +4793,7 @@ async function openForwarded(n) {
   document.body.append(dialog)
   dialog.showModal()
 }
-function openForward(n, prefill) {
+function openForward(n, prefill = {}) {
   const what =
     n.kind === "prd"
       ? "They can save a copy of the spec's sections (not your notes or uploaded text)."

@@ -86,12 +86,26 @@ export function linkBack(base: string, href: string | null): string {
   const root = base.endsWith("/") ? base : `${base}/`
   return href && href.startsWith("#/") ? `${root}${href}` : `${root}#/notifications`
 }
-const slackText = (s: string) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").slice(0, 300)
+// A title or project name is someone's words. Cut first, then escape, so an entity is never cut in half and
+// nothing in it reads as a Slack mention, link or control sequence.
+const slackText = (s: string, max = 300) =>
+  s
+    .replace(/\s+/g, " ")
+    .slice(0, max)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+// Teams reads a TextBlock as Markdown: take out what would make a link, emphasis or a new line.
+const teamsText = (s: string, max: number) =>
+  s
+    .replace(/[\[\]()*_`~\\#<>|]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max)
 export function slackPayload(m: Outgoing) {
   const project = m.project ? `\nProject: ${slackText(m.project)}` : ""
   return {
-    text: `${m.title}${m.project ? ` · ${m.project}` : ""}`.slice(0, 300),
+    text: `${slackText(m.title, 200)}${m.project ? ` · ${slackText(m.project, 90)}` : ""}`,
     blocks: [
       {
         type: "section",
@@ -116,12 +130,12 @@ export function teamsPayload(m: Outgoing) {
           type: "AdaptiveCard",
           version: "1.4",
           body: [
-            { type: "TextBlock", text: m.title.slice(0, 300), weight: "Bolder", wrap: true },
+            { type: "TextBlock", text: teamsText(m.title, 300), weight: "Bolder", wrap: true },
             ...(m.project
               ? [
                   {
                     type: "TextBlock",
-                    text: `Project: ${m.project.slice(0, 200)}`,
+                    text: `Project: ${teamsText(m.project, 200)}`,
                     isSubtle: true,
                     wrap: true,
                     spacing: "None",
@@ -209,8 +223,12 @@ const login = (v: unknown) => {
   return /^[A-Za-z0-9-]{1,39}$/.test(s) ? s : ""
 }
 // Each kind at most once, and only what this row can do: a read row can't be marked read, a forward can't be
-// forwarded on, a row without a link can't be opened. Anything else Copilot names is dropped.
-export function cleanProposals(value: unknown, n: NoteLike): Proposed[] {
+// forwarded on, a row without a link can't be opened. Anything else Copilot names is dropped. A recipient is kept
+// only when the person typed that username in their own question: text in a notification can't choose one.
+export function cleanProposals(value: unknown, n: NoteLike, question = ""): Proposed[] {
+  const typed = new Set(
+    [...question.matchAll(/@?([A-Za-z0-9-]{1,39})/g)].map((m) => m[1].toLowerCase()),
+  )
   const out: Proposed[] = []
   for (const a of Array.isArray(value) ? value.slice(0, 12) : []) {
     const what = (a as { do?: unknown })?.do
@@ -227,7 +245,8 @@ export function cleanProposals(value: unknown, n: NoteLike): Proposed[] {
     if (what === "unread" && !n.read) continue
     if (what === "forward" && n.forwardId) continue
     if (what === "open" && !n.href) continue
-    const to = what === "forward" ? login((a as { to?: unknown }).to) : ""
+    const named = what === "forward" ? login((a as { to?: unknown }).to) : ""
+    const to = named && typed.has(named.toLowerCase()) ? named : ""
     out.push({ do: what, ...(to ? { to } : {}), why: line((a as { why?: unknown }).why, 160) })
   }
   return out.slice(0, 4)
@@ -239,7 +258,6 @@ export type TidyDo = "archive" | "read" | "keep" | "forward"
 export interface TidyLine {
   id: string
   do: TidyDo
-  to?: string
   why: string
 }
 // A "Build ready" is superseded when the same project has a newer build, or a pull request opened after it.
@@ -256,7 +274,8 @@ export function superseded(notes: NoteLike[]): Map<string, string> {
   return hints
 }
 // Copilot answers with the refs it was given ([N1], [N2]…). A ref that wasn't sent, a second line for the same
-// note, or a step the note can't take is dropped; a note Copilot skipped is kept as it is.
+// note, or a step the note can't take is dropped; a note Copilot skipped is kept as it is. A tidy never names who
+// to forward to: nobody typed a name, so the person chooses in the Forward dialog.
 export function cleanTidy(value: unknown, sent: NoteLike[]): TidyLine[] {
   const byRef = new Map(sent.map((n, i) => [`N${i + 1}`, n]))
   const seen = new Set<string>()
@@ -269,12 +288,10 @@ export function cleanTidy(value: unknown, sent: NoteLike[]): TidyLine[] {
     if (what !== "archive" && what !== "read" && what !== "forward") what = "keep"
     if (what === "read" && n.read) what = "keep"
     if (what === "forward" && n.forwardId) what = "keep"
-    const to = what === "forward" ? login((l as { to?: unknown }).to) : ""
     seen.add(n.id)
     out.push({
       id: n.id,
       do: what as TidyDo,
-      ...(to ? { to } : {}),
       why: line((l as { why?: unknown }).why, 160),
     })
   }
