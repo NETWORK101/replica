@@ -29,6 +29,22 @@ import {
   type AicTemplate,
 } from "./aicreatives"
 import { withRecovery } from "./seat-recovery"
+import {
+  CHANNEL_TYPES,
+  TIDY_MAX,
+  channelPayload,
+  channelUrl,
+  channelView,
+  cleanKinds,
+  cleanProposals,
+  cleanTidy,
+  linkBack,
+  noteFacts,
+  superseded,
+  type ChannelMeta,
+  type ChannelType,
+  type Outgoing,
+} from "./inbox"
 
 interface Env {
   COPILOT_SEAT: DurableObjectNamespace<CopilotSeat>
@@ -642,6 +658,50 @@ export default {
           })
         if (out.preview) await seat(env, login).track("prototype_forwarded", null)
         return json(200, { forwarded: true, to })
+      }
+      // Copilot in the inbox: it proposes, the person applies (docs/project-rules.md, "Inbox and channels").
+      if (/^\/api\/notes\/(ask|tidy|tidy\/apply|tidy\/undo)$/.test(path)) {
+        if (request.method !== "POST") return json(405, { error: "method" })
+        if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
+        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+        if (path === "/api/notes/ask")
+          return seat(env, login).askOnNote(
+            typeof body.id === "string" ? body.id.slice(0, 40) : "",
+            typeof body.ask === "string" ? body.ask.slice(0, 2000) : "",
+          )
+        if (path === "/api/notes/tidy")
+          return seat(env, login).tidyInbox(
+            Array.isArray(body.ids)
+              ? body.ids.filter((x): x is string => typeof x === "string").slice(0, 200)
+              : [],
+          )
+        if (path === "/api/notes/tidy/apply")
+          return json(200, await seat(env, login).applyTidy(body.lines))
+        const undone = await seat(env, login).undoTidy(
+          typeof body.token === "string" ? body.token.slice(0, 40) : "",
+        )
+        return json("error" in undone ? 409 : 200, undone)
+      }
+      // Notification channels: a Slack or Teams webhook the person pastes. The address is never sent back.
+      if (path === "/api/channels" && request.method === "GET")
+        return json(200, await seat(env, login).listChannels())
+      if (/^\/api\/channels(\/remove|\/test)?$/.test(path)) {
+        if (request.method !== "POST") return json(405, { error: "method" })
+        if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
+        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+        const type = body.type === "slack" || body.type === "teams" ? body.type : null
+        if (!type) return json(400, { error: "bad-type" })
+        const home = `${url.origin}${base}/`
+        if (path === "/api/channels/remove")
+          return json(200, await seat(env, login).removeChannel(type))
+        const out =
+          path === "/api/channels/test"
+            ? await seat(env, login).testChannel(type, home)
+            : await seat(env, login).saveChannel(type, body.url, body.kinds, home)
+        return json(
+          "error" in out ? (out.error === "rate" ? 429 : path.endsWith("/test") ? 502 : 400) : 200,
+          out,
+        )
       }
       const fwd = /^\/api\/forwards\/([\w-]{8,40})(?:\/(save|block))?$/.exec(path)
       if (fwd) {
@@ -1275,6 +1335,10 @@ export class CopilotSeat extends Container<Env> {
       "aic-key",
       "aic-link",
       "app-custom",
+      "channel-slack",
+      "channel-teams",
+      "note-channels",
+      "tidy-undo",
     ])
     await this.retireSeat()
     await this.ctx.storage.put("github-id", githubId)
@@ -2878,6 +2942,11 @@ export class CopilotSeat extends Container<Env> {
         .filter((x): x is string => Boolean(x))
         .map((id) => `fwd:${id}`)
       if (gone.length) await this.ctx.storage.delete(gone)
+      // The note is saved; Slack and Teams hear about it afterwards, and a failure there changes nothing here.
+      const sending = this.deliverNote(notes[0]).catch(() => {})
+      const later = (this.ctx as { waitUntil?: (p: Promise<unknown>) => void }).waitUntil
+      if (later) later.call(this.ctx, sending)
+      else await sending
     } catch (error) {
       console.log("note: not saved", (error as Error)?.name ?? "error")
     }
@@ -2950,6 +3019,275 @@ export class CopilotSeat extends Container<Env> {
     await this.ctx.storage.put("notes", notes)
     return this.listNotes()
   }
+  // ---- Copilot in the inbox (src/inbox.ts; docs/project-rules.md, "Inbox and channels") ----
+  // Copilot is told what one row shows and proposes next steps. Nothing is changed, forwarded or sent here: each
+  // proposal comes back as data, and the app shows it as a button the person presses.
+  private async inboxCopilot(
+    path: "/inbox/ask" | "/inbox/tidy",
+    body: Record<string, unknown>,
+    repo: string | undefined,
+    message: string,
+  ): Promise<
+    { ok: true; data: Record<string, unknown>; setup: TeamSetup } | { ok: false; reply: Response }
+  > {
+    const token = await this.token()
+    if (!token) return { ok: false, reply: json(401, { error: "signed-out" }) }
+    if (!(await this.takeAsk())) return { ok: false, reply: json(429, { error: "capped" }) }
+    const setup = await this.teamSetup(repo, ["Product"], message)
+    const reply = await this.copilotFetch(
+      new Request(`https://seat${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          ...body,
+          team: [setup.text, setup.use].filter(Boolean).join("\n\n"),
+        }),
+      }),
+      8080,
+    )
+    if (!reply.ok) return { ok: false, reply: new Response(reply.body, reply) }
+    const data = (await reply.json().catch(() => null)) as Record<string, unknown> | null
+    return data
+      ? { ok: true, data, setup }
+      : { ok: false, reply: json(502, { error: "unreadable" }) }
+  }
+  private async linkedSession(n: Note) {
+    const s = n.project ? await this.getSession(n.project.id) : null
+    return s as (Session & { repo?: string }) | null
+  }
+  async askOnNote(id: string, ask: string): Promise<Response> {
+    const question = ask.replace(/\s+/g, " ").trim().slice(0, 600)
+    const note = (await this.notes()).find((n) => n.id === id)
+    if (!note) return json(404, { error: "not-found" })
+    if (!question) return json(400, { error: "bad-ask" })
+    const linked = await this.linkedSession(note)
+    const out = await this.inboxCopilot(
+      "/inbox/ask",
+      { item: noteFacts(note, linked), ask: question },
+      linked?.repo,
+      question,
+    )
+    if (!out.ok) return out.reply
+    // The note may have changed while Copilot answered: proposals are checked against it as it is now.
+    const now = (await this.notes()).find((n) => n.id === id)
+    if (!now) return json(404, { error: "not-found" })
+    const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "")
+    return json(200, {
+      id,
+      reply: text(out.data.reply, 900),
+      note: now.forwardId ? "" : text(out.data.note, 500),
+      actions: cleanProposals(out.data.actions, now),
+      setup: receiptOf(out.setup, out.data.applied),
+    })
+  }
+  // One ask over the notifications the person is looking at: the newest TIDY_MAX of their own inbox. Ids that
+  // aren't in the inbox are ignored, and Copilot only ever sees refs ([N1]…), never the ids.
+  async tidyInbox(ids: string[]): Promise<Response> {
+    const wanted = new Set(ids)
+    const all = (await this.notes()).filter((n) => !n.archived)
+    const mine = all.filter((n) => wanted.has(n.id))
+    if (!mine.length) return json(400, { error: "nothing-to-tidy" })
+    const sent = mine.slice(0, TIDY_MAX)
+    const hints = superseded(all)
+    const items = []
+    for (const [i, n] of sent.entries())
+      items.push({
+        ref: `N${i + 1}`,
+        facts: noteFacts(n, await this.linkedSession(n)),
+        ...(hints.has(n.id) ? { hint: hints.get(n.id) } : {}),
+      })
+    const out = await this.inboxCopilot("/inbox/tidy", { items }, undefined, "")
+    if (!out.ok) return out.reply
+    const still = new Set((await this.notes()).filter((n) => !n.archived).map((n) => n.id))
+    return json(200, {
+      summary: typeof out.data.summary === "string" ? out.data.summary.trim().slice(0, 200) : "",
+      lines: cleanTidy(out.data.lines, sent).filter((l) => still.has(l.id)),
+      sent: sent.length,
+      total: mine.length,
+      setup: receiptOf(out.setup, out.data.applied),
+    })
+  }
+  // The person's ticks, applied in one go. Only archive and mark read happen here (forwarding is always its own
+  // dialog), only to notes in this inbox, and the earlier state is kept so the batch can be undone.
+  async applyTidy(lines: unknown) {
+    const wanted = new Map<string, "archive" | "read">()
+    for (const l of Array.isArray(lines) ? lines.slice(0, 200) : []) {
+      const { id, do: what } = (l ?? {}) as { id?: unknown; do?: unknown }
+      if (typeof id === "string" && (what === "archive" || what === "read")) wanted.set(id, what)
+    }
+    const notes = await this.notes()
+    const before: { id: string; read: boolean; archived: boolean }[] = []
+    let archived = 0
+    for (const n of notes) {
+      const what = wanted.get(n.id)
+      if (!what || n.archived || (what === "read" && n.read)) continue
+      before.push({ id: n.id, read: n.read, archived: n.archived })
+      if (what === "archive") ((n.archived = true), archived++)
+      n.read = true
+    }
+    if (!before.length)
+      return { applied: 0, archived: 0, read: 0, undo: null, ...(await this.listNotes()) }
+    const undo = crypto.randomUUID().slice(0, 12)
+    await this.ctx.storage.put("notes", notes)
+    await this.ctx.storage.put("tidy-undo", { token: undo, at: Date.now(), before })
+    return {
+      applied: before.length,
+      archived,
+      read: before.length - archived,
+      undo,
+      ...(await this.listNotes()),
+    }
+  }
+  async undoTidy(token: string) {
+    const kept = await this.ctx.storage.get<{
+      token: string
+      before: { id: string; read: boolean; archived: boolean }[]
+    }>("tidy-undo")
+    if (!kept || kept.token !== token) return { error: "nothing-to-undo" }
+    const was = new Map(kept.before.map((b) => [b.id, b]))
+    const notes = await this.notes()
+    let restored = 0
+    for (const n of notes) {
+      const b = was.get(n.id)
+      if (!b) continue
+      n.read = b.read
+      n.archived = b.archived
+      restored++
+    }
+    await this.ctx.storage.put("notes", notes)
+    await this.ctx.storage.delete("tidy-undo")
+    return { restored, ...(await this.listNotes()) }
+  }
+
+  // ---- Notification channels: Slack and Microsoft Teams webhooks (src/inbox.ts; same rules) ----
+  // The address is a secret: sealed with TOKEN_KEY like the Figma token, never returned and never logged. What the
+  // person sees afterwards is its host and last 4 characters.
+  private async seal(text: string) {
+    const iv = crypto.getRandomValues(new Uint8Array(12))
+    const sealed = await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv },
+      await aesKey(this.env),
+      encoder.encode(text),
+    )
+    return `${b64url(iv)}.${b64url(sealed)}`
+  }
+  private async unseal(sealed: string) {
+    const [iv, data] = sealed.split(".")
+    const plain = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: fromB64url(iv) },
+      await aesKey(this.env),
+      fromB64url(data),
+    )
+    return new TextDecoder().decode(plain)
+  }
+  private async channels(): Promise<Partial<Record<ChannelType, ChannelMeta>>> {
+    return (await this.ctx.storage.get("note-channels")) ?? {}
+  }
+  async listChannels() {
+    const all = await this.channels()
+    return { slack: channelView(all.slack), teams: channelView(all.teams) }
+  }
+  // A new address, or new kinds for the one already saved.
+  async saveChannel(type: ChannelType, url: unknown, kinds: unknown, base: string) {
+    const all = await this.channels()
+    if (typeof url === "string" && url.trim()) {
+      const checked = channelUrl(type, url)
+      if ("error" in checked) return checked
+      await this.ctx.storage.put(`channel-${type}`, await this.seal(checked.url))
+      all[type] = {
+        host: checked.host,
+        tail: checked.tail,
+        kinds: cleanKinds(kinds),
+        base,
+        since: Date.now(),
+      }
+    } else if (all[type]) all[type] = { ...all[type]!, kinds: cleanKinds(kinds), base }
+    else return { error: "bad-url" }
+    await this.ctx.storage.put("note-channels", all)
+    return this.listChannels()
+  }
+  async removeChannel(type: ChannelType) {
+    const all = await this.channels()
+    delete all[type]
+    await this.ctx.storage.delete(`channel-${type}`)
+    await this.ctx.storage.put("note-channels", all)
+    return this.listChannels()
+  }
+  // The only place a webhook is called. Tests replace this with a stand-in; nothing else reaches the network.
+  channelFetch(url: string, init: RequestInit): Promise<Response> {
+    return fetch(url, init)
+  }
+  // One POST: no redirects followed, 4 seconds at most. Returns a short reason on failure, never the address.
+  private async postToChannel(type: ChannelType, message: Outgoing): Promise<string | null> {
+    try {
+      const sealed = await this.ctx.storage.get<string>(`channel-${type}`)
+      if (!sealed) return "not-set"
+      const checked = channelUrl(type, await this.unseal(sealed))
+      if ("error" in checked) return "not-allowed"
+      const r = await this.channelFetch(checked.url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(channelPayload(type, message)),
+        redirect: "manual",
+        signal: AbortSignal.timeout(4000),
+      })
+      if (r.status >= 300 && r.status < 400) return "redirect"
+      return r.ok ? null : `status-${r.status}`
+    } catch (error) {
+      return (error as Error)?.name === "TimeoutError" ? "timeout" : "unreachable"
+    }
+  }
+  private async recordDeliveries(results: [ChannelType, string | null][]) {
+    if (!results.length) return
+    const all = await this.channels()
+    for (const [type, failed] of results) {
+      const m = all[type]
+      if (!m) continue
+      if (failed) m.lastFail = { at: Date.now(), reason: failed }
+      else ((m.lastOk = Date.now()), delete m.lastFail)
+    }
+    await this.ctx.storage.put("note-channels", all)
+  }
+  // What goes out is the row's title, its project name and a link back. Never the text line, which can quote a
+  // brief or a teammate's message. A forward links to the inbox, not to what was forwarded.
+  private async deliverNote(note: Note) {
+    const all = await this.channels()
+    const results: [ChannelType, string | null][] = []
+    await Promise.all(
+      CHANNEL_TYPES.map(async (type) => {
+        const m = all[type]
+        if (!m || !(m.kinds as string[]).includes(note.kind)) return
+        results.push([
+          type,
+          await this.postToChannel(type, {
+            title: note.title,
+            project: note.project?.title ?? "",
+            link: linkBack(m.base, note.kind === "forward" ? null : note.href),
+          }),
+        ])
+      }),
+    )
+    await this.recordDeliveries(results)
+  }
+  async testChannel(type: ChannelType, base: string) {
+    if (!(await this.channels())[type]) return { error: "not-set" }
+    const hour = Math.floor(Date.now() / 3600_000)
+    const used = (await this.ctx.storage.get<{ hour: number; n: number }>("channel-tests")) ?? {
+      hour,
+      n: 0,
+    }
+    const count = used.hour === hour ? used.n : 0
+    if (count >= 10) return { error: "rate" }
+    await this.ctx.storage.put("channel-tests", { hour, n: count + 1 })
+    const failed = await this.postToChannel(type, {
+      title: "Test message from Replica",
+      project: "",
+      link: linkBack(base, "#/settings/channels"),
+    })
+    await this.recordDeliveries([[type, failed]])
+    return failed ? { error: failed, ...(await this.listChannels()) } : await this.listChannels()
+  }
+
   // Forwards arrive as pending items, under the recipient's own limits: 50 waiting, 10 a day from one sender, 60 KB each.
   async receiveForward(
     from: string,
@@ -4556,6 +4894,8 @@ const CREDENTIAL_KEYS = new Set([
   "token",
   "figma-token",
   "aic-key",
+  "channel-slack",
+  "channel-teams",
   "agent-tokens",
   "session-generation",
   "seat-generation",

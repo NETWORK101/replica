@@ -29,6 +29,8 @@ const STEPS = new Set([
   "/learn",
   "/remember",
   "/hooks",
+  "/inbox/ask",
+  "/inbox/tidy",
 ])
 const say = (line) => console.log(`[replica-local] ${line}`)
 

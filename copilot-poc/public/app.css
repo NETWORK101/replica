@@ -7582,3 +7582,374 @@ dialog.aicsheet {
   width: 100%;
   scrollbar-gutter: stable;
 }
+
+/* ---- Copilot in the inbox: a panel under the row, a tidy plan above the list ---- */
+.notepanel .note {
+  flex-wrap: wrap;
+}
+.note.asking {
+  background: var(--bgColor-muted, var(--hover));
+}
+.askbtn .ic,
+#notestidy .ic,
+.tidyhead .ic {
+  width: 14px;
+  height: 14px;
+  color: var(--fgColor-accent, #0969da);
+}
+.askbtn,
+#notestidy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.askbtn[aria-expanded="true"],
+#notestidy[aria-expanded="true"] {
+  border-color: var(--borderColor-accent-emphasis, #0969da);
+}
+.askpanel {
+  flex: 0 0 calc(100% - 30px);
+  box-sizing: border-box;
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+  margin: 4px 0 0 30px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.askchips,
+.chkinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.askchips .sugg,
+.chkinds .sugg {
+  font-size: 13px;
+  color: var(--fg);
+}
+.askchips .sugg:focus-visible,
+.chkinds .sugg:focus-visible {
+  outline: 2px solid var(--borderColor-accent-emphasis, #0969da);
+  outline-offset: 2px;
+}
+.askform {
+  display: flex;
+  gap: 8px;
+}
+.askinput,
+.churl {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 13.5px;
+}
+.askform .btn,
+.chrow .btn {
+  min-height: 32px;
+  padding: 0 12px;
+}
+.askout:empty {
+  display: none;
+}
+.askbusy {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+.askbusy::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--fgColor-accent, #0969da);
+  animation: askpulse 1s ease-in-out infinite;
+}
+@keyframes askpulse {
+  50% {
+    opacity: 0.25;
+    transform: scale(0.7);
+  }
+}
+.askanswer {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--bgColor-muted, var(--hover));
+}
+.askanswer h4,
+.askanswer h5,
+.askanswer p {
+  margin: 0;
+}
+.askanswer h4 {
+  font-size: 13px;
+}
+.askanswer h5,
+.chlabel,
+.tidylegend,
+.tidygroup legend,
+.tidygroup summary {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.askanswer h5 {
+  margin-bottom: 6px;
+}
+.askasked {
+  font-size: 12px;
+}
+.askreply {
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.asknote {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.asknote h5 {
+  margin: 0;
+}
+.asknote p {
+  font-size: 13.5px;
+  white-space: pre-wrap;
+}
+.asksteps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.asksteps li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.askwhy {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.askanswer .applied {
+  margin: 0;
+}
+.askfoot {
+  margin: 0;
+  font-size: 12px;
+}
+.fwddraft {
+  margin: -4px 0 0;
+  font-size: 12px;
+}
+
+.tidy {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bgColor-muted, var(--hover));
+}
+.tidy[hidden] {
+  display: none;
+}
+.tidy > p {
+  margin: 0;
+}
+.tidyhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tidyhead h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+}
+.tidyhead h2:focus-visible {
+  outline: 2px solid var(--borderColor-accent-emphasis, #0969da);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.tidysummary {
+  font-size: 14px;
+}
+.tidygroup {
+  min-width: 0;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  display: grid;
+  gap: 2px;
+}
+.tidygroup legend {
+  padding: 0 4px;
+}
+.tidylegend {
+  margin: 0 0 4px;
+}
+.tidygroup summary {
+  cursor: pointer;
+}
+.tidylines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.tidyline {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 4px;
+  border-radius: 6px;
+}
+label.tidyline {
+  cursor: pointer;
+}
+label.tidyline:hover {
+  background: var(--hover);
+}
+.tidyline input {
+  margin: 3px 0 0;
+  flex: none;
+}
+.tidytext {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  font-size: 13.5px;
+}
+.tidytext strong {
+  font-weight: 600;
+}
+.tidytext .chip {
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 12px;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tidytext small {
+  flex: 0 0 100%;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.tidyfoot,
+.tidydone {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.tidyfoot .faint {
+  font-size: 12px;
+}
+.tidydone p {
+  margin: 0;
+  font-size: 14px;
+}
+
+/* ---- Settings: notification channels ---- */
+.chlist {
+  display: grid;
+  gap: 12px;
+  max-width: 640px;
+  margin-top: 16px;
+}
+.chcard {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.chcard p {
+  margin: 0;
+}
+.chhead {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.chhead h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.chaddr {
+  font-family: var(--fontStack-monospace, monospace);
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.chkinds .sugg[aria-pressed="true"]::before {
+  content: "✓";
+  font-size: 12px;
+}
+.chstatus {
+  font-size: 13px;
+  color: var(--muted);
+}
+.chstatus.bad {
+  color: var(--fgColor-danger, var(--danger));
+}
+.chform {
+  display: grid;
+  gap: 6px;
+}
+.chform .faint {
+  font-size: 12px;
+}
+.chrow,
+.chacts {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+@media (max-width: 640px) {
+  .askpanel {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+  .askform {
+    flex-wrap: wrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .askbusy::after {
+    animation: none;
+  }
+}
+.askpanel [aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
+}

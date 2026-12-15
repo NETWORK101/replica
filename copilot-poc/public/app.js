@@ -3618,7 +3618,9 @@ function wireFeedback() {
 // ---------- Notifications: an inbox grouped by project; read, archive, forward ----------
 let noteBox = "inbox",
   noteProject = "all",
-  noteData = null
+  noteData = null,
+  noteAsk = null, // { id, panel }: the row Copilot is being asked about
+  noteTidy = null // Copilot's tidy plan while it is on screen
 const NOTE_ICON = {
   build: "#i-build",
   pr: "#i-pr",
@@ -3704,6 +3706,12 @@ function drawNotes() {
   }
   $("notecount").textContent =
     `${shown.length} ${noteBox === "archived" ? "archived" : "notification"}${shown.length === 1 ? "" : "s"}`
+  // The Copilot panel belongs to a row in the inbox; it closes when that row leaves the list.
+  if (noteAsk && !(noteBox === "inbox" && shown.some((n) => n.id === noteAsk.id))) noteAsk = null
+  $("notestidy").hidden = noteBox === "archived" || !shown.length
+  $("notestidy").setAttribute("aria-expanded", String(Boolean(noteTidy)))
+  $("notetidy").hidden = noteBox === "archived" || !noteTidy
+  if (noteTidy) drawTidy()
   $("notesread").hidden = noteBox === "archived" || !shown.some((n) => !n.read)
   $("notesarchive").hidden = noteBox === "archived" || !shown.some((n) => n.read)
   const when = (t) =>
@@ -3746,15 +3754,33 @@ function drawNotes() {
               textContent: label,
               onclick: fn,
             })
+          const asking = noteAsk?.id === n.id
+          const askBtn =
+            noteBox === "archived"
+              ? null
+              : el(
+                  "button",
+                  {
+                    type: "button",
+                    className: "btn small askbtn",
+                    "aria-expanded": String(asking),
+                    "aria-controls": `ask-${n.id}`,
+                    onclick: () => toggleAsk(n),
+                  },
+                  svgUse("#i-sparkle"),
+                  "Ask Copilot",
+                )
+          if (askBtn) motion.press(askBtn)
           return el(
             "li",
-            { className: `note${n.read ? "" : " unread"}` },
+            { className: `note${n.read ? "" : " unread"}${asking ? " asking" : ""}` },
             el("span", { className: "notedot", "aria-hidden": "true" }),
             svgUse(NOTE_ICON[n.kind] ?? "#i-message"),
             body,
             el(
               "div",
               { className: "noteacts" },
+              askBtn,
               n.forwardId && noteBox !== "archived" ? act("Open", () => openForwarded(n)) : null,
               noteBox === "archived"
                 ? act("Restore", () => noteUpdate([n.id], { archived: false }))
@@ -3779,6 +3805,7 @@ function drawNotes() {
                   )
                 : act("Archive", () => noteUpdate([n.id], { archived: true })),
             ),
+            asking ? noteAsk.panel : null,
           )
         })
       : [
@@ -3789,6 +3816,702 @@ function drawNotes() {
         ]),
   )
 }
+// ---------- Copilot in the inbox: it proposes, the person applies (docs/project-rules.md, "Inbox and channels") ----------
+// One panel at a time, under the row it is about. The panel is kept across redraws so Copilot's answer stays put
+// (and stays announced) while the list around it changes.
+const QUICK_ASKS = ["Review this", "What should I do next?", "Draft a note to forward"]
+const OPEN_WORDS = { build: "Open the build", pr: "Open the pull request", prd: "Open the spec" }
+const askError = (code) =>
+  code === "not-found"
+    ? "That notification is no longer in your inbox."
+    : (REFUSALS[code]?.join(" ") ?? "Copilot couldn't answer. Try again.")
+function toggleAsk(n) {
+  if (noteAsk?.id === n.id) {
+    noteAsk = null
+    drawNotes()
+    document.querySelector(`[aria-controls="ask-${n.id}"]`)?.focus()
+    return
+  }
+  noteAsk = { id: n.id, panel: askPanel(n.id) }
+  drawNotes()
+  motion.enter(noteAsk.panel, { from: 6 })
+  noteAsk.panel.querySelector("input")?.focus()
+}
+function askPanel(id) {
+  const current = () => noteData?.notes.find((n) => n.id === id)
+  const first = current()
+  const input = el("input", {
+    type: "text",
+    id: `askq-${id}`,
+    className: "askinput",
+    maxLength: 600,
+    autocomplete: "off",
+    placeholder: "Ask about this notification",
+  })
+  const send = el("button", { type: "submit", className: "btn small primary", textContent: "Ask" })
+  // Replies land here. It is a live region, so a screen reader hears "Copilot says…" when the answer arrives.
+  const out = el("div", { className: "askout", "aria-live": "polite" })
+  const chips = el(
+    "div",
+    { className: "askchips", role: "group", "aria-label": "Quick asks" },
+    ...QUICK_ASKS.filter((q) => !(first?.forwardId && /forward/.test(q))).map((q) => {
+      const chip = el("button", {
+        type: "button",
+        className: "sugg",
+        textContent: q,
+        onclick: () => ask(q),
+      })
+      motion.press(chip)
+      return chip
+    }),
+  )
+  // While Copilot answers, the controls ignore presses but stay focusable, so keyboard focus isn't dropped.
+  let busy = false
+  const controls = () => [send, ...chips.querySelectorAll("button")]
+  const setBusy = (on) => {
+    busy = on
+    controls().forEach((c) => c.setAttribute("aria-disabled", String(on)))
+  }
+  async function ask(text) {
+    const question = text.trim()
+    if (busy) return
+    if (!question) return input.focus()
+    setBusy(true)
+    out.replaceChildren(
+      el("p", { className: "askbusy", textContent: "Copilot is reading this notification…" }),
+    )
+    const r = await fetch("api/notes/ask", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id, ask: question }),
+    }).catch(() => null)
+    const body = r ? await r.json().catch(() => ({})) : {}
+    setBusy(false)
+    if (!r?.ok) {
+      out.replaceChildren(el("p", { className: "kerr", textContent: askError(body.error) }))
+      return
+    }
+    input.value = ""
+    const answer = answerBlock(question, body)
+    out.replaceChildren(answer)
+    motion.enter(answer, { from: 6 })
+  }
+  // Every step Copilot proposes is a button. Pressing it is the only thing that changes the inbox or sends anything.
+  const step = (a, note) => {
+    const n = current()
+    if (!n) return null
+    const why = a.why ? el("span", { className: "askwhy", textContent: a.why }) : null
+    const button = (label, fn) => {
+      const b = el("button", { type: "button", className: "btn small", textContent: label })
+      b.onclick = fn
+      motion.press(b)
+      return b
+    }
+    const control =
+      a.do === "open"
+        ? el("a", {
+            className: "btn small",
+            href: n.href,
+            textContent: OPEN_WORDS[n.kind] ?? "Open it",
+            ...(/^https?:/.test(n.href ?? "") ? { target: "_blank", rel: "noopener" } : {}),
+          })
+        : a.do === "forward"
+          ? button(a.to ? `Forward to @${a.to}…` : "Forward…", () =>
+              openForward(current() ?? n, { to: a.to ?? "", message: note }),
+            )
+          : a.do === "archive"
+            ? button("Archive", () => {
+                noteUpdate([id], { archived: true })
+                toast("Archived")
+              })
+            : button(a.do === "read" ? "Mark read" : "Mark unread", (e) => {
+                e.currentTarget.disabled = true
+                noteUpdate([id], { read: a.do === "read" })
+              })
+    return el("li", {}, control, why)
+  }
+  const answerBlock = (question, body) => {
+    const names = (body.setup?.applied ?? []).map((a) => a.name).filter(Boolean)
+    const steps = (body.actions ?? []).map((a) => step(a, body.note)).filter(Boolean)
+    const n = current()
+    return el(
+      "div",
+      { className: "askanswer" },
+      el("p", { className: "askasked faint", textContent: `You asked: ${question}` }),
+      el("h4", { textContent: "Copilot says" }),
+      el("p", { className: "askreply", textContent: body.reply || "Copilot had nothing to add." }),
+      body.note && n && !n.forwardId
+        ? el(
+            "div",
+            { className: "asknote" },
+            el("h5", { textContent: "A note you could send" }),
+            el("p", { textContent: body.note }),
+            el("button", {
+              type: "button",
+              className: "btn small",
+              textContent: "Forward with this note…",
+              onclick: () => openForward(current() ?? n, { message: body.note }),
+            }),
+          )
+        : null,
+      steps.length
+        ? el(
+            "div",
+            {},
+            el("h5", { textContent: "Copilot suggests" }),
+            el("ul", { className: "asksteps" }, ...steps),
+          )
+        : null,
+      names.length
+        ? el(
+            "p",
+            { className: "applied" },
+            "Copilot says it applied",
+            ...names.slice(0, 4).map((name) => el("b", { textContent: name })),
+          )
+        : null,
+    )
+  }
+  return el(
+    "section",
+    { className: "askpanel", id: `ask-${id}`, "aria-label": "Ask Copilot about this notification" },
+    chips,
+    el(
+      "form",
+      {
+        className: "askform",
+        onsubmit: (e) => {
+          e.preventDefault()
+          ask(input.value)
+        },
+      },
+      el("label", { className: "sr", htmlFor: `askq-${id}`, textContent: "Your question" }),
+      input,
+      send,
+    ),
+    out,
+    el("p", {
+      className: "askfoot faint",
+      textContent:
+        "Copilot sees only what this row shows. Nothing is changed, forwarded or sent until you press a button.",
+    }),
+  )
+}
+
+// Tidy with Copilot: one ask over the notifications on screen. Copilot returns a plan; the person edits the ticks
+// and presses Apply. Archive and mark read are applied together and can be undone; a forward is always its own dialog.
+const TIDY_GROUPS = [
+  ["archive", "Archive"],
+  ["read", "Mark read"],
+  ["forward", "Forward to a teammate"],
+  ["keep", "Keep in the inbox"],
+]
+const shownNotes = () => {
+  const inBox = (noteData?.notes ?? []).filter((n) => !n.archived)
+  return noteProject === "all"
+    ? inBox
+    : noteProject === "none"
+      ? inBox.filter((n) => !n.project)
+      : inBox.filter((n) => n.project?.id === noteProject)
+}
+const tidySay = (text) => {
+  $("tidystatus").textContent = text
+}
+async function startTidy() {
+  const ids = shownNotes().map((n) => n.id)
+  if (!ids.length) return
+  noteTidy = { phase: "busy", count: ids.length }
+  $("notestidy").disabled = true
+  tidySay("Copilot is reading your inbox.")
+  drawNotes()
+  motion.enter($("notetidy"), { from: 6 })
+  const r = await fetch("api/notes/tidy", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ids }),
+  }).catch(() => null)
+  const body = r ? await r.json().catch(() => ({})) : {}
+  $("notestidy").disabled = false
+  if (!noteTidy) return // dismissed while Copilot was reading
+  if (!r?.ok) {
+    noteTidy = { phase: "error", message: askError(body.error) }
+    tidySay(noteTidy.message)
+  } else {
+    const lines = body.lines ?? []
+    noteTidy = {
+      phase: "plan",
+      summary: body.summary,
+      lines,
+      sent: body.sent,
+      total: body.total,
+      applied: (body.setup?.applied ?? []).map((a) => a.name).filter(Boolean),
+      // Ticked to start with: what Copilot proposed. The person changes them freely.
+      ticks: new Set(lines.filter((l) => l.do === "archive" || l.do === "read").map((l) => l.id)),
+    }
+    const changes = noteTidy.ticks.size
+    tidySay(
+      changes
+        ? `Copilot proposes ${changes} ${changes === 1 ? "change" : "changes"}. Review the plan, then apply.`
+        : "Copilot suggests leaving the inbox as it is.",
+    )
+  }
+  drawNotes()
+  $("tidyh")?.focus()
+}
+function closeTidy() {
+  noteTidy = null
+  tidySay("")
+  drawNotes()
+  $("notestidy").focus()
+}
+async function applyTidy() {
+  const t = noteTidy
+  const lines = t.lines.filter((l) => t.ticks.has(l.id)).map((l) => ({ id: l.id, do: l.do }))
+  if (!lines.length) return
+  const r = await fetch("api/notes/tidy/apply", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ lines }),
+  }).catch(() => null)
+  if (!r?.ok) return toast("Couldn't apply the plan. Nothing was changed.")
+  const body = await r.json()
+  noteData = { notes: body.notes, projects: body.projects, unread: body.unread }
+  const parts = [
+    body.archived ? `archived ${body.archived}` : "",
+    body.read ? `marked ${body.read} read` : "",
+  ].filter(Boolean)
+  const said = parts.length ? parts.join(" and ") : "nothing needed changing"
+  noteTidy = { ...t, phase: "done", undo: body.undo, said: said[0].toUpperCase() + said.slice(1) }
+  tidySay(`${noteTidy.said}.${body.undo ? " You can undo this." : ""}`)
+  drawNotes()
+  loadNotes()
+  $("tidyundo")?.focus()
+}
+async function undoTidy() {
+  const t = noteTidy
+  const r = await fetch("api/notes/tidy/undo", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ token: t.undo }),
+  }).catch(() => null)
+  if (!r?.ok) return toast("That can no longer be undone.")
+  const body = await r.json()
+  noteData = { notes: body.notes, projects: body.projects, unread: body.unread }
+  noteTidy = { ...t, phase: "plan", undo: null }
+  tidySay(`Restored ${body.restored} ${body.restored === 1 ? "notification" : "notifications"}.`)
+  drawNotes()
+  loadNotes()
+  $("tidyh")?.focus()
+}
+function drawTidy() {
+  const t = noteTidy
+  const root = $("notetidy")
+  $("notestidy").setAttribute("aria-expanded", "true")
+  const head = (title) =>
+    el(
+      "header",
+      { className: "tidyhead" },
+      svgUse("#i-sparkle"),
+      el("h2", { id: "tidyh", tabIndex: -1, textContent: title }),
+      el("button", {
+        type: "button",
+        className: "btn small",
+        textContent: t.phase === "done" ? "Done" : "Dismiss",
+        onclick: closeTidy,
+      }),
+    )
+  if (t.phase === "busy")
+    return root.replaceChildren(
+      head("Tidy with Copilot"),
+      el("p", {
+        className: "askbusy",
+        textContent: `Copilot is reading ${Math.min(t.count, 40)} ${t.count === 1 ? "notification" : "notifications"}…`,
+      }),
+    )
+  if (t.phase === "error")
+    return root.replaceChildren(
+      head("Tidy with Copilot"),
+      el("p", { className: "kerr", textContent: t.message }),
+    )
+  const byId = new Map((noteData?.notes ?? []).map((n) => [n.id, n]))
+  const text = (l) => {
+    const n = byId.get(l.id)
+    return el(
+      "span",
+      { className: "tidytext" },
+      el("strong", { textContent: n.title }),
+      n.project
+        ? el("span", { className: "chip", textContent: n.project.title || "Untitled" })
+        : null,
+      l.why ? el("small", { textContent: l.why }) : null,
+    )
+  }
+  if (t.phase === "done") {
+    const forwards = t.lines.filter(
+      (l) => l.do === "forward" && byId.get(l.id) && !byId.get(l.id).archived,
+    )
+    return root.replaceChildren(
+      ...[
+        head("Inbox tidied"),
+        el(
+          "div",
+          { className: "tidydone" },
+          el("p", { textContent: `${t.said}.` }),
+          t.undo
+            ? el("button", {
+                type: "button",
+                className: "btn small",
+                id: "tidyundo",
+                textContent: "Undo",
+                onclick: undoTidy,
+              })
+            : null,
+        ),
+        forwards.length ? tidyForwards(forwards, byId, text) : null,
+      ].filter(Boolean),
+    )
+  }
+  const apply = el("button", {
+    type: "button",
+    className: "btn small primary",
+    id: "tidyapply",
+    onclick: applyTidy,
+  })
+  const count = () => {
+    const live = t.lines.filter(
+      (l) => t.ticks.has(l.id) && byId.get(l.id) && !byId.get(l.id).archived,
+    ).length
+    apply.textContent = live
+      ? `Apply ${live} ${live === 1 ? "change" : "changes"}`
+      : "Nothing ticked"
+    apply.disabled = !live
+  }
+  const groups = TIDY_GROUPS.map(([what, title]) => {
+    const lines = t.lines.filter((l) => l.do === what && byId.get(l.id) && !byId.get(l.id).archived)
+    if (!lines.length) return null
+    if (what === "forward") return tidyForwards(lines, byId, text)
+    if (what === "keep")
+      return el(
+        "details",
+        { className: "tidygroup" },
+        el("summary", { textContent: `${title} · ${lines.length}` }),
+        el(
+          "ul",
+          { className: "tidylines" },
+          ...lines.map((l) => el("li", { className: "tidyline" }, text(l))),
+        ),
+      )
+    return el(
+      "fieldset",
+      { className: "tidygroup" },
+      el("legend", { textContent: `${title} · ${lines.length}` }),
+      ...lines.map((l) => {
+        const box = el("input", { type: "checkbox", checked: t.ticks.has(l.id) })
+        box.onchange = () => {
+          box.checked ? t.ticks.add(l.id) : t.ticks.delete(l.id)
+          count()
+        }
+        return el("label", { className: "tidyline" }, box, text(l))
+      }),
+    )
+  })
+  count()
+  root.replaceChildren(
+    ...[
+      head("Copilot's tidy plan"),
+      t.summary ? el("p", { className: "tidysummary", textContent: t.summary }) : null,
+      t.total > t.sent
+        ? el("p", {
+            className: "faint",
+            textContent: `Copilot read the newest ${t.sent} of the ${t.total} notifications shown. Tidy again for the rest.`,
+          })
+        : null,
+      ...groups,
+      t.applied?.length
+        ? el(
+            "p",
+            { className: "applied" },
+            "Copilot says it applied",
+            ...t.applied.slice(0, 4).map((name) => el("b", { textContent: name })),
+          )
+        : null,
+      el(
+        "div",
+        { className: "tidyfoot" },
+        apply,
+        el("span", {
+          className: "faint",
+          textContent:
+            "Only ticked lines change, and you can undo them. Nothing is forwarded for you.",
+        }),
+      ),
+    ].filter(Boolean),
+  )
+}
+function tidyForwards(lines, byId, text) {
+  return el(
+    "div",
+    { className: "tidygroup", role: "group", "aria-label": "Forward to a teammate" },
+    el("p", { className: "tidylegend", textContent: `Forward to a teammate · ${lines.length}` }),
+    el(
+      "ul",
+      { className: "tidylines" },
+      ...lines.map((l) =>
+        el(
+          "li",
+          { className: "tidyline" },
+          text(l),
+          el("button", {
+            type: "button",
+            className: "btn small",
+            textContent: l.to ? `Forward to @${l.to}…` : "Forward…",
+            onclick: () => openForward(byId.get(l.id), { to: l.to ?? "" }),
+          }),
+        ),
+      ),
+    ),
+  )
+}
+
+// ---------- Notification channels: Slack and Microsoft Teams (docs/project-rules.md, "Inbox and channels") ----------
+// The person pastes a webhook address. It is sealed on the server and never comes back: afterwards the page shows
+// only its host and last 4 characters.
+const CHANNELS = {
+  slack: {
+    name: "Slack",
+    label: "Slack incoming webhook address",
+    hint: "In Slack, add an incoming webhook to the channel and copy its address. It starts with https://hooks.slack.com/services/.",
+    wrong:
+      "That isn't a Slack incoming webhook address. It starts with https://hooks.slack.com/services/.",
+  },
+  teams: {
+    name: "Microsoft Teams",
+    label: "Teams workflow webhook address",
+    hint: 'In Teams, add the workflow "Send webhook alerts to a channel" and copy the address it gives you.',
+    wrong:
+      "That isn't a Teams workflow address. Copy it from the workflow's \"When a Teams webhook request is received\" step.",
+  },
+}
+const CHANNEL_KINDS = [
+  ["build", "Build ready"],
+  ["pr", "Pull request opened"],
+  ["prd", "Spec drafted"],
+  ["forward", "Forwarded to me"],
+]
+const channelFailure = (name, reason) =>
+  /^status-\d+$/.test(reason)
+    ? `${name} answered ${reason.slice(7)}`
+    : ({
+        timeout: `${name} didn't answer within 4 seconds`,
+        unreachable: `${name} couldn't be reached`,
+        redirect: `${name} answered with a redirect, which Replica doesn't follow`,
+        "not-allowed": "the saved address is no longer accepted",
+        "not-set": "no address is saved",
+        rate: "you've sent 10 test messages this hour",
+      }[reason] ?? "the message wasn't delivered")
+let channelData = null
+const channelEditing = new Set()
+async function renderChannels() {
+  const root = $("chbody")
+  if (!channelData) root.replaceChildren(el("p", { className: "muted", textContent: "Loading…" }))
+  const r = await fetch("api/channels").catch(() => null)
+  channelData = r?.ok ? await r.json() : null
+  drawChannels()
+}
+function drawChannels(note = {}) {
+  const root = $("chbody")
+  if (!channelData)
+    return root.replaceChildren(
+      el("p", { className: "kerr", textContent: "Couldn't load your notification channels." }),
+    )
+  const when = (t) =>
+    new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+  const post = async (path, body) => {
+    const r = await fetch(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }).catch(() => null)
+    const out = r ? await r.json().catch(() => ({})) : {}
+    if (out.slack !== undefined) channelData = { slack: out.slack, teams: out.teams }
+    return { ok: Boolean(r?.ok), error: out.error }
+  }
+  root.replaceChildren(
+    ...Object.entries(CHANNELS).map(([type, c]) => {
+      const saved = channelData[type]
+      const editing = !saved || channelEditing.has(type)
+      const picked = new Set(saved ? saved.kinds : CHANNEL_KINDS.map(([k]) => k))
+      const err = el("p", { className: "kerr", role: "alert", hidden: !note[type] })
+      err.textContent = note[type] ?? ""
+      const chips = el(
+        "div",
+        { className: "chkinds", role: "group", "aria-label": `Send to ${c.name}` },
+        ...CHANNEL_KINDS.map(([kind, label]) => {
+          const chip = el("button", {
+            type: "button",
+            className: "sugg chkind",
+            "aria-pressed": String(picked.has(kind)),
+            textContent: label,
+          })
+          chip.onclick = async () => {
+            picked.has(kind) ? picked.delete(kind) : picked.add(kind)
+            chip.setAttribute("aria-pressed", String(picked.has(kind)))
+            if (!saved) return
+            // A saved channel keeps its address: only the kinds are sent.
+            const done = await post("api/channels", { type, kinds: [...picked] })
+            toast(done.ok ? `${c.name}: saved` : "Couldn't save that. Try again.")
+          }
+          motion.press(chip)
+          return chip
+        }),
+      )
+      const input = el("input", {
+        type: "password",
+        id: `churl-${type}`,
+        className: "churl",
+        autocomplete: "off",
+        spellcheck: false,
+        maxLength: 2000,
+        placeholder: type === "slack" ? "https://hooks.slack.com/services/…" : "https://…",
+      })
+      const save = el("button", {
+        type: "submit",
+        className: "btn small primary",
+        textContent: saved ? "Replace address" : `Connect ${c.name}`,
+      })
+      const form = el(
+        "form",
+        {
+          className: "chform",
+          onsubmit: async (e) => {
+            e.preventDefault()
+            if (!input.value.trim()) return input.focus()
+            save.disabled = true
+            const done = await post("api/channels", { type, url: input.value, kinds: [...picked] })
+            input.value = ""
+            if (done.ok) {
+              channelEditing.delete(type)
+              toast(`${c.name} connected`)
+              return drawChannels()
+            }
+            save.disabled = false
+            err.textContent =
+              done.error === "host-not-allowed" || done.error === "bad-url"
+                ? c.wrong
+                : "Couldn't save that address. Try again."
+            err.hidden = false
+            input.focus()
+          },
+        },
+        el("label", { className: "fblabel", htmlFor: `churl-${type}`, textContent: c.label }),
+        el(
+          "div",
+          { className: "chrow" },
+          input,
+          save,
+          saved
+            ? el("button", {
+                type: "button",
+                className: "btn small",
+                textContent: "Cancel",
+                onclick: () => (channelEditing.delete(type), drawChannels()),
+              })
+            : null,
+        ),
+        el("p", {
+          className: "faint",
+          textContent: `${c.hint} It is stored encrypted and never shown again.`,
+        }),
+      )
+      const status = saved
+        ? saved.lastFail
+          ? el("p", {
+              className: "chstatus bad",
+              textContent: `Last delivery failed: ${channelFailure(c.name, saved.lastFail.reason)} (${when(saved.lastFail.at)}). The notification is still in your inbox.`,
+            })
+          : el("p", {
+              className: "chstatus",
+              textContent: saved.lastOk
+                ? `Last delivered ${when(saved.lastOk)}.`
+                : "Nothing sent yet.",
+            })
+        : null
+      const test = el("button", {
+        type: "button",
+        className: "btn small",
+        textContent: "Send test message",
+      })
+      test.onclick = async () => {
+        test.disabled = true
+        test.textContent = "Sending…"
+        const done = await post("api/channels/test", { type })
+        toast(
+          done.ok
+            ? `Test message sent to ${c.name}`
+            : `Test failed: ${channelFailure(c.name, done.error)}`,
+        )
+        drawChannels()
+      }
+      const card = el(
+        "article",
+        { className: `chcard${saved ? " on" : ""}`, "aria-labelledby": `chname-${type}` },
+        el(
+          "header",
+          { className: "chhead" },
+          el("h3", { id: `chname-${type}`, textContent: c.name }),
+          saved
+            ? el("span", { className: "chaddr", textContent: `${saved.host} ····${saved.tail}` })
+            : el("span", { className: "faint", textContent: "Not connected" }),
+        ),
+        el("p", {
+          className: "chlabel",
+          textContent: saved ? "Send these notifications" : "Notifications to send",
+        }),
+        chips,
+        status,
+        editing ? form : null,
+        err,
+        saved && !editing
+          ? el(
+              "div",
+              { className: "chacts" },
+              test,
+              el("button", {
+                type: "button",
+                className: "btn small",
+                textContent: "Replace address",
+                onclick: () => {
+                  channelEditing.add(type)
+                  drawChannels()
+                  $(`churl-${type}`)?.focus()
+                },
+              }),
+              el("button", {
+                type: "button",
+                className: "btn small danger",
+                textContent: "Remove",
+                onclick: async () => {
+                  if (
+                    !(await confirmDialog({
+                      title: `Remove the ${c.name} channel?`,
+                      body: "Notifications stop going there. Your inbox is unchanged.",
+                      confirmLabel: "Remove channel",
+                    }))
+                  )
+                    return
+                  await post("api/channels/remove", { type })
+                  toast(`${c.name} removed`)
+                  drawChannels()
+                },
+              }),
+            )
+          : null,
+      )
+      return card
+    }),
+  )
+}
+
 // A short confirmation, announced politely to screen readers.
 // Confirm Dialog (Replica Storybook: Components/Confirm Dialog, hub-confirm-dialog). The title asks the question;
 // a short optional line says what follows; Cancel takes focus first; the confirm button names the action and is red.
@@ -3977,7 +4700,7 @@ async function openForwarded(n) {
   document.body.append(dialog)
   dialog.showModal()
 }
-function openForward(n) {
+function openForward(n, prefill) {
   const what =
     n.kind === "prd"
       ? "They can save a copy of the spec's sections (not your notes or uploaded text)."
@@ -3996,22 +4719,26 @@ function openForward(n) {
       body: { id: n.id, to, message },
     }),
     done: (to) => `Forwarded to @${to}`,
+    prefill,
   })
 }
 // One dialog for every forward: a GitHub username, an optional message, and the same errors everywhere.
-function forwardDialog({ heading, lede, action, self, send, done, after }) {
+// prefill: a username or a note Copilot drafted. The person can change both, and nothing is sent until they press the button.
+function forwardDialog({ heading, lede, action, self, send, done, after, prefill = {} }) {
   const people = el("input", {
     type: "text",
     id: "fwdto",
     placeholder: "octocat",
     autocomplete: "off",
     maxLength: 40,
+    value: prefill.to ?? "",
   })
   const msg = el("textarea", {
     id: "fwdmsg",
     rows: 3,
     maxLength: 500,
     placeholder: "Add a note (optional)",
+    value: prefill.message ?? "",
   })
   const err = el("p", { className: "kerr", role: "alert", hidden: true })
   const who = () => people.value.trim().replace(/^@/, "")
@@ -4035,6 +4762,12 @@ function forwardDialog({ heading, lede, action, self, send, done, after }) {
       textContent: "Message",
     }),
     msg,
+    prefill.message
+      ? el("p", {
+          className: "faint fwddraft",
+          textContent: "Copilot drafted this note. Edit it before you send.",
+        })
+      : null,
     err,
     el(
       "div",
@@ -6862,7 +7595,7 @@ async function route() {
     const section =
       arg === "apps"
         ? "aicreatives"
-        : ["appearance", "templates", "agents", "aicreatives"].includes(arg)
+        : ["appearance", "templates", "agents", "aicreatives", "channels"].includes(arg)
           ? arg
           : "copilot"
     routeMarks("settings")
@@ -6870,9 +7603,10 @@ async function route() {
     document
       .querySelectorAll(".snav[data-set]")
       .forEach((a) => a.setAttribute("aria-current", a.dataset.set === section ? "page" : "false"))
-    ;["appearance", "templates", "copilot", "agents", "aicreatives"].forEach((k) => {
+    ;["appearance", "templates", "copilot", "agents", "aicreatives", "channels"].forEach((k) => {
       $(`set-${k}`).hidden = k !== section
     })
+    if (section === "channels") renderChannels()
     if (section === "templates") renderTemplateSettings()
     if (section === "agents") renderAgentAccess()
     if (section === "aicreatives") renderAicSettings()
@@ -7320,6 +8054,7 @@ async function boot() {
     await docApi(`api/docs/${doc.id}`, { project: doc.project })
     $("docstatus").textContent = doc.project ? `In ${doc.project}` : "Ungrouped"
   })
+  $("notestidy").addEventListener("click", () => (noteTidy ? closeTidy() : startTidy()))
   $("notesread").addEventListener("click", () =>
     noteUpdate(
       noteData.notes
