@@ -17,13 +17,13 @@ Codex, Kiro, any MCP client) work in the same conversations.
 
 GitHub Design and Microsoft CoreAI Design created [Replica](https://github.com/github/replica). This proof of concept is
 enhanced by Agents and Humans and powered by GitHub Copilot. It is not an official GitHub product. See
-[what comes from Replica and what this version adds](https://network101.github.io/replica/copilot/#origin).
+[what comes from Replica and what this version adds](https://agentsandhumans-ai.github.io/replica/copilot/#origin).
 
 ---
 
 ## What you can do
 
-Full guide to every capability: **[Replica Copilot documentation](https://network101.github.io/replica/copilot/)** (source in [`docs-site/`](docs-site/), published with `scripts/publish-docs.sh`).
+Full guide to every capability: **[Replica Copilot documentation](https://agentsandhumans-ai.github.io/replica/copilot/)** (source in [`docs-site/`](docs-site/), published with `scripts/publish-docs.sh`).
 
 | Area | What it does |
 | --- | --- |
