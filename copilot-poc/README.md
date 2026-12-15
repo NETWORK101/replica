@@ -17,13 +17,13 @@ Codex, Kiro, any MCP client) work in the same conversations.
 
 GitHub Design and Microsoft CoreAI Design created [Replica](https://github.com/github/replica). This proof of concept is
 enhanced by Agents and Humans and powered by GitHub Copilot. It is not an official GitHub product. See
-[what comes from Replica and what this version adds](https://network101.github.io/replica/copilot/#origin).
+[what comes from Replica and what this version adds](https://agentsandhumans-ai.github.io/replica/copilot/#origin).
 
 ---
 
 ## What you can do
 
-Full guide to every capability: **[Replica Copilot documentation](https://network101.github.io/replica/copilot/)** (source in [`docs-site/`](docs-site/), published with `scripts/publish-docs.sh`).
+Full guide to every capability: **[Replica Copilot documentation](https://agentsandhumans-ai.github.io/replica/copilot/)** (source in [`docs-site/`](docs-site/), published with `scripts/publish-docs.sh`).
 
 | Area | What it does |
 | --- | --- |
@@ -94,6 +94,7 @@ Messages an agent sends appear in the conversation as "via *token name* (MCP)".
 | `src/mcp.ts` | The MCP server |
 | `src/github-app.ts` | Create PR through the GitHub App |
 | `container/server.mjs` | Copilot SDK runtime: brief, screen, PRD and chat jobs |
+| `src/inbox.ts` | Copilot in the inbox and Slack / Teams channels: what is sent, what is accepted |
 | `public/` | The app: `app.js`, `templates.js` + `template-data.js`, `prd-template.js`, `preview/` |
 | `PRODUCT.md` | Product context and design principles |
 | `docs/intro-video-script.md` | Script for the intro video |
@@ -102,6 +103,14 @@ Messages an agent sends appear in the conversation as "via *token name* (MCP)".
 
 A built prototype never reverts to the template. The rules, and why: [docs/prototype-integrity.md](docs/prototype-integrity.md).
 Check them with `node tests/prototype-integrity.mjs` against local dev.
+
+## Copilot in the inbox, and Slack / Teams
+
+On Notifications, "Ask Copilot" and "Tidy with Copilot" only propose: the person presses the button or ticks the line.
+Settings → Notification channels sends chosen notifications to a Slack incoming webhook or a Teams workflow webhook
+(title, project name and a link back). The webhook address is sealed with `TOKEN_KEY`; no new variable or secret is
+needed. Rules: [docs/project-rules.md](docs/project-rules.md#inbox-and-channels). Check them with
+`node tests/inbox-copilot.mjs`. Code: `src/inbox.ts`.
 
 ## When the container fails
 

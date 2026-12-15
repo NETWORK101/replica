@@ -22,12 +22,13 @@
     <script src="templates.js" defer></script>
     <script src="prd-template.js" defer></script>
     <script src="app.js" defer></script>
+    <script src="aicreatives.js" defer></script>
   </head>
   <body>
     <main id="signedout" class="signin" hidden>
       <div class="signfield" id="signfield" aria-hidden="true"></div>
       <header class="signtop">
-        <span class="Label Label--accent betalabel signbeta">Beta</span>
+        <span class="Label Label--accent betalabel signbeta">Open Beta</span>
         <p class="lockup" aria-label="GitHub Replica × Agents and Humans">
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <use href="#mark-github" /></svg
@@ -201,7 +202,7 @@
         <a
           class="nav"
           id="docslink"
-          href="https://network101.github.io/replica/copilot/"
+          href="https://agentsandhumans-ai.github.io/replica/copilot/"
           target="_blank"
           rel="noopener"
           title="Every capability and how to use it (opens in a new tab)"
@@ -542,6 +543,8 @@
           <div class="pad anwrap">
             <p class="muted">
               Your activity over the last 90 days, from idea to pull request. Only you can see it.
+              The people who run this Replica see totals only: how many workspaces and repositories
+              are in use, never who or what.
             </p>
             <p>
               Each event holds a time, an event name and the ID of the item it's about. It never
@@ -631,7 +634,8 @@
           </header>
           <p class="muted pageintro">
             Finished builds, drafted specs, opened pull requests and anything teammates forward to
-            you.
+            you. Ask Copilot about any of them, or let it propose a tidy-up. Nothing changes until
+            you choose.
           </p>
           <div class="notecenter">
             <div class="notepanel">
@@ -639,9 +643,14 @@
                 <label class="sr" for="noteproject">Project</label
                 ><select id="noteproject" class="noteselect"></select
                 ><span class="faint" id="notecount"></span><span class="grow"></span
+                ><button type="button" class="btn small" id="notestidy" aria-expanded="false">
+                  <svg class="ic" aria-hidden="true"><use href="#i-sparkle" /></svg>Tidy with
+                  Copilot</button
                 ><button type="button" class="btn small" id="notesread">Mark all read</button
                 ><button type="button" class="btn small" id="notesarchive">Archive all read</button>
               </div>
+              <p class="sr" id="tidystatus" role="status"></p>
+              <div class="tidy" id="notetidy" hidden></div>
               <ul class="notes" id="notes"></ul>
             </div>
           </div>
@@ -669,6 +678,15 @@
               </svg>
               Templates</a
             >
+            <a class="snav" href="#/settings/channels" data-set="channels"
+              ><svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  d="M8 16a2 2 0 0 0 1.985-1.75c.017-.137-.097-.25-.235-.25h-3.5c-.138 0-.252.113-.235.25A2 2 0 0 0 8 16ZM3 5a5 5 0 0 1 10 0v2.947c0 .05.015.098.042.139l1.703 2.555A1.519 1.519 0 0 1 13.482 13H2.518a1.516 1.516 0 0 1-1.263-2.36l1.703-2.554A.255.255 0 0 0 3 7.947Zm5-3.5A3.5 3.5 0 0 0 4.5 5v2.947c0 .346-.102.683-.294.97l-1.703 2.556a.017.017 0 0 0-.003.01l.001.006c0 .002.002.004.004.006l.006.004.007.001h10.964l.007-.001.006-.004.004-.006.001-.007a.017.017 0 0 0-.003-.01l-1.703-2.554a1.745 1.745 0 0 1-.294-.97V5A3.5 3.5 0 0 0 8 1.5Z"
+                />
+              </svg>
+              Notification channels</a
+            >
             <h2>Copilot</h2>
             <a class="snav" href="#/settings/copilot" data-set="copilot"
               ><svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
@@ -687,6 +705,16 @@
                 />
               </svg>
               Agent access (MCP)</a
+            >
+            <h2>Design system</h2>
+            <a class="snav" href="#/settings/apps" data-set="aicreatives"
+              ><svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  d="M1.5 1.75C1.5.784 2.284 0 3.25 0h3.5C7.716 0 8.5.784 8.5 1.75v3.5A1.75 1.75 0 0 1 6.75 7h-3.5A1.75 1.75 0 0 1 1.5 5.25Zm1.75-.25a.25.25 0 0 0-.25.25v3.5c0 .138.112.25.25.25h3.5A.25.25 0 0 0 7 5.25v-3.5a.25.25 0 0 0-.25-.25Zm6.5 0a.75.75 0 0 0 0 1.5h4.5a.75.75 0 0 0 0-1.5Zm0 3.5a.75.75 0 0 0 0 1.5h4.5a.75.75 0 0 0 0-1.5ZM1.5 10.75C1.5 9.784 2.284 9 3.25 9h9.5c.966 0 1.75.784 1.75 1.75v3.5A1.75 1.75 0 0 1 12.75 16h-9.5a1.75 1.75 0 0 1-1.75-1.75Zm1.75-.25a.25.25 0 0 0-.25.25v3.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25v-3.5a.25.25 0 0 0-.25-.25Z"
+                />
+              </svg>
+              Connected apps</a
             >
             <h2>Administration</h2>
             <a class="snav" aria-disabled="true" title="Not in this proof of concept"
@@ -774,6 +802,15 @@
                 Restore all default templates
               </button>
             </section>
+            <section id="set-channels" hidden>
+              <h2 class="sh">Notification channels</h2>
+              <p class="muted">
+                Send new notifications to a Slack or Microsoft Teams channel as well as your inbox.
+                A message carries the notification's title, its project name and a link back to
+                Replica. Briefs, Copilot's replies, your rules and your memories are never sent.
+              </p>
+              <div class="chlist" id="chbody"></div>
+            </section>
             <section id="set-copilot" hidden>
               <h2 class="sh">Copilot connection</h2>
               <p class="muted">
@@ -783,6 +820,15 @@
               <div class="agents" id="agentcards"></div>
               <div class="localsetup" id="localsetup" hidden></div>
               <div id="agentsetup"></div>
+            </section>
+            <section id="set-aicreatives" hidden>
+              <h2 class="sh">Connected apps</h2>
+              <p class="muted">
+                Bring your team's design system into Replica from the app where it is made and
+                approved. You review what its kit proposes for lenses, guardrails, hooks, memories
+                and templates, and apply what you choose. Nothing is applied for you.
+              </p>
+              <div id="aicbody"></div>
             </section>
             <section id="set-agents" hidden>
               <h2 class="sh">Agent access (MCP)</h2>
@@ -891,6 +937,7 @@
                     ><span id="ktextlabel">What Copilot should do</span>
                     <textarea id="ktext" rows="2" maxlength="600" required></textarea>
                   </label>
+                  <div class="kchips" id="kchips" hidden></div>
                   <p class="kerr" id="kerr" role="alert" hidden></p>
                   <div class="row">
                     <button class="btn primary small" type="submit">Add</button
@@ -913,7 +960,9 @@
               </svg>
             </button>
             <h1 id="title" class="title">Welcome</h1>
-            <span class="Label Label--accent betalabel" title="Replica is in beta">Beta</span>
+            <span class="Label Label--accent betalabel" title="Replica is in open beta"
+              >Open Beta</span
+            >
             <a class="doclink" id="doclink" hidden></a>
             <button class="outline" id="viewpreview" type="button" aria-pressed="false" hidden>
               <svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
@@ -1357,6 +1406,12 @@
         <path
           fill="currentColor"
           d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"
+        />
+      </symbol>
+      <symbol id="i-sparkle" viewBox="0 0 16 16">
+        <path
+          fill="currentColor"
+          d="M7.53 1.282a.5.5 0 0 1 .94 0l.478 1.306a7.492 7.492 0 0 0 4.464 4.464l1.305.478a.5.5 0 0 1 0 .94l-1.305.478a7.492 7.492 0 0 0-4.464 4.464l-.478 1.305a.5.5 0 0 1-.94 0l-.478-1.305a7.492 7.492 0 0 0-4.464-4.464L1.282 8.47a.5.5 0 0 1 0-.94l1.306-.478a7.492 7.492 0 0 0 4.464-4.464Z"
         />
       </symbol>
       <symbol id="i-info" viewBox="0 0 24 24">

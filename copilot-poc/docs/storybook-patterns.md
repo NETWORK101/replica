@@ -1,7 +1,7 @@
 # Interactions → Replica Storybook patterns
 
 Each main interaction in the Copilot app follows a story in the Replica Storybook
-(https://network101.github.io/replica/). Story links are `?path=/story/<id>`. Story ids were
+(https://agentsandhumans-ai.github.io/replica/). Story links are `?path=/story/<id>`. Story ids were
 checked against the published `index.json` on 2026-12-11.
 
 | Interaction in this app | Storybook pattern (story id) | How this app follows it |
@@ -19,6 +19,8 @@ checked against the published `index.json` on 2026-12-11.
 | Accept / edit / reject a learning | Hub/Pages/Learnings/Detail (`hub-pages-learnings-detail--suggestion`, `--active`) | Suggested → Active / Rejected with sources |
 | Analytics page | Hub/Pages/Repositories/Analytics (`hub-pages-repositories-analytics--local-outbound-disabled`, `--empty`) | Outbound delivery shown as off; events stay in Replica |
 | Notifications | Hub/Pages/Inbox (`hub-pages-inbox--multiple`, `--empty`), Hub/Features/Conversation inbox | Inbox / Archived, empty state |
+| Ask Copilot on a notification, Tidy with Copilot | Hub/Pages/Inbox (`hub-pages-inbox--multiple`); Hub/Pages/Learnings/Detail (`hub-pages-learnings-detail--suggestion`) for "Copilot suggests, you decide" | Inline panel under the row; each suggested step is a button; the tidy plan is ticked lines with one Apply and an Undo |
+| Notification channels (Slack, Teams) | Hub/Features/Settings Layout (`hub-features-settings-layout--member`); Components/Confirm Dialog for Remove | One card per channel; the address is never shown again, only its host and last 4 characters |
 | Build status on a card | Components/Build State Label (`components-build-state-label--states`) | "Built" vs "not built yet" |
 | Create PR | Prototype canvas/Publish changes dialog (`prototype-canvas-publish-changes-dialog--uncommitted-changes`, `--request-failed`) | Confirm, then progress, then result or error |
 | Connect Copilot / Local agent | Prototype canvas/Hub connection dialog (`prototype-canvas-hub-connection-dialog--connect`, `--awaiting-approval`, `--connection-failed`), Hub/Pages/Security/Copilot (`hub-pages-security-copilot--connected`, `--refused`) | Guided connect with explicit failure states |

@@ -429,7 +429,7 @@
       <b>Replica</b><span class="lockx" aria-hidden="true">×</span
       ><b class="partner">Agents and Humans</b><span class="crumb hide-sm">/ Copilot docs</span>
       <span class="grow"></span>
-      <a class="btn hide-sm" href="https://network101.github.io/replica/">Storybook</a>
+      <a class="btn hide-sm" href="https://agentsandhumans-ai.github.io/replica/">Storybook</a>
       <a class="btn primary" href="https://replica.agentsandhumans.ai/copilot/">Open Replica</a>
     </header>
 
@@ -1276,6 +1276,26 @@
               and anything teammates forward to you. You can filter by project, archive a
               notification and then delete it, or block a sender.
             </p>
+            <ul>
+              <li>
+                <b>Ask Copilot</b> on a notification opens a panel under it. Copilot sees only what
+                the row shows. It answers, can draft a note to forward, and suggests steps (mark
+                read, archive, forward, open). Each step is a button: nothing changes until you
+                press it.
+              </li>
+              <li>
+                <b>Tidy with Copilot</b> asks once about the notifications on screen (the newest 40)
+                and returns a plan: archive, mark read, forward or keep, each with a reason. Change
+                the ticks, press Apply, and Undo if you change your mind. Forwarding is never done
+                for you.
+              </li>
+              <li>
+                <b>Slack and Microsoft Teams</b>: in Settings, Notification channels, paste a Slack
+                incoming webhook address or a Teams workflow webhook address and choose which
+                notifications go there. A message carries the title, the project name and a link
+                back. The address is stored encrypted and never shown again.
+              </li>
+            </ul>
           </section>
 
           <section id="analytics">
@@ -1286,6 +1306,8 @@
             <p>
               A private record of your own activity over the last 90 days: prototypes, plans
               checked, builds, pull requests, specs, learnings and memories. Only you can see it.
+              The people who run this Replica see totals only: how many workspaces and repositories
+              are in use, never who or what.
             </p>
             <ul>
               <li><b>Download events</b> saves the raw events as JSON.</li>
@@ -1310,6 +1332,13 @@
               <tr>
                 <td>Templates</td>
                 <td>Restore default templates you've archived, one at a time or all at once.</td>
+              </tr>
+              <tr>
+                <td>Notification channels</td>
+                <td>
+                  Send chosen notifications to a Slack or Microsoft Teams channel, send a test
+                  message, and see whether the last delivery worked.
+                </td>
               </tr>
               <tr>
                 <td>Copilot connection</td>
@@ -1460,7 +1489,7 @@ node connector/replica-local.mjs</code></pre>
             <a href="https://github.com/NETWORK101/replica/blob/main/copilot-poc/README.md"
               >README</a
             >
-            · <a href="https://network101.github.io/replica/">Storybook</a>
+            · <a href="https://agentsandhumans-ai.github.io/replica/">Storybook</a>
           </footer>
         </div>
       </main>

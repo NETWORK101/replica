@@ -5,6 +5,7 @@ TOKEN_KEY=
 ALLOWED_LOGINS=your-github-login
 DEV_LOGIN=true
 # Optional
+# AICREATIVES_API=http://127.0.0.1:8817   # a studio API running on this machine
 # ADMIN_TOKEN=            # owner-only /admin routes
 # GITHUB_APP_ID=          # Create PR (all three needed)
 # GITHUB_APP_SLUG=
