@@ -87,14 +87,15 @@ export function linkBack(base: string, href: string | null): string {
   return href && href.startsWith("#/") ? `${root}${href}` : `${root}#/notifications`
 }
 // A title or project name is someone's words. Nothing in one may act as a mention, a link or formatting in the
-// channel: whitespace is flattened, a web address is defanged (no scheme, no "www.", a zero-width space after each
-// dot of a domain) so the channel doesn't turn it into a link, and the value is cut before it is escaped.
+// channel. Nothing is deleted, so nothing can be put back together: a zero-width space goes after every colon,
+// between slashes and after every dot that sits inside a word (any script, and numbers), which is enough to stop a
+// channel turning the text into a link. Whitespace is flattened and the value is cut before it is escaped.
 const defang = (s: string) =>
   s
-    .replace(/\s+/g, " ")
-    .replace(/\b[a-z][a-z0-9+.-]*:\/\//gi, "")
-    .replace(/\bwww\./gi, "")
-    .replace(/([a-z0-9-])\.(?=[a-z]{2,})/gi, "$1.\u200B")
+    .replace(/[\s\u200B-\u200D\u2060\uFEFF]+/g, " ")
+    .replace(/:/g, ":\u200B")
+    .replace(/\/(?=\/)/g, "/\u200B")
+    .replace(/(\S)\.(?=[\p{L}\p{N}])/gu, "$1.\u200B")
     .trim()
 const slackText = (s: string, max = 300) =>
   defang(s).slice(0, max).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")

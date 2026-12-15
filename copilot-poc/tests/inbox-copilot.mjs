@@ -339,7 +339,7 @@ try {
     "slack: the title goes as plain text and the only formatted text is our link",
   )
   check(
-    !/https?:\/\/evil|www\.|evil\.example/.test(sp.replace(nasty.link, "")),
+    !/:\/|\/\/|[\p{L}\p{N}]\.[\p{L}\p{N}]/u.test(sp.replaceAll(nasty.link, "")),
     "slack: a web address in a title is defanged",
   )
   const tp = teamsPayload(nasty)
@@ -349,7 +349,24 @@ try {
     !/[\[\]()*\n]/.test(tp) && tp.includes("Reset"),
     "teams: Markdown in a title is taken out, the words stay",
   )
-  check(!/https?:\/\/|www\.|evil\.example/.test(tp), "teams: a web address in a title is defanged")
+  check(
+    !/:\/|\/\/|[\p{L}\p{N}]\.[\p{L}\p{N}]/u.test(tp),
+    "teams: a web address in a title is defanged",
+  )
+  for (const title of [
+    "https:x:////203.0.113.5/",
+    "https://evil.рф",
+    "exämplé.com",
+    "hxxp://a.b//c.d",
+  ]) {
+    const both =
+      JSON.stringify(slackPayload({ ...nasty, title, project: "" }).blocks[0]) +
+      teamsPayload({ ...nasty, title, project: "" }).attachments[0].content.body[0].text
+    check(
+      !/:\/|\/\/|[\p{L}\p{N}]\.[\p{L}\p{N}]/u.test(both),
+      `channels: no scheme, double slash or joined dot survives in ${JSON.stringify(title)}`,
+    )
+  }
 
   const removed = await seat.removeChannel("slack")
   posts.length = 0
