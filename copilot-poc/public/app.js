@@ -2597,6 +2597,82 @@ const KIND_COPY = {
     text: "Value",
   },
 }
+// Chips on a guardrail or skill: which requests it goes with, and (skills) how Copilot is told to use it.
+// All four requests and "When it fits" are the defaults, and are what an item saved before the chips means.
+const RULE_STAGES = [
+  ["plan", "Plan"],
+  ["build", "Build"],
+  ["fix", "Fix"],
+  ["chat", "Chat"],
+]
+const SKILL_USES = [
+  ["fits", "When it fits", "Copilot uses it when asked for by name or when it plainly fits."],
+  [
+    "asked",
+    "Only when asked",
+    "Copilot sees it only when a message names it, such as /variations.",
+  ],
+  ["always", "Every time", "Copilot is told to use it on every request it goes with."],
+]
+const ruleStages = (item) => (item.stages?.length ? item.stages : RULE_STAGES.map(([id]) => id))
+// "plan, build and fix": the requests an item goes with, for the hint under the form.
+const stageWords = (stages) => {
+  const words = RULE_STAGES.filter(([id]) => stages.includes(id)).map(([id]) =>
+    id === "chat" ? "chat reply" : id,
+  )
+  return words.length > 1
+    ? `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`
+    : words[0]
+}
+// One row of chips. `multi` chips toggle on their own (at least one stays on); the others pick one.
+function chipRow(label, options, picked, onPick, { multi = false } = {}) {
+  return el(
+    "div",
+    { className: "chiprow", role: "group", ariaLabel: label },
+    el("span", { className: "chiplabel", textContent: label }),
+    ...options.map(([id, text, title]) => {
+      const on = multi ? picked.includes(id) : picked === id
+      const chip = el("button", { type: "button", className: "chip", textContent: text })
+      if (title) chip.title = title
+      chip.setAttribute("aria-pressed", String(on))
+      chip.addEventListener("click", () => {
+        if (!multi) return on || onPick(id)
+        const next = on ? picked.filter((x) => x !== id) : [...picked, id]
+        if (next.length) onPick(RULE_STAGES.map(([s]) => s).filter((s) => next.includes(s)))
+      })
+      motion.press(chip)
+      return chip
+    }),
+  )
+}
+// The chips for one item: "Use during" for guardrails and skills, "Copilot uses it" for skills.
+function ruleChips(item, change) {
+  return [
+    chipRow("Use during", RULE_STAGES, ruleStages(item), (stages) => change({ stages }), {
+      multi: true,
+    }),
+    ...(item.kind === "skill"
+      ? [chipRow("Copilot uses it", SKILL_USES, item.use ?? "fits", (use) => change({ use }))]
+      : []),
+  ]
+}
+// What the Add form will save: reset whenever the tab changes or an item is added.
+let newRule = {}
+function renderNewRuleChips() {
+  const chips = customKind === "guardrail" || customKind === "skill"
+  $("kchips").hidden = !chips
+  if (!chips) return
+  $("kchips").replaceChildren(
+    ...ruleChips({ kind: customKind, ...newRule }, (change) => {
+      newRule = { ...newRule, ...change }
+      renderNewRuleChips()
+    }),
+  )
+  $("khint").textContent =
+    newRule.use === "asked"
+      ? `Applies to the next ${stageWords(ruleStages(newRule))} that names it.`
+      : `Applies to the next ${stageWords(ruleStages(newRule))}.`
+}
 // Ready-made project defaults: what each one changes in a prototype, so the value of a setting is visible up front.
 const DEFAULT_PRESETS = [
   {
@@ -2734,6 +2810,17 @@ async function renderCustom(enter = false) {
               : null,
           ),
           el("div", { className: "ktext", textContent: item.text }),
+          ...(item.kind === "guardrail" || item.kind === "skill"
+            ? [
+                el(
+                  "div",
+                  { className: "kchips" },
+                  ...ruleChips(item, (change) =>
+                    saveCustom(items.map((i) => (i.id === item.id ? { ...i, ...change } : i))),
+                  ),
+                ),
+              ]
+            : []),
           item.kind === "env"
             ? el("div", {
                 className: "kaffects",
@@ -2762,6 +2849,9 @@ async function renderCustom(enter = false) {
       : customKind === "hook"
         ? "Applies the next time that moment comes."
         : "Applies to the next plan, build, fix and chat reply."
+  if (!$("kchips").dataset.kind || $("kchips").dataset.kind !== customKind) newRule = {}
+  $("kchips").dataset.kind = customKind
+  renderNewRuleChips()
   // Suggested defaults the project doesn't have yet: one click fills the form.
   $("kadd").querySelector(".kpresets")?.remove()
   if (customKind === "env") {
@@ -2834,9 +2924,12 @@ async function addCustom(event) {
     on: true,
   }
   if (customKind === "hook") item.when = $("kwhen").value
+  if (customKind === "guardrail" || customKind === "skill") Object.assign(item, newRule)
   if (await saveCustom([...(await customization()), item])) {
     $("kname").value = ""
     $("ktext").value = ""
+    newRule = {}
+    renderNewRuleChips()
   }
 }
 
