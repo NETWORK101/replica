@@ -1277,23 +1277,6 @@ select {
   display: grid;
   gap: 8px;
 }
-.knote {
-  display: flex;
-  gap: 8px;
-  max-width: 62ch;
-  background: var(--bg);
-  margin: 0 0 14px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font-size: 13px;
-}
-.knote .ic {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  margin-top: 1px;
-}
 /* What Copilot was sent and what it applied: a line under the reply, the full list inside the step. */
 .applied {
   display: flex;
@@ -1617,7 +1600,7 @@ select {
   border-radius: 10px;
   padding: 12px 14px;
 }
-.kitem.off {
+.kitem.off > * {
   opacity: 0.6;
 }
 .kitem .kmain {
@@ -1646,33 +1629,38 @@ select {
   overflow-wrap: anywhere;
 }
 .kwhen {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--accent);
-  background: var(--hover);
-  border-radius: 999px;
-  padding: 0 8px;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--muted);
 }
-/* Chips on a guardrail or skill: which requests it goes with and how a skill is used. */
-.kchips {
+/* A long item, such as an uploaded file, shows two lines until it's opened. */
+.ktext.clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.ktext.full {
+  white-space: pre-wrap;
+}
+.kitem .kmore {
+  font-size: 12px;
+  margin-top: 2px;
+}
+.kbar {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 8px;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px 24px;
+  margin-bottom: 14px;
 }
-.kadd .kchips {
+.kbar .kdesc {
   margin: 0;
 }
-.chiprow {
+.kbar .row {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.chiplabel {
-  min-width: 96px;
-  font-size: 12px;
-  color: var(--fgColor-muted);
+  flex: none;
+  gap: 8px;
 }
 .chip {
   display: inline-flex;
@@ -1710,9 +1698,6 @@ select {
   border-left: 1.5px solid currentColor;
   border-bottom: 1.5px solid currentColor;
   rotate: -45deg;
-}
-.kitem.off .chip {
-  opacity: 0.6;
 }
 @media (prefers-reduced-motion: reduce) {
   .chip {
@@ -1754,8 +1739,12 @@ select {
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 14px;
+  margin-bottom: 14px;
   display: grid;
   gap: 10px;
+}
+.kadd[hidden] {
+  display: none;
 }
 .kadd h3 {
   margin: 0;
@@ -1786,7 +1775,7 @@ select {
 }
 .kerr {
   color: var(--danger);
-  margin: 0;
+  margin: 0 0 14px;
   font-size: 13px;
 }
 .custom .demo {
@@ -1795,6 +1784,9 @@ select {
 @media (max-width: 640px) {
   .kfields {
     grid-template-columns: 1fr;
+  }
+  .kbar {
+    flex-direction: column;
   }
   .custom {
     padding: 0 12px 24px;
@@ -7649,63 +7641,37 @@ dialog.aicsheet {
   scrollbar-gutter: stable;
 }
 
-/* ---- Copilot in the inbox: a panel under the row, a tidy plan above the list ---- */
+/* ---- Copilot in the inbox: a tidy plan above the list ---- */
 .notepanel .note {
   flex-wrap: wrap;
 }
-.note.asking {
-  background: var(--bgColor-muted, var(--hover));
-}
-.askbtn .ic,
 #notestidy .ic,
 .tidyhead .ic {
   width: 14px;
   height: 14px;
   color: var(--fgColor-accent, #0969da);
 }
-.askbtn,
 #notestidy {
   display: inline-flex;
   align-items: center;
   gap: 5px;
 }
-.askbtn[aria-expanded="true"],
 #notestidy[aria-expanded="true"] {
   border-color: var(--borderColor-accent-emphasis, #0969da);
 }
-.askpanel {
-  flex: 0 0 calc(100% - 30px);
-  box-sizing: border-box;
-  min-width: 0;
-  display: grid;
-  gap: 10px;
-  margin: 4px 0 0 30px;
-  padding: 14px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--bg);
-}
-.askchips,
 .chkinds {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
-.askchips .sugg,
 .chkinds .sugg {
   font-size: 13px;
   color: var(--fg);
 }
-.askchips .sugg:focus-visible,
 .chkinds .sugg:focus-visible {
   outline: 2px solid var(--borderColor-accent-emphasis, #0969da);
   outline-offset: 2px;
 }
-.askform {
-  display: flex;
-  gap: 8px;
-}
-.askinput,
 .churl {
   flex: 1;
   min-width: 0;
@@ -7718,20 +7684,16 @@ dialog.aicsheet {
   font: inherit;
   font-size: 13.5px;
 }
-.askform .btn,
 .chrow .btn {
   min-height: 32px;
   padding: 0 12px;
 }
-.askout:empty {
-  display: none;
-}
-.askbusy {
+.tidybusy {
   margin: 0;
   color: var(--muted);
   font-size: 13.5px;
 }
-.askbusy::after {
+.tidybusy::after {
   content: "";
   display: inline-block;
   width: 6px;
@@ -7739,30 +7701,14 @@ dialog.aicsheet {
   margin-left: 6px;
   border-radius: 50%;
   background: var(--fgColor-accent, #0969da);
-  animation: askpulse 1s ease-in-out infinite;
+  animation: tidypulse 1s ease-in-out infinite;
 }
-@keyframes askpulse {
+@keyframes tidypulse {
   50% {
     opacity: 0.25;
     transform: scale(0.7);
   }
 }
-.askanswer {
-  display: grid;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: 8px;
-  background: var(--bgColor-muted, var(--hover));
-}
-.askanswer h4,
-.askanswer h5,
-.askanswer p {
-  margin: 0;
-}
-.askanswer h4 {
-  font-size: 13px;
-}
-.askanswer h5,
 .chlabel,
 .tidylegend,
 .tidygroup legend,
@@ -7770,57 +7716,6 @@ dialog.aicsheet {
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
-}
-.askanswer h5 {
-  margin-bottom: 6px;
-}
-.askasked {
-  font-size: 12px;
-}
-.askreply {
-  font-size: 14px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-}
-.asknote {
-  display: grid;
-  gap: 8px;
-  justify-items: start;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg);
-}
-.asknote h5 {
-  margin: 0;
-}
-.asknote p {
-  font-size: 13.5px;
-  white-space: pre-wrap;
-}
-.asksteps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 6px;
-}
-.asksteps li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.askwhy {
-  font-size: 12.5px;
-  color: var(--muted);
-}
-.askanswer .applied {
-  margin: 0;
-}
-.askfoot {
-  margin: 0;
-  font-size: 12px;
 }
 .fwddraft {
   margin: -4px 0 0;
@@ -8001,21 +7896,8 @@ label.tidyline:hover {
   gap: 8px;
   flex-wrap: wrap;
 }
-@media (max-width: 640px) {
-  .askpanel {
-    flex-basis: 100%;
-    margin-left: 0;
-  }
-  .askform {
-    flex-wrap: wrap;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
-  .askbusy::after {
+  .tidybusy::after {
     animation: none;
   }
-}
-.askpanel [aria-disabled="true"] {
-  opacity: 0.6;
-  cursor: default;
 }

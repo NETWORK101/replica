@@ -2551,6 +2551,21 @@ async function renderLensFiles() {
           } else status.textContent = "That couldn't be saved. Keep it under 1,500 characters."
         },
       })
+      const upload = el("button", {
+        type: "button",
+        className: "btn small",
+        textContent: "Upload .md",
+        onclick: () =>
+          pickMarkdown(
+            1500,
+            (picked) => {
+              area.value = picked.text
+              status.textContent = "Loaded. Save to use it."
+            },
+            (message) => (status.textContent = message),
+          ),
+      })
+      upload.setAttribute("aria-label", `Upload a .md file for ${file}`)
       return el(
         "li",
         { className: "kitem lensitem" },
@@ -2564,7 +2579,7 @@ async function renderLensFiles() {
             el("span", { className: "faint", textContent: g.asks }),
           ),
           area,
-          el("div", { className: "row" }, save, status),
+          el("div", { className: "row" }, save, upload, status),
         ),
       )
     }),
@@ -2577,101 +2592,92 @@ const KIND_COPY = {
     add: "Add a guardrail",
     desc: "Rules for every prototype, such as design-system and accessibility rules.",
     text: "The rule",
+    max: 4000,
   },
   skill: {
     tab: "Skills",
     add: "Add a skill",
     desc: "Named instructions Copilot can use, such as /variations for two directions.",
     text: "What the skill does",
+    max: 4000,
   },
   hook: {
     tab: "Hooks",
     add: "Add a hook",
     desc: "Steps for a set moment, such as a check after each build.",
     text: "What runs",
+    max: 4000,
   },
   env: {
     tab: "Project defaults",
     add: "Add a default",
     desc: "Facts Copilot uses when it plans, builds a screen or drafts a spec: who it's for, the language and formats, and what sample data may contain. Don't put secrets here.",
     text: "Value",
+    max: 800,
   },
 }
-// Chips on a guardrail or skill: which requests it goes with, and (skills) how Copilot is told to use it.
-// All four requests and "When it fits" are the defaults, and are what an item saved before the chips means.
-const RULE_STAGES = [
-  ["plan", "Plan"],
-  ["build", "Build"],
-  ["fix", "Fix"],
-  ["chat", "Chat"],
-]
-const SKILL_USES = [
-  ["fits", "When it fits", "Copilot uses it when asked for by name or when it plainly fits."],
-  [
-    "asked",
-    "Only when asked",
-    "Copilot sees it only when a message names it, such as /variations.",
-  ],
-  ["always", "Every time", "Copilot is told to use it on every request it goes with."],
-]
-const ruleStages = (item) => (item.stages?.length ? item.stages : RULE_STAGES.map(([id]) => id))
-// "plan, build and fix": the requests an item goes with, for the hint under the form.
-const stageWords = (stages) => {
-  const words = RULE_STAGES.filter(([id]) => stages.includes(id)).map(([id]) =>
-    id === "chat" ? "chat reply" : id,
-  )
-  return words.length > 1
-    ? `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`
-    : words[0]
+// Opens the file picker for one .md file, then hands over its text, or says why it can't be used.
+function pickMarkdown(max, onText, onError) {
+  const input = el("input", { type: "file", accept: ".md,.markdown,text/markdown" })
+  input.addEventListener("change", async () => {
+    const file = input.files?.[0]
+    if (!file) return
+    if (!/\.(md|markdown)$/i.test(file.name)) return onError("Choose a .md file.")
+    const raw = file.size > 200_000 ? null : await file.text().catch(() => null)
+    if (raw === null) return onError(`${file.name} is too large or couldn't be read.`)
+    const parsed = parseMarkdown(raw, file.name)
+    if (!parsed.text) return onError(`${file.name} is empty.`)
+    // Never cut a file: half a rule can say the opposite of the whole one.
+    if (parsed.text.length > max)
+      return onError(
+        `${file.name} has ${parsed.text.length.toLocaleString("en")} characters. The limit is ${max.toLocaleString("en")}, so shorten it and upload it again.`,
+      )
+    onText(parsed)
+  })
+  input.click()
 }
-// One row of chips. `multi` chips toggle on their own (at least one stays on); the others pick one.
-function chipRow(label, options, picked, onPick, { multi = false } = {}) {
-  return el(
-    "div",
-    { className: "chiprow", role: "group", ariaLabel: label },
-    el("span", { className: "chiplabel", textContent: label }),
-    ...options.map(([id, text, title]) => {
-      const on = multi ? picked.includes(id) : picked === id
-      const chip = el("button", { type: "button", className: "chip", textContent: text })
-      if (title) chip.title = title
-      chip.setAttribute("aria-pressed", String(on))
-      chip.addEventListener("click", () => {
-        if (!multi) return on || onPick(id)
-        const next = on ? picked.filter((x) => x !== id) : [...picked, id]
-        if (next.length) onPick(RULE_STAGES.map(([s]) => s).filter((s) => next.includes(s)))
-      })
-      motion.press(chip)
-      return chip
-    }),
-  )
+// The name comes from the front matter (as in SKILL.md), then a first heading, then the file name.
+function parseMarkdown(raw, fileName) {
+  let text = raw.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n")
+  let name = ""
+  let description = ""
+  const front = /^---\n([\s\S]*?)\n---[ \t]*(?:\n|$)/.exec(text)
+  if (front) {
+    text = text.slice(front[0].length)
+    // One-line values, and the indented lines of a folded one ("description: >").
+    const field = (key) =>
+      (new RegExp(`^${key}:[ \\t]*(.*(?:\\n[ \\t]+.*)*)`, "m").exec(front[1])?.[1] ?? "")
+        .replace(/^[>|][+-]?\s*/, "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .replace(/^(["'])(.*)\1$/, "$2")
+    name = field("name")
+    description = field("description")
+  }
+  text = text.trim()
+  const heading = /^#[ \t]+(.+?)[ \t#]*(?:\n|$)/.exec(text)
+  if (!name && heading) {
+    name = heading[1]
+    text = text.slice(heading[0].length).trim()
+  }
+  if (!name) name = fileName.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ")
+  return { name: name.trim(), text: [description, text].filter(Boolean).join("\n\n") }
 }
-// The chips for one item: "Use during" for guardrails and skills, "Copilot uses it" for skills.
-function ruleChips(item, change) {
-  return [
-    chipRow("Use during", RULE_STAGES, ruleStages(item), (stages) => change({ stages }), {
-      multi: true,
-    }),
-    ...(item.kind === "skill"
-      ? [chipRow("Copilot uses it", SKILL_USES, item.use ?? "fits", (use) => change({ use }))]
-      : []),
-  ]
-}
-// What the Add form will save: reset whenever the tab changes or an item is added.
-let newRule = {}
-function renderNewRuleChips() {
-  const chips = customKind === "guardrail" || customKind === "skill"
-  $("kchips").hidden = !chips
-  if (!chips) return
-  $("kchips").replaceChildren(
-    ...ruleChips({ kind: customKind, ...newRule }, (change) => {
-      newRule = { ...newRule, ...change }
-      renderNewRuleChips()
-    }),
-  )
-  $("khint").textContent =
-    newRule.use === "asked"
-      ? `Applies to the next ${stageWords(ruleStages(newRule))} that names it.`
-      : `Applies to the next ${stageWords(ruleStages(newRule))}.`
+// A name in the shape each tab uses: /empty-states for a skill, PRODUCT_NAME for a default.
+function customName(kind, name) {
+  const words = name.trim().replace(/^\/+/, "")
+  if (kind === "skill")
+    return `/${words
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, "-")
+      .replace(/^-+|-+$/g, "")}`.slice(0, 60)
+  if (kind === "env")
+    return words
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, "_")
+      .replace(/^[^A-Z]+|_+$/g, "")
+      .slice(0, 41)
+  return name.trim().slice(0, 60)
 }
 // Ready-made project defaults: what each one changes in a prototype, so the value of a setting is visible up front.
 const DEFAULT_PRESETS = [
@@ -2707,13 +2713,6 @@ const DEFAULT_PRESETS = [
   },
 ]
 const presetFor = (name) => DEFAULT_PRESETS.find((p) => p.name === name)
-const KIND_NOTE = {
-  guardrail:
-    "Sent to Copilot with every plan, build, fix and chat reply. Copilot is asked to follow them, but nothing enforces them, so check the result.",
-  skill:
-    "Sent with every plan, build, fix and chat reply. Type its name in a message to ask for it. Copilot reads a skill as text and can't run anything.",
-  hook: "The accessibility check runs axe on the preview. Copilot reviews the screen against any other step, which uses one ask. A step that can't run says so.",
-}
 let customKind = "guardrail"
 async function renderCustom(enter = false) {
   const items = await customization()
@@ -2727,6 +2726,7 @@ async function renderCustom(enter = false) {
           className: "ktab",
           onclick: () => {
             customKind = kind
+            closeAdd()
             renderCustom(true)
           },
         },
@@ -2743,7 +2743,6 @@ async function renderCustom(enter = false) {
     .forEach((tab, i) =>
       tab.setAttribute("aria-selected", String(Object.keys(KIND_COPY)[i] === customKind)),
     )
-  $("kadd").hidden = customKind === "lens"
   if (customKind === "lens") {
     await renderLensFiles()
     if (enter) motion.enter($("klist"), { from: 6 })
@@ -2752,17 +2751,35 @@ async function renderCustom(enter = false) {
   const copy = KIND_COPY[customKind]
   const list = items.filter((i) => i.kind === customKind)
   $("kintro").replaceChildren(
-    el("p", { className: "kdesc", textContent: copy.desc }),
-    ...(KIND_NOTE[customKind]
-      ? [
-          el(
-            "p",
-            { className: "knote" },
-            svgUse("#i-info"),
-            el("span", { textContent: KIND_NOTE[customKind] }),
-          ),
-        ]
-      : []),
+    el(
+      "div",
+      { className: "kbar" },
+      el("p", { className: "kdesc", textContent: copy.desc }),
+      el(
+        "div",
+        { className: "row" },
+        el("button", {
+          type: "button",
+          className: "btn small",
+          textContent: "Upload .md",
+          onclick: () => {
+            const kind = customKind
+            pickMarkdown(
+              copy.max,
+              (file) => customKind === kind && openAdd(file),
+              (message) => customKind === kind && showCustomError(message),
+            )
+          },
+        }),
+        el("button", {
+          type: "button",
+          id: "kopen",
+          className: "btn small primary",
+          textContent: copy.add,
+          onclick: () => openAdd(),
+        }),
+      ),
+    ),
   )
   $("klist").replaceChildren(
     ...list.map((item) => {
@@ -2809,18 +2826,7 @@ async function renderCustom(enter = false) {
                 })
               : null,
           ),
-          el("div", { className: "ktext", textContent: item.text }),
-          ...(item.kind === "guardrail" || item.kind === "skill"
-            ? [
-                el(
-                  "div",
-                  { className: "kchips" },
-                  ...ruleChips(item, (change) =>
-                    saveCustom(items.map((i) => (i.id === item.id ? { ...i, ...change } : i))),
-                  ),
-                ),
-              ]
-            : []),
+          ...customText(item),
           item.kind === "env"
             ? el("div", {
                 className: "kaffects",
@@ -2836,6 +2842,7 @@ async function renderCustom(enter = false) {
   )
   $("kaddtitle").textContent = copy.add
   $("ktextlabel").textContent = copy.text
+  $("ktext").maxLength = copy.max
   $("kwhenlabel").hidden = customKind !== "hook"
   $("kname").placeholder = {
     guardrail: "Use our spacing scale",
@@ -2843,15 +2850,6 @@ async function renderCustom(enter = false) {
     hook: "Lint the copy",
     env: "PRODUCT_NAME",
   }[customKind]
-  $("khint").textContent =
-    customKind === "env"
-      ? "Applies to the next plan, build and spec. Names like API_KEY or TOKEN are refused."
-      : customKind === "hook"
-        ? "Applies the next time that moment comes."
-        : "Applies to the next plan, build, fix and chat reply."
-  if (!$("kchips").dataset.kind || $("kchips").dataset.kind !== customKind) newRule = {}
-  $("kchips").dataset.kind = customKind
-  renderNewRuleChips()
   // Suggested defaults the project doesn't have yet: one click fills the form.
   $("kadd").querySelector(".kpresets")?.remove()
   if (customKind === "env") {
@@ -2891,6 +2889,42 @@ async function renderCustom(enter = false) {
   }
   if (enter) motion.enter($("klist"), { from: 6 })
 }
+// The item's text: two lines of a long one, with a button for the rest.
+function customText(item) {
+  const text = el("div", { className: "ktext", textContent: item.text })
+  if (item.text.length <= 280 && !item.text.includes("\n")) return [text]
+  text.classList.add("clamped")
+  const more = el("button", { type: "button", className: "link kmore", textContent: "Show all" })
+  more.setAttribute("aria-expanded", "false")
+  more.setAttribute("aria-label", `Show all of ${item.name}`)
+  more.addEventListener("click", () => {
+    const full = text.classList.toggle("full")
+    text.classList.toggle("clamped", !full)
+    more.textContent = full ? "Show less" : "Show all"
+    more.setAttribute("aria-label", `${more.textContent} of ${item.name}`)
+    more.setAttribute("aria-expanded", String(full))
+  })
+  return [text, more]
+}
+function showCustomError(message) {
+  $("kerr").textContent = message
+  $("kerr").hidden = !message
+}
+// Write one in, or check what an uploaded file will add before it's saved.
+function openAdd(file) {
+  showCustomError("")
+  $("kadd").hidden = false
+  if (file) {
+    $("kname").value = customName(customKind, file.name)
+    $("ktext").value = file.text
+  }
+  $("kname").focus()
+}
+function closeAdd() {
+  showCustomError("")
+  $("kadd").hidden = true
+  $("kadd").reset()
+}
 async function saveCustom(items) {
   const response = await fetch("api/customize", {
     method: "PUT",
@@ -2898,17 +2932,18 @@ async function saveCustom(items) {
     body: JSON.stringify(items),
   }).catch(() => null)
   if (!response?.ok) {
-    $("kerr").textContent = !response
-      ? "That couldn't be saved: the connection dropped. Try again."
-      : customKind === "env"
-        ? "Use a new UPPER_CASE name that isn't for a secret, such as a key or token."
-        : "That couldn't be saved. Use a name that isn't already in the list."
-    $("kerr").hidden = false
+    showCustomError(
+      !response
+        ? "That couldn't be saved: the connection dropped. Try again."
+        : customKind === "env"
+          ? "Use a new UPPER_CASE name that isn't for a secret, such as a key or token."
+          : "That couldn't be saved. Use a name that isn't already in the list.",
+    )
     return false
   }
-  $("kerr").hidden = true
+  showCustomError("")
   custom = await response.json()
-  renderCustom()
+  await renderCustom()
   return true
 }
 async function addCustom(event) {
@@ -2924,12 +2959,9 @@ async function addCustom(event) {
     on: true,
   }
   if (customKind === "hook") item.when = $("kwhen").value
-  if (customKind === "guardrail" || customKind === "skill") Object.assign(item, newRule)
   if (await saveCustom([...(await customization()), item])) {
-    $("kname").value = ""
-    $("ktext").value = ""
-    newRule = {}
-    renderNewRuleChips()
+    closeAdd()
+    $("kopen")?.focus()
   }
 }
 
@@ -3712,7 +3744,6 @@ function wireFeedback() {
 let noteBox = "inbox",
   noteProject = "all",
   noteData = null,
-  noteAsk = null, // { id, panel }: the row Copilot is being asked about
   noteTidy = null // Copilot's tidy plan while it is on screen
 const NOTE_ICON = {
   build: "#i-build",
@@ -3799,8 +3830,6 @@ function drawNotes() {
   }
   $("notecount").textContent =
     `${shown.length} ${noteBox === "archived" ? "archived" : "notification"}${shown.length === 1 ? "" : "s"}`
-  // The Copilot panel belongs to a row in the inbox; it closes when that row leaves the list.
-  if (noteAsk && !(noteBox === "inbox" && shown.some((n) => n.id === noteAsk.id))) noteAsk = null
   $("notestidy").hidden = noteBox === "archived" || !shown.length
   $("notestidy").setAttribute("aria-expanded", String(Boolean(noteTidy)))
   $("notetidy").hidden = noteBox === "archived" || !noteTidy
@@ -3847,33 +3876,15 @@ function drawNotes() {
               textContent: label,
               onclick: fn,
             })
-          const asking = noteAsk?.id === n.id
-          const askBtn =
-            noteBox === "archived"
-              ? null
-              : el(
-                  "button",
-                  {
-                    type: "button",
-                    className: "btn small askbtn",
-                    "aria-expanded": String(asking),
-                    "aria-controls": `ask-${n.id}`,
-                    onclick: () => toggleAsk(n),
-                  },
-                  svgUse("#i-sparkle"),
-                  "Ask Copilot",
-                )
-          if (askBtn) motion.press(askBtn)
           return el(
             "li",
-            { className: `note${n.read ? "" : " unread"}${asking ? " asking" : ""}` },
+            { className: `note${n.read ? "" : " unread"}` },
             el("span", { className: "notedot", "aria-hidden": "true" }),
             svgUse(NOTE_ICON[n.kind] ?? "#i-message"),
             body,
             el(
               "div",
               { className: "noteacts" },
-              askBtn,
               n.forwardId && noteBox !== "archived" ? act("Open", () => openForwarded(n)) : null,
               noteBox === "archived"
                 ? act("Restore", () => noteUpdate([n.id], { archived: false }))
@@ -3898,7 +3909,6 @@ function drawNotes() {
                   )
                 : act("Archive", () => noteUpdate([n.id], { archived: true })),
             ),
-            asking ? noteAsk.panel : null,
           )
         })
       : [
@@ -3910,187 +3920,10 @@ function drawNotes() {
   )
 }
 // ---------- Copilot in the inbox: it proposes, the person applies (docs/project-rules.md, "Inbox and channels") ----------
-// One panel at a time, under the row it is about. The panel is kept across redraws so Copilot's answer stays put
-// (and stays announced) while the list around it changes.
-const QUICK_ASKS = ["Review this", "What should I do next?", "Draft a note to forward"]
-const OPEN_WORDS = { build: "Open the build", pr: "Open the pull request", prd: "Open the spec" }
-const askError = (code) =>
+const tidyError = (code) =>
   code === "not-found"
     ? "That notification is no longer in your inbox."
     : (REFUSALS[code]?.join(" ") ?? "Copilot couldn't answer. Try again.")
-function toggleAsk(n) {
-  if (noteAsk?.id === n.id) {
-    noteAsk = null
-    drawNotes()
-    document.querySelector(`[aria-controls="ask-${n.id}"]`)?.focus()
-    return
-  }
-  noteAsk = { id: n.id, panel: askPanel(n.id) }
-  drawNotes()
-  motion.enter(noteAsk.panel, { from: 6 })
-  noteAsk.panel.querySelector("input")?.focus()
-}
-function askPanel(id) {
-  const current = () => noteData?.notes.find((n) => n.id === id)
-  const first = current()
-  const input = el("input", {
-    type: "text",
-    id: `askq-${id}`,
-    className: "askinput",
-    maxLength: 600,
-    autocomplete: "off",
-    placeholder: "Ask about this notification",
-  })
-  const send = el("button", { type: "submit", className: "btn small primary", textContent: "Ask" })
-  // Replies land here. It is a live region, so a screen reader hears "Copilot says…" when the answer arrives.
-  const out = el("div", { className: "askout", "aria-live": "polite" })
-  const chips = el(
-    "div",
-    { className: "askchips", role: "group", "aria-label": "Quick asks" },
-    ...QUICK_ASKS.filter((q) => !(first?.forwardId && /forward/.test(q))).map((q) => {
-      const chip = el("button", {
-        type: "button",
-        className: "sugg",
-        textContent: q,
-        onclick: () => ask(q),
-      })
-      motion.press(chip)
-      return chip
-    }),
-  )
-  // While Copilot answers, the controls ignore presses but stay focusable, so keyboard focus isn't dropped.
-  let busy = false
-  const controls = () => [send, ...chips.querySelectorAll("button")]
-  const setBusy = (on) => {
-    busy = on
-    controls().forEach((c) => c.setAttribute("aria-disabled", String(on)))
-  }
-  async function ask(text) {
-    const question = text.trim()
-    if (busy) return
-    if (!question) return input.focus()
-    setBusy(true)
-    out.replaceChildren(
-      el("p", { className: "askbusy", textContent: "Copilot is reading this notification…" }),
-    )
-    const r = await fetch("api/notes/ask", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id, ask: question }),
-    }).catch(() => null)
-    const body = r ? await r.json().catch(() => ({})) : {}
-    setBusy(false)
-    if (!r?.ok) {
-      out.replaceChildren(el("p", { className: "kerr", textContent: askError(body.error) }))
-      return
-    }
-    input.value = ""
-    const answer = answerBlock(question, body)
-    out.replaceChildren(answer)
-    motion.enter(answer, { from: 6 })
-  }
-  // Every step Copilot proposes is a button. Pressing it is the only thing that changes the inbox or sends anything.
-  const step = (a, note) => {
-    const n = current()
-    if (!n) return null
-    const why = a.why ? el("span", { className: "askwhy", textContent: a.why }) : null
-    const button = (label, fn) => {
-      const b = el("button", { type: "button", className: "btn small", textContent: label })
-      b.onclick = fn
-      motion.press(b)
-      return b
-    }
-    const control =
-      a.do === "open"
-        ? el("a", {
-            className: "btn small",
-            href: n.href,
-            textContent: OPEN_WORDS[n.kind] ?? "Open it",
-            ...(/^https?:/.test(n.href ?? "") ? { target: "_blank", rel: "noopener" } : {}),
-          })
-        : a.do === "forward"
-          ? button(a.to ? `Forward to @${a.to}…` : "Forward…", () =>
-              openForward(current() ?? n, { to: a.to ?? "", message: note }),
-            )
-          : a.do === "archive"
-            ? button("Archive", () => {
-                noteUpdate([id], { archived: true })
-                toast("Archived")
-              })
-            : button(a.do === "read" ? "Mark read" : "Mark unread", (e) => {
-                e.currentTarget.disabled = true
-                noteUpdate([id], { read: a.do === "read" })
-              })
-    return el("li", {}, control, why)
-  }
-  const answerBlock = (question, body) => {
-    const names = (body.setup?.applied ?? []).map((a) => a.name).filter(Boolean)
-    const steps = (body.actions ?? []).map((a) => step(a, body.note)).filter(Boolean)
-    const n = current()
-    return el(
-      "div",
-      { className: "askanswer" },
-      el("p", { className: "askasked faint", textContent: `You asked: ${question}` }),
-      el("h4", { textContent: "Copilot says" }),
-      el("p", { className: "askreply", textContent: body.reply || "Copilot had nothing to add." }),
-      body.note && n && !n.forwardId
-        ? el(
-            "div",
-            { className: "asknote" },
-            el("h5", { textContent: "A note you could send" }),
-            el("p", { textContent: body.note }),
-            el("button", {
-              type: "button",
-              className: "btn small",
-              textContent: "Forward with this note…",
-              onclick: () => openForward(current() ?? n, { message: body.note }),
-            }),
-          )
-        : null,
-      steps.length
-        ? el(
-            "div",
-            {},
-            el("h5", { textContent: "Copilot suggests" }),
-            el("ul", { className: "asksteps" }, ...steps),
-          )
-        : null,
-      names.length
-        ? el(
-            "p",
-            { className: "applied" },
-            "Copilot says it applied",
-            ...names.slice(0, 4).map((name) => el("b", { textContent: name })),
-          )
-        : null,
-    )
-  }
-  return el(
-    "section",
-    { className: "askpanel", id: `ask-${id}`, "aria-label": "Ask Copilot about this notification" },
-    chips,
-    el(
-      "form",
-      {
-        className: "askform",
-        onsubmit: (e) => {
-          e.preventDefault()
-          ask(input.value)
-        },
-      },
-      el("label", { className: "sr", htmlFor: `askq-${id}`, textContent: "Your question" }),
-      input,
-      send,
-    ),
-    out,
-    el("p", {
-      className: "askfoot faint",
-      textContent:
-        "Copilot sees only what this row shows. Nothing is changed, forwarded or sent until you press a button.",
-    }),
-  )
-}
-
 // Tidy with Copilot: one ask over the notifications on screen. Copilot returns a plan; the person edits the ticks
 // and presses Apply. Archive and mark read are applied together and can be undone; a forward is always its own dialog.
 const TIDY_GROUPS = [
@@ -4127,7 +3960,7 @@ async function startTidy() {
   $("notestidy").disabled = false
   if (!noteTidy) return // dismissed while Copilot was reading
   if (!r?.ok) {
-    noteTidy = { phase: "error", message: askError(body.error) }
+    noteTidy = { phase: "error", message: tidyError(body.error) }
     tidySay(noteTidy.message)
   } else {
     const lines = body.lines ?? []
@@ -4217,7 +4050,7 @@ function drawTidy() {
     return root.replaceChildren(
       head("Tidy with Copilot"),
       el("p", {
-        className: "askbusy",
+        className: "tidybusy",
         textContent: `Copilot is reading ${Math.min(t.count, 40)} ${t.count === 1 ? "notification" : "notifications"}…`,
       }),
     )
@@ -8240,6 +8073,10 @@ async function boot() {
   $("protosearch").addEventListener("input", renderPrototypes)
   window.addEventListener("hashchange", route)
   $("kadd").addEventListener("submit", addCustom)
+  $("kcancel").addEventListener("click", () => {
+    closeAdd()
+    $("kopen")?.focus()
+  })
   $("tabpreview").addEventListener("click", () => setChanges(false))
   $("viewpreview").addEventListener("click", () => {
     const on = document.querySelector(".shell").classList.toggle("show-canvas")

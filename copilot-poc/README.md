@@ -105,7 +105,7 @@ Check them with `node tests/prototype-integrity.mjs` against local dev.
 
 ## Copilot in the inbox, and Slack / Teams
 
-On Notifications, "Ask Copilot" and "Tidy with Copilot" only propose: the person presses the button or ticks the line.
+On Notifications, "Tidy with Copilot" only proposes: the person ticks the lines and presses Apply.
 Settings → Notification channels sends chosen notifications to a Slack incoming webhook or a Teams workflow webhook
 (title, project name and a link back). The webhook address is sealed with `TOKEN_KEY`; no new variable or secret is
 needed. Rules: [docs/project-rules.md](docs/project-rules.md#inbox-and-channels). Check them with

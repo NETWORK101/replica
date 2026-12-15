@@ -24,12 +24,14 @@ source. `tests/project-rules.test.mjs` fails when the two differ.
 5. **An automated pass is not a WCAG 2.2 AA claim.** Keyboard and screen reader testing stay with the team.
 6. **Private stays private.** Agents connected over MCP don't get receipts, which name memories, and a chat reply written for
    an agent is asked without them. Plans and builds an agent starts still follow saved memories.
-7. **Say it in the app.** Customize explains where each kind goes and what it can't do (`KIND_NOTE`). A build with no saved
-   receipt is from before these rules, so its conversation says so and offers to build it again (`oldBuildNote()`).
-8. **Chips narrow, never widen.** A guardrail or skill can be limited to some of plan, build, fix and chat (`stages`),
-   and a skill can be sent only when a message names it or marked to use every time (`use`). `teamSetup()` applies
-   both, so no request filters by hand. An item saved without chips means all four requests and "when it fits".
-9. **Docs change with the rules.** A change to a default updates the docs page in the same pull request.
+7. **Say it in the docs.** Where each kind goes and what it can't do is on the docs page. Customize itself stays short: a
+   name, its text and a switch. A build with no saved receipt is from before these rules, so its conversation says so and
+   offers to build it again (`oldBuildNote()`).
+8. **On means every request.** A guardrail or skill that is on goes with every plan, build, fix and chat reply. The
+   per-request choices (`stages`, `use`) were removed with their chips, and saved ones are ignored.
+9. **A file is added whole or refused.** An uploaded `.md` file fills the Add form, and nothing is saved until the person
+   chooses Add. The limits are `CUSTOM_TEXT_MAX` in `src/index.ts` and `max` in `KIND_COPY`; keep them the same.
+10. **Docs change with the rules.** A change to a default updates the docs page in the same pull request.
 
 `node tests/team-setup.mjs` checks these against the real seat and container code, with a stand-in for Copilot.
 
@@ -37,10 +39,10 @@ source. `tests/project-rules.test.mjs` fails when the two differ.
 
 Copilot is also in Notifications, and notifications can go to Slack or Microsoft Teams. Two more rules apply there.
 
-- **Copilot proposes, the person applies.** "Ask Copilot" on a notification and "Tidy with Copilot" return proposals as
-  data: a reply, a note to forward, and steps (mark read, archive, forward, open). The app shows each step as a button or a
+- **Copilot proposes, the person applies.** "Tidy with Copilot" returns a plan as data, and the app shows each step as a
   ticked line. No Copilot request changes the inbox, forwards or sends. A forward always goes through the Forward dialog,
-  to a username the person confirms.
+  to a username the person confirms. "Ask Copilot" on each notification was removed from the page; its route
+  (`/api/notes/ask`) is still there and follows the same rules.
 - **Copilot sees the row, not the work.** It gets what the notification shows, plus the linked conversation's title,
   repository and pull request link, and the team setup through `teamSetup()`. It never gets the brief, the messages, the
   screen or other notifications. Tidy sends at most 40 notifications, as refs (`[N1]`), and says when it stopped there.
