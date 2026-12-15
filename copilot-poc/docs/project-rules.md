@@ -33,8 +33,36 @@ source. `tests/project-rules.test.mjs` fails when the two differ.
 
 `node tests/team-setup.mjs` checks these against the real seat and container code, with a stand-in for Copilot.
 
+## Inbox and channels
+
+Copilot is also in Notifications, and notifications can go to Slack or Microsoft Teams. Two more rules apply there.
+
+- **Copilot proposes, the person applies.** "Ask Copilot" on a notification and "Tidy with Copilot" return proposals as
+  data: a reply, a note to forward, and steps (mark read, archive, forward, open). The app shows each step as a button or a
+  ticked line. No Copilot request changes the inbox, forwards or sends. A forward always goes through the Forward dialog,
+  to a username the person confirms.
+- **Copilot sees the row, not the work.** It gets what the notification shows, plus the linked conversation's title,
+  repository and pull request link, and the team setup through `teamSetup()`. It never gets the brief, the messages, the
+  screen or other notifications. Tidy sends at most 40 notifications, as refs (`[N1]`), and says when it stopped there.
+- **The server checks every proposal.** A step the row can't take, a ref that wasn't sent or an id that isn't in the
+  person's inbox is dropped. Tidy applies only archive and mark read, keeps the earlier state, and can be undone once.
+- **A channel gets what the row shows.** A Slack or Teams message carries the title, the project name and a link back.
+  Never the text line (it can quote a brief or a teammate's message), rules or memories. A forward links to the inbox,
+  not to what was forwarded. "Agent" notifications are never sent.
+- **A webhook address is a secret.** It is sealed with `TOKEN_KEY`, left out of exports, never returned by the API and
+  never logged. The page shows its host and last 4 characters. Only `hooks.slack.com/services/…`,
+  `*.environment.api.powerplatform.com` and `*.logic.azure.com` are accepted, over https on the default port, so the
+  Worker can't be pointed at another address. Redirects aren't followed and a call has 4 seconds.
+- **Delivery never costs the notification.** The note is saved first. A failed delivery is recorded on the channel
+  ("Last delivery failed") and nothing is retried.
+
+`node tests/inbox-copilot.mjs` checks these with a stand-in for Copilot and for the network. Nothing is sent to Slack or
+Teams.
+
 ## Limits
 
 - Copilot reads guardrails. Nothing forces it to follow them.
 - Skills are text. Copilot has no tools here, so `/variations` gets two directions in words.
 - axe runs in the preview, so a prototype built over MCP isn't checked until someone builds or fixes it in the app.
+- In the inbox Copilot can't open a build, a pull request or a spec. Its advice comes from the row's own words.
+- A channel is the person's own webhook. There is no team-wide channel, no retry and no delivery to a Slack or Teams app.

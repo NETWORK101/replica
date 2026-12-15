@@ -93,6 +93,7 @@ Messages an agent sends appear in the conversation as "via *token name* (MCP)".
 | `src/mcp.ts` | The MCP server |
 | `src/github-app.ts` | Create PR through the GitHub App |
 | `container/server.mjs` | Copilot SDK runtime: brief, screen, PRD and chat jobs |
+| `src/inbox.ts` | Copilot in the inbox and Slack / Teams channels: what is sent, what is accepted |
 | `public/` | The app: `app.js`, `templates.js` + `template-data.js`, `prd-template.js`, `preview/` |
 | `PRODUCT.md` | Product context and design principles |
 | `docs/intro-video-script.md` | Script for the intro video |
@@ -101,6 +102,14 @@ Messages an agent sends appear in the conversation as "via *token name* (MCP)".
 
 A built prototype never reverts to the template. The rules, and why: [docs/prototype-integrity.md](docs/prototype-integrity.md).
 Check them with `node tests/prototype-integrity.mjs` against local dev.
+
+## Copilot in the inbox, and Slack / Teams
+
+On Notifications, "Ask Copilot" and "Tidy with Copilot" only propose: the person presses the button or ticks the line.
+Settings → Notification channels sends chosen notifications to a Slack incoming webhook or a Teams workflow webhook
+(title, project name and a link back). The webhook address is sealed with `TOKEN_KEY`; no new variable or secret is
+needed. Rules: [docs/project-rules.md](docs/project-rules.md#inbox-and-channels). Check them with
+`node tests/inbox-copilot.mjs`. Code: `src/inbox.ts`.
 
 ## When the container fails
 
