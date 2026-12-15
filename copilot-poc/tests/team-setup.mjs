@@ -13,6 +13,26 @@ const check = (ok, label) => {
 // G99 was never sent, so it must never appear in a receipt.
 const { seat, asks, call, stop } = await startSeat({ apply: "G1,M1,G99" })
 try {
+  // Connected apps was removed: a key it saved is forgotten at the next sign-in, and nothing else is.
+  const { storage } = seat.ctx
+  seat.env.TOKEN_KEY = Buffer.alloc(32, 1).toString("base64")
+  await storage.put({
+    "aic-key": "x",
+    "aic-link": {},
+    "app-custom": {},
+    docs: ["kept"],
+    "github-id": 1,
+  })
+  await seat.setToken("fake", 1)
+  check(
+    !(await storage.get("aic-key")) &&
+      !(await storage.get("aic-link")) &&
+      !(await storage.get("app-custom")),
+    "sign-in: a key saved by Connected apps is deleted",
+  )
+  check((await storage.get("docs"))?.[0] === "kept", "sign-in: other saved data stays")
+  await storage.delete("docs")
+
   const custom = await seat.getCustom()
   const add = (kind, name, text, extra) =>
     custom.push({ id: `t-${custom.length}`, kind, name, text, on: true, ...extra })

@@ -4233,7 +4233,7 @@ button.branch:hover {
   }
 }
 
-/* + menu: context picker, attachment chips, connected apps */
+/* + menu: context picker, attachment chips */
 .pickpop {
   width: min(460px, calc(100vw - 32px));
   padding: 8px;
@@ -4320,40 +4320,6 @@ button.branch:hover {
 }
 .achip .x:hover {
   background: var(--bgColor-neutral-muted);
-}
-.applist {
-  list-style: none;
-  margin: 16px 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
-}
-.approw {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 12px;
-  align-items: start;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-}
-.approw > div {
-  display: grid;
-  gap: 2px;
-}
-.approw .dot {
-  width: 8px;
-  height: 8px;
-  margin-top: 6px;
-  border-radius: 50%;
-  background: var(--bgColor-neutral-emphasis, #818b98);
-}
-.approw .dot.on {
-  background: var(--fgColor-success, #1a7f37);
-}
-.approw > span {
-  font-size: 12px;
-  white-space: nowrap;
 }
 
 /* Share with developers */
@@ -4456,7 +4422,6 @@ button.branch:hover {
   flex-wrap: wrap;
 }
 .tokenform input,
-.appform > input,
 .mcpblock .sharelink input {
   flex: 1;
   min-width: 200px;
@@ -7412,220 +7377,6 @@ button.card.figmacard {
   flex: 0 1 auto;
 }
 
-/* ---------- AI Creatives connection (aicreatives.js) ---------- */
-.aicsteps {
-  margin: 4px 0 10px;
-  padding-left: 20px;
-  display: grid;
-  gap: 4px;
-  color: var(--muted);
-  font-size: 13px;
-}
-#aicbody select {
-  height: 32px;
-  min-width: 220px;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg);
-  color: var(--fg);
-  font: inherit;
-}
-.aicstale {
-  border-left-color: var(--attention);
-  margin-bottom: 12px;
-}
-dialog.aicsheet {
-  width: min(760px, calc(100vw - 32px));
-}
-.aicreview {
-  display: grid;
-  gap: 12px;
-}
-.aicreview > p {
-  margin: 0;
-}
-.aicgroup {
-  display: grid;
-  gap: 6px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-}
-.aicgroup h3 {
-  margin: 0;
-  font-size: 14px;
-}
-.aicgroup > p {
-  margin: 0 0 2px;
-}
-.aicrow {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 10px;
-  align-items: start;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  cursor: pointer;
-}
-.aicrow:has(.aicthumb) {
-  grid-template-columns: auto 96px minmax(0, 1fr) auto;
-}
-.aicrow.off {
-  cursor: default;
-  background: var(--canvas);
-}
-.aicrow input {
-  width: 16px;
-  min-width: 0;
-  margin: 3px 0 0;
-}
-.aicrow:has(input:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-.aictext {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-.aictext strong {
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-.aicdetail {
-  color: var(--muted);
-  font-size: 13px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.aicthumb {
-  display: block;
-  height: 64px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  overflow: hidden;
-  background: var(--canvas);
-}
-.aicthumb .wf {
-  height: 100%;
-}
-.aicpill {
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 12px;
-  white-space: nowrap;
-  color: var(--muted);
-  box-shadow: 0 0 0 1px var(--border);
-}
-.aicpill.aic-new {
-  color: var(--success-fg);
-  background: var(--success-bg);
-  box-shadow: none;
-}
-.aicpill.aic-changed {
-  color: var(--attention);
-  background: var(--attention-bg);
-  box-shadow: none;
-}
-.aicpill.aic-too-long {
-  color: var(--danger);
-  background: var(--danger-bg);
-  box-shadow: none;
-}
-.aictheme {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.aicswatch {
-  width: 14px;
-  height: 14px;
-  border-radius: 4px;
-  box-shadow: 0 0 0 1px var(--border);
-}
-.aicactions {
-  align-items: center;
-}
-.aicactions > span {
-  margin-right: auto;
-}
-.aiccard .wfthumb {
-  position: relative;
-}
-.aicbadge {
-  position: absolute;
-  left: 8px;
-  bottom: 8px;
-}
-@media (max-width: 600px) {
-  .aicrow,
-  .aicrow:has(.aicthumb) {
-    grid-template-columns: 16px minmax(0, 1fr);
-  }
-  .aicrow .aicpill,
-  .aicrow .aictext,
-  .aicrow .aicthumb {
-    grid-column: 2;
-    justify-self: start;
-  }
-  .aicrow .aicthumb {
-    width: 120px;
-  }
-}
-.aicreview,
-.aicgroup {
-  grid-template-columns: minmax(0, 1fr);
-}
-@media (max-width: 600px) {
-  .aicrow .aicpill {
-    white-space: normal;
-  }
-}
-.appcard {
-  display: grid;
-  gap: 8px;
-  padding: 16px;
-  margin-top: 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-}
-.appcard > p,
-.appcard h3 {
-  margin: 0;
-}
-.apphead {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.apphead h3 {
-  margin: 0;
-  font-size: 14px;
-}
-.apphead h3 a {
-  color: inherit;
-  text-decoration: underline;
-  text-decoration-color: var(--borderColor-default, #d0d7de);
-  text-underline-offset: 3px;
-}
-.apphead h3 a:hover {
-  color: var(--fgColor-accent);
-  text-decoration-color: currentColor;
-}
-.appform {
-  display: grid;
-  gap: 6px;
-  max-width: 560px;
-}
-.appform label {
-  font-size: 13px;
-  font-weight: 500;
-}
-.appform input {
-  width: 100%;
-}
 /* Settings: the section list stays pinned while a long section scrolls, and never shifts between sections. */
 @media (min-width: 901px) {
   .setnav {
