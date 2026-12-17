@@ -7252,6 +7252,19 @@ button.card.figmacard {
   margin-left: 0;
   margin-right: 0;
 }
+/* Settings is a page view itself. A flex item with auto margins shrinks to its content, so its menu moved
+   sideways whenever the section changed. Hold the full column width. */
+.settings {
+  width: 100%;
+}
+/* Settings, Templates: hold one row while the list loads, so the card doesn't grow when the answer arrives. */
+#tplarchived:empty {
+  min-height: 24px;
+}
+/* Keep room for the scrollbar, so a page doesn't shift sideways when its content grows past the window. */
+.page > .view:not(.sessionview) {
+  scrollbar-gutter: stable;
+}
 /* Intros keep their reading width but start on the centred column's text edge. */
 .view > .pageintro {
   margin-left: max(var(--page-gutter), calc((100% - var(--page-max)) / 2 + var(--page-gutter)));
